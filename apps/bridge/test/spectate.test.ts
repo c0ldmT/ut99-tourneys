@@ -13,6 +13,7 @@ import { FakeClock } from '../src/clock.js';
 import type { LiveContext } from '../src/live-board.js';
 import { fakeArena, fakeLevelPackage } from '../src/sim/fake-level.js';
 import { PosBoard } from '../src/spectate.js';
+import { LookAssets } from '../src/ut99/look-preview.js';
 import {
   mapFile,
   mapStamp,
@@ -121,6 +122,15 @@ describe('live map: map geometry (decision 341)', () => {
     expect(level.surfs.filter((s) => s.f & PF_FAKE_BACKDROP)).toHaveLength(6);
     // no actors: the play area is the geometry
     expect(level.play).toEqual(level.bounds);
+  });
+
+  it('finds the textures of a map in its own package (decision 342)', () => {
+    const root = install({ 'DM-Arena][.unr': fakeArena() });
+    const level = readLevel(mapFile(root, 'DM-Arena]['));
+    expect(level.textures).toContain('DM-Arena][.Floor');
+    const png = new LookAssets(root).texture('DM-Arena][.Floor');
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(() => new LookAssets(root).texture('DM-Arena][/../x.Floor')).toThrow(/bad texture name/);
   });
 
   it('refuses bad names, missing maps and files that are no level', () => {

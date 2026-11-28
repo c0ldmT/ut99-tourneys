@@ -30,6 +30,7 @@ import {
   type MapGeometry,
   type StoredTrack,
 } from '../core/live-map';
+import type { CamMode, Live3D } from '../core/live-3d';
 import type { Choice } from './choice';
 import { Segment } from './choice';
 
@@ -40,6 +41,25 @@ const SPEEDS: Choice<number>[] = [
   { value: 2, text: '2×' },
   { value: 4, text: '4×' },
 ];
+
+const VIEWS: Choice<'2d' | '3d'>[] = [
+  { value: '2d', text: '2D' },
+  { value: '3d', text: '3D' },
+];
+const CAMS: Choice<CamMode>[] = [
+  { value: 'auto', label: 'lmap.camAuto' },
+  { value: 'follow', label: 'lmap.camFollow' },
+  { value: 'ego', label: 'lmap.camEgo' },
+  { value: 'free', label: 'lmap.camFree' },
+];
+
+function readView(): '2d' | '3d' {
+  try {
+    return localStorage.getItem('tourney.lmap.view') === '3d' ? '3d' : '2d';
+  } catch {
+    return '2d';
+  }
+}
 
 interface Colors {
   bgLow: number[];
@@ -79,6 +99,14 @@ interface Colors {
           @if (geo(); as g) {
             <span class="muted small map">{{ g.title }}</span>
           }
+          @if (state() === 'ready' && !no3d()) {
+            <na-segment
+              [options]="views"
+              [value]="view()"
+              (valueChange)="pickView($event)"
+              label="lmap.view"
+            />
+          }
           @if (!live() && runChoices().length > 1) {
             <na-segment
               [options]="runChoices()"
@@ -96,12 +124,35 @@ interface Colors {
             <p class="muted small">{{ 'lmap.noMap' | t }}</p>
           }
           @default {
-            <div class="stage" #stage>
-              <canvas #cv [attr.aria-label]="'lmap.aria' | t" role="img"></canvas>
+            <div class="stage" #stage [class.d3]="view() === '3d'">
+              @if (view() === '3d') {
+                <canvas #cv3 [attr.aria-label]="'lmap.aria3d' | t" role="img"></canvas>
+              } @else {
+                <canvas #cv [attr.aria-label]="'lmap.aria' | t" role="img"></canvas>
+              }
               @if (live() && !hasDots()) {
                 <p class="wait muted small">{{ 'lmap.waiting' | t }}</p>
               }
             </div>
+            @if (view() === '3d') {
+              <div class="ctl cams">
+                <na-segment
+                  [options]="cams"
+                  [value]="cam()"
+                  (valueChange)="pickCam($event)"
+                  label="lmap.cam"
+                />
+                @if (cam() === 'follow' || cam() === 'ego') {
+                  <na-segment
+                    variant="chips"
+                    [options]="people()"
+                    [value]="target()"
+                    (valueChange)="pickTarget($event)"
+                    label="lmap.whom"
+                  />
+                }
+              </div>
+            }
             @if (!live() && track(); as tr) {
               <div class="ctl">
                 <button
@@ -136,7 +187,11 @@ interface Colors {
               @if (monsters()) {
                 <span><i class="sw m"></i>{{ 'lmap.monsters' | t }}</span>
               }
-              <span><i class="sw it"></i>{{ 'lmap.items' | t }}</span>
+              @if (view() === '2d') {
+                <span><i class="sw it"></i>{{ 'lmap.items' | t }}</span>
+              } @else {
+                <span>{{ (cam() === 'free' ? 'lmap.freeHint' : 'lmap.simple') | t }}</span>
+              }
               @if (live() && delayed() && delaySec()) {
                 <span>{{ 'lmap.delayed' | t: { n: delaySec() } }}</span>
               }
@@ -173,6 +228,10 @@ interface Colors {
       display: block;
       width: 100%;
       height: 100%;
+    }
+    .stage.d3 {
+      aspect-ratio: 16 / 9;
+      touch-action: none;
     }
     .wait {
       position: absolute;
@@ -236,6 +295,14 @@ export class LiveMap {
   readonly delaySec = input(0);
 
   protected readonly speeds = SPEEDS;
+  protected readonly views = VIEWS;
+  protected readonly cams = CAMS;
+  /** 2D top view or 3D (decision 342), remembered per browser. */
+  protected readonly view = signal<'2d' | '3d'>(readView());
+  protected readonly cam = signal<CamMode>('auto');
+  protected readonly target = signal('');
+  /** Players to follow (3D), refreshed twice a second. */
+  protected readonly people = signal<Choice<string>[]>([]);
   protected readonly on = computed(() => !!this.auth.config().spectate?.enabled);
   protected readonly experimental = computed(() => !!this.auth.config().spectate?.experimental);
   protected readonly state = signal<'loading' | 'nomap' | 'notrack' | 'ready'>('loading');
@@ -249,6 +316,8 @@ export class LiveMap {
   protected readonly hasDots = signal(false);
   protected readonly monsters = signal(false);
   protected readonly delayed = signal(false);
+  /** The browser has no WebGL: 3D is not offered. */
+  protected readonly no3d = signal(false);
   protected readonly length = computed(() => {
     const t = this.track();
     return t ? Math.ceil(trackLength(t)) : 0;
@@ -258,6 +327,11 @@ export class LiveMap {
   );
 
   private readonly cv = viewChild<ElementRef<HTMLCanvasElement>>('cv');
+  private readonly cv3 = viewChild<ElementRef<HTMLCanvasElement>>('cv3');
+  private level?: LevelPreview;
+  private l3?: Live3D;
+  private l3Canvas?: HTMLCanvasElement;
+  private peopleAt = 0;
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   private samples: { at: number; dots: Dot[] }[] = [];
   private source?: EventSource;
@@ -276,12 +350,17 @@ export class LiveMap {
     });
     effect(() => {
       // the canvas comes with the "ready" state: start drawing then
-      if (this.cv()) untracked(() => this.startDrawing());
+      if (this.cv() || this.cv3()) untracked(() => this.startDrawing());
+    });
+    effect(() => {
+      const c = this.cv3()?.nativeElement;
+      untracked(() => void this.open3d(c));
     });
     inject(DestroyRef).onDestroy(() => this.stop());
   }
 
   private stop(): void {
+    this.close3d();
     this.source?.close();
     this.source = undefined;
     cancelAnimationFrame(this.frame);
@@ -326,6 +405,8 @@ export class LiveMap {
   }
 
   private setLevel(level: LevelPreview): void {
+    this.level = level;
+    this.close3d();
     const g = mapGeometry(level);
     this.geo.set(g);
     this.floorsCache = undefined;
@@ -353,6 +434,78 @@ export class LiveMap {
         // a broken line: the next one comes soon
       }
     });
+  }
+
+  protected pickView(v: '2d' | '3d'): void {
+    this.view.set(v);
+    try {
+      localStorage.setItem('tourney.lmap.view', v);
+    } catch {
+      // private mode: not remembered
+    }
+  }
+
+  protected pickCam(c: CamMode): void {
+    this.cam.set(c);
+    if ((c === 'follow' || c === 'ego') && !this.target()) {
+      const first = this.people()[0]?.value ?? this.l3?.following ?? '';
+      this.target.set(this.l3?.following || first);
+    }
+    this.l3?.setCamera(c, this.target());
+  }
+
+  protected pickTarget(key: string): void {
+    this.target.set(key);
+    this.l3?.setCamera(this.cam(), key);
+  }
+
+  /** The 3D view on its canvas (three.js is loaded only now); 2D when WebGL is missing. */
+  private async open3d(canvas: HTMLCanvasElement | undefined): Promise<void> {
+    if (!canvas) return this.close3d();
+    if (canvas === this.l3Canvas || !this.level) return;
+    this.close3d();
+    this.l3Canvas = canvas;
+    const level = this.level;
+    try {
+      const { Live3D } = await import('../core/live-3d');
+      if (this.l3Canvas !== canvas) return;
+      const cs = getComputedStyle(this.host.nativeElement);
+      const v = (n: string) => cs.getPropertyValue(n).trim();
+      this.l3 = new Live3D(canvas, level, (name) => this.textureUrl(name), {
+        a: v('--side-a'),
+        b: v('--side-b'),
+        none: v('--text-2'),
+        monster: v('--chall'),
+        boss: v('--danger-strong'),
+        text: v('--text'),
+        ink: v('--bg'),
+        sky: v('--well'),
+        plain: v('--muted'),
+        font: cs.fontFamily,
+      });
+      this.l3.sideA = this.sides()[0]?.id ?? '';
+      this.l3.setCamera(this.cam(), this.target());
+    } catch {
+      this.l3Canvas = undefined;
+      this.no3d.set(true);
+      this.pickView('2d');
+    }
+  }
+
+  private close3d(): void {
+    this.l3?.dispose();
+    this.l3 = undefined;
+    this.l3Canvas = undefined;
+  }
+
+  private textureUrl(name: string): string {
+    const q = new URLSearchParams({ match: this.matchId(), name });
+    const game = this.game();
+    if (!this.live() && game !== undefined) {
+      q.set('game', String(game));
+      q.set('run', String(this.run()));
+    }
+    return `/api/tournaments/${encodeURIComponent(this.tournamentId())}/spectate/texture?${q}`;
   }
 
   protected pickRun(r: number): void {
@@ -394,7 +547,7 @@ export class LiveMap {
           this.playing.set(false);
         } else this.sec.set(next);
       }
-      this.draw(now);
+      this.draw(now, dt);
     };
     this.frame = requestAnimationFrame(tick);
   }
@@ -415,7 +568,8 @@ export class LiveMap {
     return between(a.dots, b.dots, Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at))));
   }
 
-  private draw(now: number): void {
+  private draw(now: number, dt = 0): void {
+    if (this.view() === '3d') return this.draw3d(now, dt);
     const canvas = this.cv()?.nativeElement;
     const box = this.stage()?.nativeElement;
     const g = this.geo();
@@ -489,6 +643,27 @@ export class LiveMap {
         ctx.strokeText(name, x, y - rr - 5);
         ctx.fillText(name, x, y - rr - 5);
       }
+    }
+  }
+
+  private draw3d(now: number, dt: number): void {
+    const box = this.stage()?.nativeElement;
+    if (!this.l3 || !box) return;
+    this.l3.resize(box.clientWidth, box.clientHeight);
+    const dots = this.dotsNow(now);
+    if (dots.length && !this.hasDots()) this.hasDots.set(true);
+    this.l3.render(dots, now, dt);
+    if (now - this.peopleAt > 500) {
+      this.peopleAt = now;
+      const list = dots
+        .filter((d) => !d.monster)
+        .map((d) => ({ value: d.key, text: d.name }))
+        .sort((a, b) => a.text.localeCompare(b.text));
+      const prev = this.people();
+      if (list.length !== prev.length || list.some((o, i) => o.value !== prev[i]?.value))
+        this.people.set(list);
+      const follow = this.l3.following;
+      if (this.cam() === 'auto' && follow !== this.target()) this.target.set(follow);
     }
   }
 

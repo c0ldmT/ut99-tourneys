@@ -79,6 +79,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   private levels = new Map<string, Buffer>();
   private levelMiss = new Map<string, number>();
   private levelInflight = new Map<string, Promise<Buffer>>();
+  private textureInflight = new Map<string, Promise<Buffer>>();
   private timer?: NodeJS.Timeout;
   private readonly dir?: string;
 
@@ -425,6 +426,73 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       this.levels.delete(k);
     }
     return gz;
+  }
+
+  /**
+   * A texture of a map for the 3D view (decision 342) as PNG: data folder or a server (the stock
+   * packages, or the map's own .unr). Names as the level lists them ("Package.Name").
+   */
+  async texture(name: string, agents: readonly Server[]): Promise<Buffer> {
+    if (name.length > 128 || !/^[\w.\-[\]()!]+$/.test(name) || !name.includes('.'))
+      throw notFound('live map of {name}', { name });
+    const key = `tex:${name.toLowerCase()}`;
+    if ((this.levelMiss.get(key) ?? 0) > this.clock.now())
+      throw notFound('live map of {name}', { name });
+    const file = this.dir
+      ? path.join(this.dir, 'textures', `${safe(name.toLowerCase())}.png`)
+      : undefined;
+    if (file)
+      try {
+        return fs.readFileSync(file);
+      } catch {
+        // not kept yet
+      }
+    const running = this.textureInflight.get(key);
+    if (running) return running;
+    const p = this.askTexture(name, agents, key, file).finally(() =>
+      this.textureInflight.delete(key),
+    );
+    this.textureInflight.set(key, p);
+    return p;
+  }
+
+  private async askTexture(
+    name: string,
+    agents: readonly Server[],
+    key: string,
+    file: string | undefined,
+  ): Promise<Buffer> {
+    const asked = new Set<string>();
+    for (const { agentId, profileId } of agents) {
+      if (asked.has(agentId) || !this.connections.isOnline(agentId)) continue;
+      asked.add(agentId);
+      let msg;
+      try {
+        msg = await this.connections.request(agentId, {
+          type: 'asset.request',
+          payload: { kind: 'texture', profileId, name },
+        });
+      } catch (e) {
+        this.logger.debug(`live map texture ${name}: ${(e as Error).message}`);
+        continue;
+      }
+      if (msg.type !== 'asset.data') continue;
+      const d = msg.payload;
+      if (!d.ok || !d.png) {
+        if (d.missing) this.levelMiss.set(key, this.clock.now() + LEVEL_MISS_MS);
+        continue;
+      }
+      const png = Buffer.from(d.png, 'base64');
+      if (file)
+        try {
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, png);
+        } catch (e) {
+          this.logger.warn(`cannot keep a live map texture: ${(e as Error).message}`);
+        }
+      return png;
+    }
+    throw notFound('live map of {name}', { name });
   }
 
   private async askLevel(map: string, agents: readonly Server[]): Promise<Buffer> {

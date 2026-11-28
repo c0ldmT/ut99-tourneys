@@ -21,6 +21,9 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   folder. Nothing is in the database (no migration). Tracks go with the tournament and after
   `live.replayDays`.
 - Check a real map by eye on the bridge machine: `tourney-bridge level <UT>/Maps/<map>.unr --svg out.svg`.
+- 3D (decision 342): the same geometry in three.js (loaded only when 3D is chosen) with the map's
+  textures (`/tournaments/:id/spectate/texture`, PNGs kept in `<DATA_DIR>/spectate/textures/`).
+  The bridge finds a map's own textures in its .unr.
 
 ## Removing the experimental mark
 
@@ -38,8 +41,10 @@ Own files (delete):
 - `apps/bridge/src/spectate.ts`, `apps/bridge/src/ut99/level-preview.ts`, `apps/bridge/src/sim/fake-level.ts`,
   `apps/bridge/test/spectate.test.ts`
 - `apps/api/src/spectate/` (settings schema, service, controller), `apps/api/test/spectate.test.ts`
-- `apps/web/src/app/core/live-map.ts`, `apps/web/src/app/components/live-map.ts`,
-  `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`
+- `apps/web/src/app/core/live-map.ts`, `apps/web/src/app/core/live-3d.ts`,
+  `apps/web/src/app/core/live-3d-geometry.ts`, `apps/web/src/app/components/live-map.ts`,
+  `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`,
+  `apps/web/test/live-3d.test.ts`
 - `mods/ut99-tournament/Classes/TourneyTracker.uc`
 - this file
 
@@ -50,7 +55,8 @@ Hooks (remove the lines):
 - bridge: `director.ts` (`spectateHz` option, `posBoard`, `setSpectateHz`, `spec` in the snapshot,
   `pp`/`mp` case, `clampHz`, `ms` in the live context), `live-board.ts` (`who`, `ms?`),
   `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset), `cli.ts` (`level`),
-  `index.ts` (export), `sim/mod-simulator.ts` (positions), `sim/fake-packages.ts` (struct and string
+  `index.ts` (export), `sim/mod-simulator.ts` (positions), `ut99/look-preview.ts` (textures
+  also from Maps; may stay), `sim/fake-packages.ts` (struct and string
   properties may stay), `test/harness.ts` (`spectateHz`)
 - api: `app.ts` (controller, service), `agents/gateway.ts` (`match.pos`), `settings/settings.service.ts`
   (`spectate` block, `setSpectate`), `tournaments/tournaments.service.ts` (`spectateHz` in the sync,

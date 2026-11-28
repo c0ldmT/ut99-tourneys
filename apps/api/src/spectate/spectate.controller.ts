@@ -98,6 +98,29 @@ export class SpectateController {
     res.end(gz);
   }
 
+  /** A texture of the map (3D view, decision 342) as PNG; `name` as the level lists it. */
+  @Get('tournaments/:id/spectate/texture')
+  async texture(
+    @Param('id') id: string,
+    @Query('match') match: string,
+    @Query('game') game: string | undefined,
+    @Query('run') run: string | undefined,
+    @Query('name') name: string,
+    @Res() res: Response,
+  ) {
+    this.on();
+    if (!match || !name) throw notFound('live map of {name}', { name: id });
+    const { agents } = this.svc.mapOf(
+      id,
+      match,
+      game ? Number(game) : undefined,
+      run ? Number(run) : undefined,
+    );
+    const png = await this.svc.texture(name, agents);
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' });
+    res.end(png);
+  }
+
   /** Games (runs) of a match with a stored track. */
   @Get('tournaments/:id/matches/:match/tracks')
   tracks(@Param('id') id: string, @Param('match') match: string) {

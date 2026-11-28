@@ -22,6 +22,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 342,
+    date: '2026-11-28',
+    en: {
+      title: 'Live map in 3D (experimental)',
+      items: [
+        'The live map can switch between 2D and 3D: the map with its textures and everybody as a figure in team colours, live and in the replay.',
+        'Cameras: Auto follows the action, Follow and Eyes stay with a player you pick, Free lets you fly around the map.',
+        'Still simplified: an even light, no lifts and doors, no shots.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte in 3D (experimentell)',
+      items: [
+        'Die Live-Karte lässt sich zwischen 2D und 3D umschalten: die Map mit ihren Texturen und alle Spieler als Figuren in Teamfarben, live und in der Wiedergabe.',
+        'Kameras: Auto folgt dem Geschehen, Folgen und Ego bleiben bei einem Spieler deiner Wahl, Frei lässt dich um die Map fliegen.',
+        'Noch vereinfacht: gleichmäßiges Licht, keine Lifte und Türen, keine Schüsse.',
+      ],
+    },
+  },
+  {
     id: 341,
     date: '2026-11-28',
     mod: '0.24.0',

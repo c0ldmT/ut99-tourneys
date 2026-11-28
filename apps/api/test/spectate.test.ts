@@ -160,6 +160,16 @@ describe('live map (experimental, decision 341)', () => {
     const level = lv.body as LevelPreview;
     expect(level.title).toBe('Demo Arena');
     expect(level.actors.length).toBeGreaterThan(5);
+    // its textures for the 3D view, from the map's own package (decision 342)
+    const tex = await admin.get(
+      `/tournaments/${id}/spectate/texture?match=${s.matchId}&name=${encodeURIComponent(level.textures[0]!)}`,
+    );
+    expect(tex.status).toBe(200);
+    expect(String(tex.body).slice(0, 8)).toContain('PNG');
+    const bad = await admin.get(
+      `/tournaments/${id}/spectate/texture?match=${s.matchId}&name=..%2Fx`,
+    );
+    expect(bad.status).toBe(404);
 
     // turned off: the bridges are told, the endpoints answer 404
     await admin.req('PUT', '/spectate/settings', { enabled: false });

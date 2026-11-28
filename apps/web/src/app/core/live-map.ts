@@ -43,6 +43,8 @@ export interface Dot {
   z: number;
   /** Radians, 0 = +X, towards +Y. */
   angle: number;
+  /** View pitch 0-255 a turn (the upper half looks down); 3D only. */
+  pitch?: number;
   firing: boolean;
 }
 
@@ -151,6 +153,7 @@ export function dotsOf(s: PosSample): Dot[] {
     y: p.y,
     z: p.z,
     angle: angleOf(p.yaw),
+    pitch: p.pitch,
     firing: (p.flags & 4) !== 0,
   }));
   for (const m of s.monsters ?? [])

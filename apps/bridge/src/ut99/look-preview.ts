@@ -436,16 +436,20 @@ export class LookAssets {
     throw new MissingAsset(`no model mesh ${name}`);
   }
 
-  /** A texture by its full name ("CommandoSkins.cmdo2Blake") as PNG. */
+  /**
+   * A texture by its full name ("CommandoSkins.cmdo2Blake") as PNG. Live map (decision 341):
+   * a map's own textures are in its .unr ("DM-Deck16][.Floor"), so Maps is looked at last.
+   */
   texture(fullName: string): Buffer {
     const dot = fullName.indexOf('.');
     const pkgName = fullName.slice(0, dot).toLowerCase();
     const item = fullName.slice(fullName.lastIndexOf('.') + 1);
-    if (dot <= 0 || !item || !/^[\w.-]+$/.test(fullName))
+    if (dot <= 0 || !item || !/^[\w.\-[\]()!]+$/.test(fullName))
       throw new MissingAsset('bad texture name');
     const file =
       filesOf(findDir(this.installDir, 'Textures'), '.utx').get(pkgName) ??
-      filesOf(findDir(this.installDir, 'System'), '.u').get(pkgName);
+      filesOf(findDir(this.installDir, 'System'), '.u').get(pkgName) ??
+      filesOf(findDir(this.installDir, 'Maps'), '.unr').get(pkgName);
     if (!file) throw new MissingAsset(`no package ${fullName.slice(0, dot)}`);
     const pkg = this.pkg(file);
     const o = pkg.find(item, 'Texture');
