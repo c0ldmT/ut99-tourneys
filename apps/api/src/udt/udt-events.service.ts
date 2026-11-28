@@ -273,17 +273,20 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     if (fill)
       for (let i = specs.length; i < settings.teamSize; i++)
         specs.push({ name: named(gameName(team.tag, `Rookie${i + 1}`)), skill: 1 });
-    return {
-      entrant: {
-        id: entrantId,
-        kind: 'team',
-        displayName: team.name,
-        tag: team.tag,
-        members: [],
-        bots: specs,
-      },
-      problems: specs.length < settings.teamSize ? l.problems : [],
-    };
+    // 1v1: the side is its bot, as in a cup (decision 346) - the bridge brings only bot entrants
+    // onto the server in a game without teams.
+    const entrant: Entrant =
+      settings.teamSize === 1 && specs[0]
+        ? { id: entrantId, kind: 'bot', displayName: team.name, bot: specs[0] }
+        : {
+            id: entrantId,
+            kind: 'team',
+            displayName: team.name,
+            tag: team.tag,
+            members: [],
+            bots: specs,
+          };
+    return { entrant, problems: specs.length < settings.teamSize ? l.problems : [] };
   }
 
   /**

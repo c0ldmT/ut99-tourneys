@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 346,
+    date: '2026-11-28',
+    en: {
+      title: 'Challenges 1 on 1 start',
+      items: [
+        'In 1-on-1 challenges both bots now come onto the server; before, the match waited on an empty server.',
+      ],
+    },
+    de: {
+      title: 'Challenges 1 gegen 1 starten',
+      items: [
+        'In Challenges 1 gegen 1 kommen beide Bots jetzt auf den Server; vorher wartete das Match auf einem leeren Server.',
+      ],
+    },
+  },
+  {
     id: 345,
     date: '2026-11-28',
     en: {

@@ -448,6 +448,12 @@ describe('challenge matches (decision 335)', () => {
     expect(cups.map((x) => x.id)).not.toContain(t.id);
     const proj = api!.app.get(EventLogService).projection(t.id)!;
     expect(proj.bracket?.definition.slots).toEqual([`udt-${marioId}`, `udt-${timId}`]);
+    // 1v1: each side is its bot, as in a cup (a team of one would bring no bot onto the server)
+    for (const u of [marioId, timId])
+      expect(proj.entrants[`udt-${u}`]).toMatchObject({
+        kind: 'bot',
+        bot: { name: expect.any(String) },
+      });
     // Bets are open: the two managers cannot bet on their own match, Ana can.
     const match = proj.bracket!.matches[0]!.id;
     const own = await mario.req('PUT', `/bets/tournaments/${t.id}/${match}`, {

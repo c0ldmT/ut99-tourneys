@@ -131,11 +131,19 @@ systemctl daemon-reload
 systemctl enable --now "tourney-bridge@$N" >/dev/null 2>&1
 echo "tourney-bridge@$N: $(systemctl is-active "tourney-bridge@$N" || true)"
 
+# The game ports must reach the players: with an active ufw open them here (a missed hint left
+# a server that ran but nobody could join, decision 346).
+FIREWALL="sudo ufw allow $GAME_PORT:$((GAME_PORT + 2))/udp"
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+  say "Firewall"
+  ufw allow "$GAME_PORT:$((GAME_PORT + 2))/udp" >/dev/null && FIREWALL="ufw: UDP $GAME_PORT-$((GAME_PORT + 2)) open"
+fi
+
 cat <<TXT
 
 Instance $N: game port $GAME_PORT (UDP $GAME_PORT-$((GAME_PORT + 2))), mod port $MOD_PORT (local).
 It plays from $UT_DIR like the main server: maps, mod updates and bots there count for all servers.
-Firewall:   sudo ufw allow $GAME_PORT:$((GAME_PORT + 2))/udp
+Firewall:   $FIREWALL (and in the hoster's firewall, if it has one)
 Website:    Servers shows "$AGENT_ID" online -> Scan; it is in the server pool.
 Log:        journalctl -u tourney-bridge@$N -f
 TXT

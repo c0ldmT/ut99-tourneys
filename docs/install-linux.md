@@ -113,17 +113,19 @@ rate). Network settings for players: [client-settings.md](client-settings.md).
 With more than one game server several tournaments run at the same time: league games of an evening side by
 side, a cup next to a bot series. Every further server is a bridge of its own that starts a second UT server
 process from the **same** UT folder `/opt/ut99`: maps, textures, sounds, music, the mod and the bots exist once and
-count for all servers; each server only has its own `Tourney-<n>.ini`, `TourneyUser-<n>.ini` and
-`Tourney-<n>.log` in `System`. A UT server uses one core while it plays, so 4 vCores carry the website and about
-three servers.
+count for all servers; each server only has its own `Tourney-<n>.ini` and `TourneyUser-<n>.ini` in `System` and
+`Tourney-<n>.log` (UT 469 writes the logs into the service user's home, `/var/lib/tourney/.utpg/System`). A UT
+server uses one core while it plays, so 4 vCores carry the website and about three servers.
 
 1. Website: **Servers → Add a game server**, e.g. id `vps-2` → copy the token.
 2. On the server (instance 2, game port 7787, mod port 7791):
 
    ```sh
    sudo bash /opt/tourney/deploy/linux/add-instance.sh 2 --agent-id vps-2 --token <token>
-   sudo ufw allow 7787:7789/udp
    ```
+
+   With an active ufw the script opens the game ports itself (here UDP 7787-7789); without ufw open them in
+   your firewall, and in the hoster's firewall if it has one. Without them the server runs, but nobody can join.
 
 3. Website: the server is online → **Scan**. It is in the **server pool** (switch on the Servers page).
 

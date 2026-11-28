@@ -2,6 +2,7 @@ import net from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { computeBracket, createRng } from '@tourney/bracket';
 import { encodeModLine, MAX_LINE_BYTES, projectTournament } from '@tourney/protocol';
+import { parseRules } from '@tourney/adapter-ut99';
 import { FakeClock } from '../src/clock.js';
 import { LocalEventStore } from '../src/event-store.js';
 import { memoryLogger } from '../src/log.js';
@@ -91,6 +92,34 @@ describe('snapshot lines', () => {
     const lines = [...bracketLines(proj, 'W1-1', 1), ...standingsLines(proj, 1)];
     expect(lines).toHaveLength(1 + 63 + 1 + 32);
     for (const l of lines) expect(encodeModLine(l).length).toBeLessThanOrEqual(MAX_LINE_BYTES);
+  });
+
+  it('brings the first bot of a bot team onto the server in a game without teams', async () => {
+    const { matchLines } = await import('../src/snapshot.js');
+    const store = new LocalEventStore(new FakeClock());
+    const file = tournamentFile();
+    await bootstrapFromFile(store, file);
+    const proj = projectTournament(await store.load(file.tournamentId));
+    const [a, b] = Object.keys(proj.entrants) as [string, string];
+    // a 1v1 challenge locked before decision 346: both sides teams of one bot
+    for (const [id, name] of [
+      [a, 'NX-Xan'],
+      [b, 'IR-Loque'],
+    ] as const)
+      proj.entrants[id] = {
+        id,
+        kind: 'team',
+        displayName: name,
+        tag: name.slice(0, 2),
+        members: [],
+        bots: [{ name, skill: 5 }],
+      };
+    const rules = parseRules({ mapPool: ['DM-Deck16]['] });
+    const lines = matchLines(proj, rules, 'W1-1', 1, [a, b]);
+    expect(lines.flatMap((l) => (l.t === 'bot' ? [[l.s, l.name]] : []))).toEqual([
+      ['a', 'NX-Xan'],
+      ['b', 'IR-Loque'],
+    ]);
   });
 });
 

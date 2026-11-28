@@ -214,6 +214,10 @@ export function matchLines(
     const side: Side = i === 0 ? 'a' : 'b';
     const e: Entrant | undefined = proj.entrants[id];
     if (e?.kind === 'bot') lines.push(...botConfigLines(e.bot, personas), botLine(side, e.bot));
+    // A team of bots in a game without teams (a 1v1 challenge locked before decision 346): its
+    // first bot plays, else nobody would be on the server.
+    else if (!teamBots && e?.kind === 'team' && !e.members.length && e.bots[0])
+      lines.push(...botConfigLines(e.bots[0], personas), botLine(side, e.bots[0]));
     for (const b of teamBots?.[id] ?? [])
       lines.push(...botConfigLines(b, personas), botLine(side, b));
   });
