@@ -23,7 +23,8 @@ export type PropertyValue = number | boolean | string | null | Buffer;
 /**
  * An Unreal Engine 1 package (.u, .utx) on disk: the name, import and export tables are read
  * once; objects are read on demand (packages like Botpack.u have 40 MB, so never read whole).
- * Package versions from 64 on (UT99 writes 68 and 69; older ones store names differently).
+ * Package versions from 61 on (UT99 writes 68 and 69; many of its texture packages are still
+ * Unreal's version 61, with zero-terminated names).
  */
 export class PackageFile {
   readonly version: number;
@@ -49,12 +50,12 @@ export class PackageFile {
     const exportOffset = head.i32();
     const importCount = head.i32();
     const importOffset = head.i32();
-    if (this.version < 64 || nameCount <= 0 || nameCount > 500_000 || exportCount > 500_000)
+    if (this.version < 61 || nameCount <= 0 || nameCount > 500_000 || exportCount > 500_000)
       throw new Error(`unsupported package (version ${this.version})`);
     this.table(nameOffset, (r) => {
       this.names.length = 0;
       for (let i = 0; i < nameCount; i++) {
-        this.names.push(r.fstring());
+        this.names.push(r.str(this.version));
         r.u32(); // flags
       }
     });

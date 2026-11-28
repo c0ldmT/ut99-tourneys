@@ -83,8 +83,13 @@ interface FakeObject {
   body: (n: (s: string) => number) => Buffer;
 }
 
-/** Builds a package (version 69) from objects whose classes are imported from Engine. */
+/**
+ * Builds a package (version 69, or an older one such as Unreal's 61 with zero-terminated names)
+ * from objects whose classes are imported from Engine.
+ */
 export class FakePackageBuilder {
+  constructor(readonly version = 69) {}
+
   private names: string[] = ['None', 'Core', 'Engine', 'Class', 'Package'];
   private objects: FakeObject[] = [];
 
@@ -150,11 +155,10 @@ export class FakePackageBuilder {
     const dataOffset = offset;
     offset += data.length;
     const nameTable = new Bytes();
-    for (const s of this.names)
-      nameTable
-        .ci(s.length + 1)
-        .raw(Buffer.from(`${s}\0`, 'latin1'))
-        .u32(0);
+    for (const s of this.names) {
+      if (this.version >= 64) nameTable.ci(s.length + 1);
+      nameTable.raw(Buffer.from(`${s}\0`, 'latin1')).u32(0);
+    }
     const nameOffset = offset;
     offset += nameTable.length;
     // Imports: the Engine package, then one class per used class name.
@@ -181,7 +185,7 @@ export class FakePackageBuilder {
     const exportOffset = offset;
     const header = new Bytes()
       .u32(0x9e2a83c1)
-      .u16(69)
+      .u16(this.version)
       .u16(0)
       .u32(1)
       .i32(this.names.length)
@@ -206,6 +210,8 @@ export function addFakeTexture(
   pixels: number[],
   colors: [number, number, number][],
   masked = false,
+  /** Another texture class (FireTexture, WetTexture, ...) and more properties. */
+  extra: { className?: string; props?: FakeProp[] } = {},
 ): number {
   const pal = b.add(`${name}Pal`, 'Palette', (n) => {
     const native = new Bytes().ci(256);
@@ -215,10 +221,11 @@ export function addFakeTexture(
     }
     return FakePackageBuilder.props(n, [], native.done());
   });
-  return b.add(name, 'Texture', (n) => {
-    const native = new Bytes()
-      .ci(1)
-      .i32(0)
+  return b.add(name, extra.className ?? 'Texture', (n) => {
+    const native = new Bytes().ci(1);
+    // the mip's skip position, from version 63 on
+    if (b.version >= 63) native.i32(0);
+    native
       .ci(w * h)
       .raw(Buffer.from(pixels))
       .i32(w)
@@ -232,6 +239,7 @@ export function addFakeTexture(
         { name: 'USize', int: w },
         { name: 'VSize', int: h },
         ...(masked ? [{ name: 'bMasked', bool: true }] : []),
+        ...(extra.props ?? []),
       ],
       native.done(),
     );

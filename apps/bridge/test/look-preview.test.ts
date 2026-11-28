@@ -11,6 +11,7 @@ import {
 } from '../src/sim/fake-packages.js';
 import { encodePng, LookAssets } from '../src/ut99/look-preview.js';
 import { PackageFile } from '../src/ut99/package-file.js';
+import { listExports } from '../src/ut99/unreal-package.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -201,6 +202,57 @@ describe('look previews (decision 176)', () => {
     addFakeTexture(big, 'huge', 1024, 1, new Array<number>(1024).fill(1), [[0, 0, 0]]);
     fs.writeFileSync(path.join(root, 'Textures', 'BigSkins.utx'), big.build());
     expect(() => assets.texture('BigSkins.huge')).toThrow(/no image up to 512/);
+  });
+
+  it("reads Unreal's old texture packages, fire, water and wet textures and names with ~", () => {
+    const root = install();
+    // version 61: zero-terminated names, mips without a skip position (Mine.utx, NaliCast.utx …)
+    const old = new FakePackageBuilder(61);
+    addFakeTexture(
+      old,
+      'Irnwal~3',
+      2,
+      1,
+      [1, 2],
+      [
+        [0, 0, 0],
+        [9, 8, 7],
+        [6, 5, 4],
+      ],
+    );
+    const base = addFakeTexture(
+      old,
+      'Beams',
+      1,
+      1,
+      [1],
+      [
+        [0, 0, 0],
+        [70, 80, 90],
+      ],
+    );
+    addFakeTexture(old, 'WetBeams1', 1, 1, [0], [[0, 0, 0]], false, {
+      className: 'WetTexture',
+      props: [{ name: 'SourceTexture', object: base }],
+    });
+    const ramp = Array.from({ length: 256 }, (_, i): [number, number, number] => [i, 0, 0]);
+    addFakeTexture(old, 'BlueFire', 2, 2, [0, 0, 3, 0], ramp, false, { className: 'FireTexture' });
+    fs.writeFileSync(path.join(root, 'Textures', 'Mine.utx'), old.build());
+    const pkg = PackageFile.open(path.join(root, 'Textures', 'Mine.utx'));
+    expect(pkg.version).toBe(61);
+    expect(pkg.objects.map((o) => o.name)).toContain('Irnwal~3');
+    expect(listExports(old.build()).map((e) => e.name)).toContain('Irnwal~3');
+
+    const assets = new LookAssets(root);
+    const a = readPng(assets.texture('Mine.Irnwal~3'));
+    expect([a.w, a.h]).toEqual([2, 1]);
+    expect([...a.raw]).toEqual([0, 1, 2]);
+    // a wet texture shows its source
+    expect([...readPng(assets.texture('Mine.WetBeams1')).plte!.subarray(3, 6)]).toEqual([
+      70, 80, 90,
+    ]);
+    // a fire texture whose package picture is dark: the middle of its palette
+    expect([...readPng(assets.texture('Mine.BlueFire')).raw]).toEqual([0, 160, 160, 0, 160, 160]);
   });
 
   it('writes RGBA PNGs and stamps the installation', () => {

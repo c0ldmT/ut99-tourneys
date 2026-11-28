@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 345,
+    date: '2026-11-28',
+    en: {
+      title: 'Live map 3D: all textures',
+      items: [
+        'Maps like Nali Village, Grinder or Koos Galleon show their textures in 3D: textures from older Unreal packages, fire and water now load.',
+        'Next to strong lights the map no longer burns out to white.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte 3D: alle Texturen',
+      items: [
+        'Maps wie Nali Village, Grinder oder Koos Galleon zeigen in 3D ihre Texturen: Texturen aus älteren Unreal-Paketen, Feuer und Wasser werden jetzt geladen.',
+        'Neben starken Lichtern brennt die Map nicht mehr weiß aus.',
+      ],
+    },
+  },
+  {
     id: 344,
     date: '2026-11-28',
     en: {

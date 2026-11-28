@@ -1,6 +1,6 @@
 import type { LevelPreview } from '@tourney/protocol';
 import { describe, expect, it } from 'vitest';
-import { levelBatches, overview, toThree } from '../src/app/core/live-3d-geometry';
+import { levelBatches, overview, rollOff, toThree } from '../src/app/core/live-3d-geometry';
 import type { Dot } from '../src/app/core/live-map';
 
 const b64 = (a: Float32Array | Uint32Array) =>
@@ -127,6 +127,22 @@ describe('light of the map (decision 343)', () => {
     expect(Math.min(...solid.light.map)).toBeGreaterThanOrEqual(0.08);
     const plain = levelBatches(level()).find((b) => b.kind === 'solid')!;
     expect([...plain.light.map]).toEqual([...plain.light.even]);
+  });
+
+  it('rolls bright light off softly, the colour kept (Grinder burnt out)', () => {
+    expect(rollOff([0.5, 0.4, 0.3])).toEqual([0.5, 0.4, 0.3]);
+    const hot = rollOff([8, 4, 2]);
+    expect(hot[0]).toBeLessThan(1.3);
+    expect(hot[0]).toBeGreaterThan(1.2);
+    expect(hot[1]! / hot[0]!).toBeCloseTo(0.5);
+    // monotone: brighter stays brighter
+    expect(rollOff([1.2, 0, 0])[0]).toBeLessThan(rollOff([1.5, 0, 0])[0]);
+    const bright = {
+      ...level(),
+      lights: [{ x: 50, y: 50, z: 10, r: 2000, b: 4, c: [1, 1, 1] as [number, number, number] }],
+    };
+    const solid = levelBatches(bright).find((b) => b.kind === 'solid')!;
+    expect(Math.max(...solid.light.map)).toBeLessThan(1.3);
   });
 });
 

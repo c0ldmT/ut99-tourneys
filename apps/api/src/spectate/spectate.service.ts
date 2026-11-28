@@ -59,7 +59,7 @@ export interface StoredTrack {
   monsters: Track['monsters'];
 }
 
-const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 96);
+const safe = (s: string) => s.replace(/[^\w.~-]/g, '_').slice(0, 96);
 
 /**
  * Live map (experimental, decision 341): the positions the bridges send (`match.pos`) go to the
@@ -466,7 +466,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
    * packages, or the map's own .unr). Names as the level lists them ("Package.Name").
    */
   async texture(name: string, agents: readonly Server[]): Promise<Buffer> {
-    if (name.length > 128 || !/^[\w.\-[\]()!]+$/.test(name) || !name.includes('.'))
+    if (name.length > 128 || !/^[\w.\-[\]()!~]+$/.test(name) || !name.includes('.'))
       throw notFound('live map of {name}', { name });
     const key = `tex:${name.toLowerCase()}`;
     if ((this.levelMiss.get(key) ?? 0) > this.clock.now())

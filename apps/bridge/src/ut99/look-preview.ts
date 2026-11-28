@@ -20,6 +20,8 @@ const MAX_FRAMES = 48;
 const MAX_MODEL_VERTS = 4000;
 const MAX_FACES = 8000;
 /** Larger textures are sent as a smaller mip map. */
+/** Texture names as maps list them ("Package.Name"; UT's own names have ~, - and brackets). */
+export const TEXTURE_NAME = /^[\w.\-[\]()!~]+$/;
 const MAX_TEXTURE = 512;
 
 /** UT's texture formats (Engine.Texture ETextureFormat). */
@@ -241,7 +243,15 @@ export function readTexture(pkg: PackageFile, o: PackageObject): Buffer {
     const pal = palRef > 0 ? pkg.objects[palRef - 1] : undefined;
     if (!pal) throw new Error(`texture ${o.name} has no palette`);
     const colors = readPalette(pkg, pal);
-    return encodePng(w, h, { palette: colors, masked }, data.subarray(0, w * h));
+    let pixels = data.subarray(0, w * h);
+    // Fire and water textures are drawn while the game runs; what the package keeps is mostly
+    // dark. A colour from the middle of their palette shows what they are (live map, 345).
+    if (FRACTAL_CLASSES.has(o.className.toLowerCase())) {
+      let sum = 0;
+      for (const v of pixels) sum += v;
+      if (sum < pixels.length * 16) pixels = Buffer.alloc(w * h, FRACTAL_FILL);
+    }
+    return encodePng(w, h, { palette: colors, masked }, pixels);
   }
   if (format === TEXF_RGBA8) {
     if (data.length < w * h * 4) throw new Error(`texture ${o.name} is cut off`);
@@ -260,6 +270,20 @@ export function readTexture(pkg: PackageFile, o: PackageObject): Buffer {
 }
 
 const num = (v: PropertyValue | undefined): number => (typeof v === 'number' ? v : 0);
+
+/** Texture classes drawn by the engine at run time (their package data is a starting state). */
+const FRACTAL_CLASSES = new Set([
+  'fractaltexture',
+  'firetexture',
+  'watertexture',
+  'wavetexture',
+  'wettexture',
+  'icetexture',
+]);
+/** Classes whose package objects hold a texture (UT's Texture and its subclasses). */
+const TEXTURE_CLASSES = new Set(['texture', 'scriptedtexture', ...FRACTAL_CLASSES]);
+/** Palette index for a fractal texture without a picture: the middle of its colour ramp. */
+const FRACTAL_FILL = 160;
 
 function readPalette(pkg: PackageFile, o: PackageObject): Buffer {
   const { r } = pkg.readObject(o);
@@ -459,11 +483,11 @@ export class LookAssets {
    * A texture by its full name ("CommandoSkins.cmdo2Blake") as PNG. Live map (decision 341):
    * a map's own textures are in its .unr ("DM-Deck16][.Floor"), so Maps is looked at last.
    */
-  texture(fullName: string): Buffer {
+  texture(fullName: string, depth = 0): Buffer {
     const dot = fullName.indexOf('.');
     const pkgName = fullName.slice(0, dot).toLowerCase();
     const item = fullName.slice(fullName.lastIndexOf('.') + 1);
-    if (dot <= 0 || !item || !/^[\w.\-[\]()!]+$/.test(fullName))
+    if (dot <= 0 || !item || !TEXTURE_NAME.test(fullName))
       throw new MissingAsset('bad texture name');
     const file =
       filesOf(findDir(this.installDir, 'Textures'), '.utx').get(pkgName) ??
@@ -471,8 +495,26 @@ export class LookAssets {
       filesOf(findDir(this.installDir, 'Maps'), '.unr').get(pkgName);
     if (!file) throw new MissingAsset(`no package ${fullName.slice(0, dot)}`);
     const pkg = this.pkg(file);
-    const o = pkg.find(item, 'Texture');
+    const want = item.toLowerCase();
+    const o = pkg.objects.find(
+      (x) =>
+        x.size > 0 &&
+        x.name.toLowerCase() === want &&
+        TEXTURE_CLASSES.has(x.className.toLowerCase()),
+    );
     if (!o) throw new MissingAsset(`no texture ${fullName}`);
+    // Wet, ice and scripted textures draw over a source texture: show that one.
+    if (o.className.toLowerCase() !== 'texture' && depth < 2) {
+      const src = pkg.readObject(o).props.get('SourceTexture');
+      const own = path.basename(file).replace(/\.[^.]+$/, '');
+      const name = typeof src === 'number' && src !== 0 ? pkg.refPath(src, own) : undefined;
+      if (name)
+        try {
+          return this.texture(name, depth + 1);
+        } catch {
+          // its own picture then
+        }
+    }
     return readTexture(pkg, o);
   }
 

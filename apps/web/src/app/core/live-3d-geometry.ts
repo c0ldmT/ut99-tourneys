@@ -40,6 +40,21 @@ type Light = NonNullable<LevelPreview['lights']>[number];
 const TARGET = 0.8;
 /** No vertex darker than this (a map without lights stays visible). */
 const FLOOR = 0.08;
+/**
+ * Above KNEE the light rolls off softly towards PEAK (decision 345): next to strong lights a map
+ * like Grinder burnt out to white; UT's light maps also brighten a texture at most about twice.
+ */
+const KNEE = 0.9;
+const PEAK = 1.3;
+
+/** The soft roll-off above KNEE for the brightest channel, the colour kept. */
+export function rollOff(rgb: [number, number, number]): [number, number, number] {
+  const m = Math.max(rgb[0], rgb[1], rgb[2]);
+  if (m <= KNEE) return rgb;
+  const span = PEAK - KNEE;
+  const k = (KNEE + span * (1 - Math.exp(-(m - KNEE) / span))) / m;
+  return [rgb[0] * k, rgb[1] * k, rgb[2] * k];
+}
 
 /**
  * Light at a point with normal n (Unreal coordinates) like the engine without shadows: the
@@ -186,9 +201,12 @@ export function levelBatches(level: LevelPreview): Batch[] {
     for (let v = 0; v < count; v++) {
       // even: a soft light from above (normals in three: y up)
       const e = 0.72 + 0.28 * b.n[v * 3 + 1]!;
+      const rgb = lit
+        ? rollOff([b.l[v * 3]! * scale, b.l[v * 3 + 1]! * scale, b.l[v * 3 + 2]! * scale])
+        : ([e, e, e] as [number, number, number]);
       for (let c = 0; c < 3; c++) {
         even[v * 3 + c] = e;
-        map[v * 3 + c] = lit ? Math.max(FLOOR, b.l[v * 3 + c]! * scale) : e;
+        map[v * 3 + c] = lit ? Math.max(FLOOR, rgb[c]!) : e;
       }
     }
     return {

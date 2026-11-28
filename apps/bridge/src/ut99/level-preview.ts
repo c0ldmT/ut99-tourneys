@@ -300,9 +300,9 @@ function levelModel(pkg: PackageFile, o: PackageObject): number {
   r.i32(); // max
   if (count < 0 || count > 1_000_000) throw new MissingAsset('bad level');
   for (let i = 0; i < count; i++) r.index();
-  for (let i = 0; i < 4; i++) r.fstring(); // protocol, host, map, portal
+  for (let i = 0; i < 4; i++) r.str(pkg.version); // protocol, host, map, portal
   const opts = r.index();
-  for (let i = 0; i < opts; i++) r.fstring();
+  for (let i = 0; i < opts; i++) r.str(pkg.version);
   r.i32(); // port
   r.u32();
   return r.index();

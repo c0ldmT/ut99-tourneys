@@ -264,6 +264,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Live map in 3D: textures from UT's older texture packages (version 61: Mine, NaliCast, GenEarth, Ancient …), fire, water and wet textures and names with ~ load (Monster Hunt NaliVillage was grey); strong lights no longer burn out to white (decision 345).
 - Phone pages no longer get wider when a tab row shows a dot (screen reader text of the dot positioned at the row's start) (decision 332).
 - Page heads with a guide button: key figures, admin buttons, the season select and the balance stay at the right again instead of moving next to the title (decision 329).
 - Packs: the inventory, scrap and crafting list change only when the cards of a pull are face up (they told the result while the box was charging); bot cards on a squad page are as tall as their row, so their marks line up (decision 321).

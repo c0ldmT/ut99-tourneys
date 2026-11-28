@@ -70,6 +70,18 @@ export class Reader {
     this.skip(n);
     return s;
   }
+  /**
+   * A name or string of a package: length-prefixed from package version 64 on, before that
+   * (Unreal's packages that UT still ships, version 61) only zero-terminated.
+   */
+  str(version: number): string {
+    if (version >= 64) return this.fstring();
+    const end = this.buf.indexOf(0, this.pos);
+    if (end < 0) throw new RangeError('eof');
+    const s = this.buf.toString('latin1', this.pos, end);
+    this.pos = end + 1;
+    return s;
+  }
   /** Length-prefixed, zero-terminated latin1 string. */
   fstring(): string {
     const len = this.index();
@@ -105,7 +117,7 @@ function parse(buf: Buffer): LevelMeta {
   r.pos = nameOffset;
   const names: string[] = [];
   for (let i = 0; i < nameCount; i++) {
-    names.push(r.fstring());
+    names.push(r.str(version));
     r.u32(); // flags
   }
 
@@ -132,6 +144,7 @@ function parse(buf: Buffer): LevelMeta {
       return readProperties(
         new Reader(buf, offset),
         names,
+        version,
         (flags & RF_HAS_STACK) !== 0,
         offset + size,
       );
@@ -169,7 +182,7 @@ export function listExports(buf: Buffer, max = 20_000): PackageExport[] {
     r.pos = nameOffset;
     const names: string[] = [];
     for (let i = 0; i < nameCount; i++) {
-      names.push(r.fstring());
+      names.push(r.str(version));
       r.u32();
     }
     r.pos = importOffset;
@@ -210,7 +223,13 @@ function readFixedString(r: Reader, size: number): string {
   return r.latin1(size).replace(/\0.*$/s, '');
 }
 
-function readProperties(r: Reader, names: string[], hasStack: boolean, end: number): LevelMeta {
+function readProperties(
+  r: Reader,
+  names: string[],
+  version: number,
+  hasStack: boolean,
+  end: number,
+): LevelMeta {
   if (hasStack) {
     const node = r.index();
     r.index(); // state node
@@ -263,7 +282,7 @@ function readProperties(r: Reader, names: string[], hasStack: boolean, end: numb
     const key = WANTED[name.toLowerCase()];
     if (key && (type === 13 || type === 7)) {
       // 13 = StrProperty (length-prefixed); 7 = old fixed StringProperty (zero-terminated)
-      const value = (type === 13 ? r.fstring() : readFixedString(r, size)).trim();
+      const value = (type === 13 && version >= 64 ? r.fstring() : readFixedString(r, size)).trim();
       if (value) meta[key] = value;
     }
     r.pos = start + size;
