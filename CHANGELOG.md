@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Live map: shots in the look of each UT weapon (shock beam and ball, pulse lightning and plasma, tracers, sniper trace, rockets and grenades with smoke, flak, ripper blades, goo, redeemer) and explosions where projectiles end, incl. the shock combo, in 2D and 3D (decision 355).
 - Live map (mod 0.27.0): the weapon held in every `pp` line - the 3D view names the followed player and their weapon and shows the weapons in the players' hands (weapon triangle, `MeshPreview.weapon`, `GET /looks/mesh?mesh=`) (decision 353); Monster Hunt monsters with their models, the mod describes each class (`ml`: mesh, skins, draw scale) (decision 354).
 - Real models for SkeletalChars (Xan Mk II, Warboss): the bridge reads skeletal meshes and their animation, poses and skins idle and running frames; live map in 3D and the look preview show them with their team skins (decision 352).
 - Live map: lifts and doors on the 2D map (live and in replays) and in 3D replays; tracks keep the movers' poses (decision 351).

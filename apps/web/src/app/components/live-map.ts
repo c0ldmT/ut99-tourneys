@@ -45,6 +45,15 @@ import {
 } from '../core/live-map';
 import type { CamMode, Lighting, Live3D, ModelParts, MonsterParts } from '../core/live-3d';
 import { LiveClock, LiveDiag } from '../core/live-clock';
+import {
+  BEAM_PLAIN,
+  BEAM_STYLE,
+  css,
+  ended,
+  FX_BOOM,
+  FX_COLOUR,
+  type Boom,
+} from '../core/live-effects';
 import type { MeshPreview } from '../core/types';
 import type { Choice } from './choice';
 import { Segment } from './choice';
@@ -430,6 +439,10 @@ export class LiveMap {
   private playT = 0;
   private lastEvent = 0;
   private watchdog?: ReturnType<typeof setInterval>;
+  /** Explosions where projectiles ended (decision 355), on the samples' timeline. */
+  private booms: Boom[] = [];
+  /** The sample whose projectiles were compared last. */
+  private shotSample?: { t: number; shots?: PosSample['shots'] };
   private reporter?: ReturnType<typeof setInterval>;
   /** Lifts and doors (decision 349) live; of the stored track in a replay (decision 351). */
   private moverTrack: MoverTrack = new Map();
@@ -474,6 +487,8 @@ export class LiveMap {
   private async load(): Promise<void> {
     this.stop();
     this.samples = [];
+    this.booms = [];
+    this.shotSample = undefined;
     this.replayMovers = new Map();
     this.liveClock = new LiveClock();
     this.diag = new LiveDiag(performance.now());
@@ -834,7 +849,26 @@ export class LiveMap {
   private shotsNow(dots: readonly Dot[]): Shot[] {
     if (!this.live()) return [];
     const p = this.pairAt();
-    return p ? shotsAt(p.a.shots, dots, Math.max(0, p.at - p.a.t) / 1000) : [];
+    if (!p) return [];
+    // a new sample plays: projectiles of the one before without a successor ended (decision 355)
+    const prev = this.shotSample;
+    if (prev !== p.a) {
+      if (prev && p.a.t > prev.t && p.a.t - prev.t < 2000) {
+        const before = shotsAt(prev.shots, dots, 0);
+        const after = shotsAt(p.a.shots, dots, 0);
+        for (const e of ended(before, after, (p.a.t - prev.t) / 1000, dots))
+          this.booms.push({ ...e, at: p.a.t });
+      }
+      this.shotSample = p.a;
+      this.booms = this.booms.filter((b) => p.at - b.at < 2000).slice(-40);
+    }
+    return shotsAt(p.a.shots, dots, Math.max(0, p.at - p.a.t) / 1000);
+  }
+
+  /** The explosions with their age in seconds. */
+  private boomsNow(): { k: string; x: number; y: number; z: number; age: number }[] {
+    if (!this.live()) return [];
+    return this.booms.map((b) => ({ ...b, age: (this.playT - b.at) / 1000 }));
   }
 
   private draw(now: number, dt = 0): void {
@@ -958,7 +992,12 @@ export class LiveMap {
       }
   }
 
-  /** Shots (mod 0.25.0): the aim of instant hit weapons as a beam, projectiles with a tail. */
+  /**
+   * Shots (mod 0.25.0) in the look of each weapon (decision 355): beams in the weapon's colour
+   * (shock thick and violet with a ring, sniper thin, minigun and enforcer tracers, pulse
+   * jagged and green), projectiles by kind with a tail, explosions where they ended. A thin rim
+   * in the shooter's colour says whose they are.
+   */
   private drawShots(
     ctx: CanvasRenderingContext2D,
     dots: readonly Dot[],
@@ -970,44 +1009,98 @@ export class LiveMap {
     c: Colors,
   ): void {
     const sideA = this.sides()[0]?.id;
-    const colourOf = (d: Dot | undefined) =>
+    const team = (d: Dot | undefined) =>
       !d ? c.monster : d.side === null ? c.none : d.side === sideA ? c.a : c.b;
     ctx.lineCap = 'round';
+    const flicker = 0.55 + 0.45 * Math.abs(Math.sin(now / 37));
     for (const d of dots) {
       if (!d.firing || !d.hit) continue;
+      const w = d.weapon ?? '';
+      const st = BEAM_STYLE[w] ?? BEAM_PLAIN;
+      const col = FX_COLOUR[w] ?? FX_COLOUR['o']!;
+      const x0 = X(d.x);
+      const y0 = Y(d.y);
+      const x1 = X(d.hit.x);
+      const y1 = Y(d.hit.y);
       ctx.beginPath();
-      ctx.moveTo(X(d.x), Y(d.y));
-      ctx.lineTo(X(d.hit.x), Y(d.hit.y));
-      // a flicker: the beam of a shot, not a laser pointer
-      ctx.globalAlpha = 0.45 + 0.35 * Math.abs(Math.sin(now / 45));
-      ctx.strokeStyle = colourOf(d);
-      ctx.lineWidth = d.weapon === 's' ? 3 : 1.5;
+      if (st.zig) {
+        ctx.moveTo(x0, y0);
+        for (let i = 1; i < 8; i++)
+          ctx.lineTo(
+            x0 + ((x1 - x0) * i) / 8 + (Math.random() - 0.5) * 5,
+            y0 + ((y1 - y0) * i) / 8 + (Math.random() - 0.5) * 5,
+          );
+        ctx.lineTo(x1, y1);
+      } else {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+      }
+      if (st.tracers) ctx.setLineDash([6, 10]);
+      if (st.tracers) ctx.lineDashOffset = -now / 8;
+      ctx.strokeStyle = css(col, (st.glow ? 0.95 : 0.8) * flicker);
+      ctx.lineWidth = Math.max(1, st.w);
       ctx.stroke();
+      ctx.setLineDash([]);
+      if (st.glow) {
+        ctx.strokeStyle = css(col, 0.25 * flicker);
+        ctx.lineWidth = st.w * 2.5;
+        ctx.stroke();
+      }
       ctx.beginPath();
-      ctx.arc(X(d.hit.x), Y(d.hit.y), r * 0.35, 0, Math.PI * 2);
-      ctx.fillStyle = c.text;
+      ctx.arc(x1, y1, r * (w === 's' ? 0.7 : 0.35), 0, Math.PI * 2);
+      ctx.fillStyle = css(col, flicker);
       ctx.fill();
     }
     for (const p of shots) {
       const x = X(p.x);
       const y = Y(p.y);
+      const col = FX_COLOUR[p.k] ?? FX_COLOUR['o']!;
       const size = r * 0.4 * (SHOT_SIZE[p.k] ?? 0.8);
-      const col = colourOf(p.owner);
-      // the tail: where it was a tenth of a second ago
+      // the tail: where it was a tenth of a second ago (smoke for rockets and grenades)
       ctx.beginPath();
       ctx.moveTo(X(p.x - p.vx * 0.1), Y(p.y - p.vy * 0.1));
       ctx.lineTo(x, y);
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = col;
-      ctx.lineWidth = size;
+      ctx.strokeStyle = p.k === 'r' || p.k === 'g' || p.k === 'x' ? c.wall : css(col, 0.6);
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = size * (p.k === 'x' ? 1.6 : 1);
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.beginPath();
-      ctx.arc(x, y, size, 0, Math.PI * 2);
-      ctx.fillStyle = col;
+      if (p.k === 'd') {
+        // a ripper blade: a spinning star
+        const a = now / 40;
+        for (let i = 0; i < 6; i++) {
+          const rr = i % 2 ? size * 0.5 : size * 1.4;
+          const px = x + Math.cos(a + (i * Math.PI) / 3) * rr;
+          const py = y + Math.sin(a + (i * Math.PI) / 3) * rr;
+          if (i) ctx.lineTo(px, py);
+          else ctx.moveTo(px, py);
+        }
+        ctx.closePath();
+      } else ctx.arc(x, y, size * (p.k === 's' ? 1.4 : 1), 0, Math.PI * 2);
+      ctx.fillStyle = css(col);
       ctx.fill();
       ctx.lineWidth = 1;
-      ctx.strokeStyle = c.text;
+      ctx.strokeStyle = team(p.owner);
+      ctx.stroke();
+    }
+    for (const b of this.boomsNow()) {
+      const spec = FX_BOOM[b.k];
+      if (!spec) continue;
+      const t = b.age / spec[2];
+      if (t < 0 || t >= 1) continue;
+      ctx.beginPath();
+      ctx.arc(
+        X(b.x),
+        Y(b.y),
+        Math.max(3, (0.4 + t) * spec[1] * Math.abs(X(1) - X(0) || 0.05)),
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = css(spec[0], 0.35 * (1 - t));
+      ctx.fill();
+      ctx.strokeStyle = css(spec[0], 0.9 * (1 - t));
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -1020,7 +1113,8 @@ export class LiveMap {
     const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
     this.l3.setMovers(this.moversNow());
-    this.l3.render(dots, now, dt, this.shotsNow(dots));
+    const shots = this.shotsNow(dots);
+    this.l3.render(dots, now, dt, shots, this.boomsNow());
     if (now - this.peopleAt > 500) {
       this.peopleAt = now;
       const list = dots

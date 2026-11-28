@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 355,
+    date: '2026-11-28',
+    en: {
+      title: 'Live map: shots like in the game',
+      items: [
+        'Every weapon fires with its own look: the violet shock beam and ball, the green pulse lightning, tracers of minigun and enforcer, rockets and grenades with smoke, glowing flak, spinning ripper blades, bio goo and the redeemer – with explosions where they hit, the shock combo included.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: Schüsse wie im Spiel',
+      items: [
+        'Jede Waffe schießt mit eigenem Aussehen: der violette Schock-Strahl und -Ball, der grüne Pulse-Blitz, Leuchtspuren von Minigun und Enforcer, Raketen und Granaten mit Rauch, glühende Flak, rotierende Ripper-Klingen, Bio-Schleim und der Redeemer – mit Explosionen beim Einschlag, auch die Shock-Combo.',
+      ],
+    },
+  },
+  {
     id: 354,
     date: '2026-11-28',
     mod: '0.27.0',

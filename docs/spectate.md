@@ -51,6 +51,9 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   meshes by name via `/looks/mesh?mesh=`). `ml` lines describe monster classes (mesh, skins, draw scale); the samples
   carry them (`monsterLooks`), the looks endpoint keeps them (`monsters`), 3D draws the monsters with their models.
 
+- Shot effects (decision 355): `core/live-effects.ts` draws the shots in each weapon's look (3D with pooled sprites and
+  meshes, 2D in the same colours) and finds the explosions (projectiles without a successor in the next sample).
+
 ## Removing the experimental mark
 
 Set `SPECTATE_EXPERIMENTAL` in `apps/api/src/spectate/spectate.ts` to `false`. The website config
@@ -70,7 +73,7 @@ Own files (delete):
 - `apps/web/src/app/core/live-map.ts`, `apps/web/src/app/core/live-3d.ts`,
   `apps/web/src/app/core/live-3d-geometry.ts`, `apps/web/src/app/components/live-map.ts`,
   `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`,
-  `apps/web/test/live-3d.test.ts`, `apps/web/src/app/core/live-clock.ts`, `apps/web/test/live-clock.test.ts`
+  `apps/web/test/live-3d.test.ts`, `apps/web/src/app/core/live-clock.ts`, `apps/web/test/live-clock.test.ts`, `apps/web/src/app/core/live-effects.ts`, `apps/web/test/live-effects.test.ts`
 - `mods/ut99-tournament/Classes/TourneyTracker.uc`
 - this file
 
