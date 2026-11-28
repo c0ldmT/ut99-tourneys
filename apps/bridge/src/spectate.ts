@@ -1,3 +1,4 @@
+import { monitorEventLoopDelay, type IntervalHistogram } from 'node:perf_hooks';
 import type { LivePlayer, ModToBridge, PosSample } from '@tourney/protocol';
 import type { Clock, TimerHandle } from './clock.js';
 import type { LiveContext } from './live-board.js';
@@ -23,6 +24,59 @@ export const MAX_MOVERS = 64;
 /** Projectiles of a sample at most (mod 0.25.0 sends 16). */
 export const MAX_SHOTS = 32;
 
+/** Diagnostics go with a sample about this often (decision 350). */
+export const DIAG_EVERY_MS = 5000;
+
+/**
+ * What the bridge's process does besides the positions (decision 350): how long its event loop
+ * was held up and the map/texture/model reads (the agent notes them). One per process; the
+ * position board takes it with its diagnostics.
+ */
+class BridgeLoad {
+  private histogram?: IntervalHistogram;
+  private assets = 0;
+  private assetMs = 0;
+  private assetMax = 0;
+
+  /** An asset read took `ms`. */
+  noteAsset(ms: number): void {
+    this.assets++;
+    this.assetMs += ms;
+    this.assetMax = Math.max(this.assetMax, ms);
+  }
+
+  /** Starts measuring the event loop (the first diagnostics window is partial). */
+  watch(): void {
+    if (this.histogram) return;
+    this.histogram = monitorEventLoopDelay({ resolution: 20 });
+    this.histogram.enable();
+  }
+
+  /** What was seen since the last call (then reset). */
+  take(): Pick<
+    NonNullable<PosSample['diag']>,
+    'loopMax' | 'loopP99' | 'assets' | 'assetMs' | 'assetMax'
+  > {
+    const h = this.histogram;
+    // the histogram measures the delay over its 20 ms timer
+    const ms = (ns: number) => (Number.isFinite(ns) ? Math.max(0, Math.round(ns / 1e6 - 20)) : 0);
+    const out = {
+      loopMax: h && h.count ? ms(h.max) : 0,
+      loopP99: h && h.count ? ms(h.percentile(99)) : 0,
+      assets: this.assets,
+      assetMs: Math.round(this.assetMs),
+      assetMax: Math.round(this.assetMax),
+    };
+    h?.reset();
+    this.assets = 0;
+    this.assetMs = 0;
+    this.assetMax = 0;
+    return out;
+  }
+}
+
+export const bridgeLoad = new BridgeLoad();
+
 export class PosBoard {
   private key = '';
   private ctx?: LiveContext;
@@ -34,6 +88,14 @@ export class PosBoard {
   private movers = new Map<string, MoverPos>();
   private moverLines = new Set<number>();
   private timer?: TimerHandle;
+  /** Samples a second asked of the mod (for `burst` of the diagnostics). */
+  hz = 0;
+  private diagSince = 0;
+  private lastFlush = 0;
+  private dn = 0;
+  private gapMax = 0;
+  private burst = 0;
+  private lines = 0;
 
   constructor(
     private readonly clock: Clock,
@@ -43,6 +105,7 @@ export class PosBoard {
   /** A new game (run) went live, or none is live any more: what waits is dropped. */
   reset(): void {
     this.key = '';
+    this.lastFlush = 0;
     this.ctx = undefined;
     this.pawns.clear();
     this.monsters.clear();
@@ -71,6 +134,7 @@ export class PosBoard {
     }
     this.ctx = ctx;
     this.humans = humans;
+    this.lines++;
     if (msg.t === 'pp') {
       const w = who(msg.i);
       if (!w) return;
@@ -137,6 +201,7 @@ export class PosBoard {
       return;
     }
     const at = this.clock.now();
+    const diag = this.diagAt(at);
     const ms = ctx.ms?.() ?? (ctx.sec() ?? 0) * 1000;
     const sample: PosSample = {
       tournamentId: ctx.tournamentId,
@@ -150,6 +215,7 @@ export class PosBoard {
       ...(this.monsters.size ? { monsters: [...this.monsters.values()] } : {}),
       ...(this.shots.length ? { shots: this.shots } : {}),
       ...(this.movers.size ? { movers: [...this.movers.values()] } : {}),
+      ...(diag ? { diag } : {}),
     };
     this.pawns.clear();
     this.monsters.clear();
@@ -158,6 +224,39 @@ export class PosBoard {
     this.movers.clear();
     this.moverLines.clear();
     this.emit(sample);
+  }
+
+  /**
+   * Counts a sample sent at `at` and, about every 5 s, the diagnostics of the window that
+   * ended (decision 350): with the sample, so they need no message of their own.
+   */
+  private diagAt(at: number): PosSample['diag'] {
+    if (!this.diagSince) {
+      bridgeLoad.watch();
+      this.diagSince = at;
+    }
+    if (this.lastFlush) {
+      const gap = at - this.lastFlush;
+      this.gapMax = Math.max(this.gapMax, gap);
+      if (this.hz > 0 && gap < 500 / this.hz) this.burst++;
+    }
+    this.lastFlush = at;
+    this.dn++;
+    if (at - this.diagSince < DIAG_EVERY_MS) return undefined;
+    const out = {
+      win: Math.round(at - this.diagSince),
+      n: this.dn,
+      gapMax: Math.round(this.gapMax),
+      burst: this.burst,
+      lines: this.lines,
+      ...bridgeLoad.take(),
+    };
+    this.diagSince = at;
+    this.dn = 0;
+    this.gapMax = 0;
+    this.burst = 0;
+    this.lines = 0;
+    return out;
   }
 }
 

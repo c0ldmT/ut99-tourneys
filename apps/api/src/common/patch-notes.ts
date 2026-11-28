@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 350,
+    date: '2026-11-28',
+    en: {
+      title: 'Live map: smoother, steadies itself',
+      items: [
+        'The live map no longer stutters when the page hangs for a moment (models loading, several tabs): it plays the positions on the server’s clock with a buffer that adapts and catches up by itself – no reload needed. A stream that falls silent is opened again.',
+        'Admins: Settings › Bots & live › Diagnostics keeps a file per game with what server, website and the watching browsers measured – download it when the map stutters.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: flüssiger, fängt sich selbst',
+      items: [
+        'Die Live-Karte ruckelt nicht mehr, wenn die Seite kurz hängt (Modelle laden, mehrere Tabs): Sie spielt die Positionen nach der Uhr des Servers mit einem Puffer, der sich anpasst und selbst nachregelt – ohne Neuladen. Ein verstummter Stream wird neu geöffnet.',
+        'Admins: Einstellungen › Bots & Live › Diagnose hält je Spiel eine Datei mit den Messwerten von Server, Website und zuschauenden Browsern – herunterladen, wenn die Karte ruckelt.',
+      ],
+    },
+  },
+  {
     id: 349,
     date: '2026-11-28',
     mod: '0.26.0',

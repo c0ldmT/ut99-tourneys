@@ -2,9 +2,11 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Inject,
   Param,
   ParseIntPipe,
+  Post,
   Put,
   Query,
   Req,
@@ -12,11 +14,22 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AdminOnly } from '../auth/guard.js';
-import { notFound, PatchPipe } from '../common/http.js';
+import { notFound, PatchPipe, ZodPipe } from '../common/http.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { TournamentsService } from '../tournaments/tournaments.service.js';
 import { SpectateSettingsSchema, spectateConfig, type SpectateSettings } from './spectate.js';
 import { SpectateService } from './spectate.service.js';
+import { SpectateDiagReportSchema, type SpectateDiagReport } from './spectate-diag.js';
+
+/**
+ * A stream to a browser with this much unsent (it does not keep up): samples are left out until
+ * it caught up (decision 350; old positions are worth nothing, the next sample replaces them).
+ */
+export const STREAM_BACKLOG_MAX = 64 * 1024;
+/** The streams send a `ping` event this often (the browser reopens a silent stream). */
+export const STREAM_PING_MS = 10_000;
+/** A browser's diagnostics are taken at most this often per page and match. */
+const REPORT_EVERY_MS = 5000;
 
 /**
  * Live map (experimental, decision 341), for everybody logged in: the positions of a running
@@ -25,6 +38,9 @@ import { SpectateService } from './spectate.service.js';
  */
 @Controller()
 export class SpectateController {
+  /** When a page last reported (client|match). */
+  private readonly reported = new Map<string, number>();
+
   constructor(
     @Inject(SpectateService) private readonly svc: SpectateService,
     @Inject(SettingsService) private readonly settings: SettingsService,
@@ -62,14 +78,21 @@ export class SpectateController {
     res.write(': connected\n\n');
     const first = this.svc.latestOf(id, match || undefined);
     if (first) res.write(`event: pos\ndata: ${JSON.stringify(first)}\n\n`);
+    this.svc.countStream(id, 1);
     const unsubscribe = this.svc.subscribe(id, (s) => {
       if (match && s.matchId !== match) return;
+      // a browser that does not keep up gets no backlog of old positions (decision 350)
+      if (res.writableLength > STREAM_BACKLOG_MAX)
+        return this.svc.noteStream(s, res.writableLength, true);
       res.write(`event: pos\ndata: ${JSON.stringify(s)}\n\n`);
+      this.svc.noteStream(s, res.writableLength, false);
     });
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), 25_000);
+    // an event (not a comment): the browser sees it and reopens a stream that fell silent
+    const heartbeat = setInterval(() => res.write('event: ping\ndata: 1\n\n'), STREAM_PING_MS);
     req.on('close', () => {
       clearInterval(heartbeat);
       unsubscribe();
+      this.svc.countStream(id, -1);
     });
   }
 
@@ -89,7 +112,15 @@ export class SpectateController {
     if (!match) throw notFound('live map of {name}', { name: id });
     const g = game ? Number(game) : undefined;
     const { map, agents } = this.svc.mapOf(id, match, g, run ? Number(run) : undefined);
-    const gz = await this.svc.level(map, agents);
+    const began = Date.now();
+    let gz: Buffer;
+    try {
+      gz = await this.svc.level(map, agents);
+    } catch (e) {
+      if (g === undefined) this.svc.noteAsset(id, match, 'level', map, Date.now() - began, false);
+      throw e;
+    }
+    if (g === undefined) this.svc.noteAsset(id, match, 'level', map, Date.now() - began, true);
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Encoding': 'gzip',
@@ -116,7 +147,16 @@ export class SpectateController {
       game ? Number(game) : undefined,
       run ? Number(run) : undefined,
     );
-    const png = await this.svc.texture(name, agents);
+    const began = Date.now();
+    const live = game === undefined;
+    let png: Buffer;
+    try {
+      png = await this.svc.texture(name, agents);
+    } catch (e) {
+      if (live) this.svc.noteAsset(id, match, 'texture', name, Date.now() - began, false);
+      throw e;
+    }
+    if (live) this.svc.noteAsset(id, match, 'texture', name, Date.now() - began, true);
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' });
     res.end(png);
   }
@@ -153,6 +193,65 @@ export class SpectateController {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Encoding': 'gzip',
       'Cache-Control': 'private, max-age=300',
+    });
+    res.end(gz);
+  }
+
+  /**
+   * A browser's diagnostics of a live match (decision 350), kept with the game's file. At most
+   * one per page and match every few seconds; nothing is answered.
+   */
+  @Post('tournaments/:id/spectate/diag')
+  @HttpCode(204)
+  report(
+    @Param('id') id: string,
+    @Body(new ZodPipe(SpectateDiagReportSchema)) body: SpectateDiagReport,
+  ): void {
+    this.on();
+    this.tournaments.require(id);
+    const key = `${body.client}|${id}|${body.match}`;
+    const now = Date.now();
+    if (now - (this.reported.get(key) ?? 0) < REPORT_EVERY_MS) return;
+    this.reported.set(key, now);
+    if (this.reported.size > 2000)
+      for (const [k, at] of this.reported) if (now - at > 60_000) this.reported.delete(k);
+    this.svc.report(id, body);
+  }
+
+  /** Stored diagnostics (newest first), for the owner to hand in. */
+  @AdminOnly()
+  @Get('spectate/diag')
+  diagList() {
+    return this.svc.diagList();
+  }
+
+  /** The diagnostics of the last `hours` (default 24) in one file. */
+  @AdminOnly()
+  @Get('spectate/diag/bundle')
+  diagBundle(@Query('hours') hours: string | undefined, @Res() res: Response) {
+    const h = Math.min(24 * 14, Math.max(1, Number(hours) || 24));
+    res.writeHead(200, {
+      'Content-Type': 'application/gzip',
+      'Content-Disposition': `attachment; filename="live-map-diag-${h}h.json.gz"`,
+      'Cache-Control': 'no-store',
+    });
+    res.end(this.svc.diagBundle(h));
+  }
+
+  /** One stored diagnostics file. */
+  @AdminOnly()
+  @Get('spectate/diag/:tournament/:file')
+  diagFile(
+    @Param('tournament') tournament: string,
+    @Param('file') file: string,
+    @Res() res: Response,
+  ) {
+    const gz = this.svc.diagRead(tournament, file);
+    if (!gz) throw notFound('live map of {name}', { name: file });
+    res.writeHead(200, {
+      'Content-Type': 'application/gzip',
+      'Content-Disposition': `attachment; filename="${tournament}-${file}"`,
+      'Cache-Control': 'no-store',
     });
     res.end(gz);
   }

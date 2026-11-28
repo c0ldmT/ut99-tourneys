@@ -1266,6 +1266,12 @@ const en = {
     'Takes effect at once, also in running games. Off: nothing of it runs or shows.',
   'lmapSet.rate': 'Positions per second',
   'lmapSet.rateHint': 'More is smoother but sends more lines from the mod; 4 is plenty.',
+  'lmapSet.diag': 'Diagnostics',
+  'lmapSet.diagHint':
+    'Each game with the live map on leaves a file: how evenly the positions came from the server, how late they reached the website and what the browsers watching saw (frame rate, stutter, catching up, load times). If the map stutters, download them and hand them in.',
+  'lmapSet.diagAll': 'Last 24 h as one file',
+  'lmapSet.diagNone':
+    'No diagnostics yet – they come with the next game played with the live map on.',
   'liveSet.title': 'Live data',
   'liveSet.hint':
     'Mod 0.16.0 reports health, armour, items, damage and what bots do during a game; the match page shows it live and keeps a replay of each game.',
@@ -5416,6 +5422,12 @@ const de: Record<TKey, string> = {
     'Wirkt sofort, auch in laufenden Spielen. Aus: Nichts davon läuft oder ist zu sehen.',
   'lmapSet.rate': 'Positionen pro Sekunde',
   'lmapSet.rateHint': 'Mehr ist flüssiger, schickt aber mehr Zeilen von der Mod; 4 reichen.',
+  'lmapSet.diag': 'Diagnose',
+  'lmapSet.diagHint':
+    'Jedes Spiel mit eingeschalteter Live-Karte hinterlässt eine Datei: wie gleichmäßig die Positionen vom Server kamen, wie spät sie die Website erreichten und was die zuschauenden Browser sahen (Bildrate, Ruckeln, Nachregeln, Ladezeiten). Ruckelt die Karte, lade sie herunter und gib sie weiter.',
+  'lmapSet.diagAll': 'Letzte 24 h als eine Datei',
+  'lmapSet.diagNone':
+    'Noch keine Diagnose – sie entsteht mit dem nächsten Spiel bei eingeschalteter Live-Karte.',
   'liveSet.title': 'Live-Daten',
   'liveSet.hint':
     'Mod 0.16.0 meldet während eines Spiels Leben, Rüstung, Items, Schaden und was die Bots tun; die Match-Seite zeigt das live und hebt von jedem Spiel ein Replay auf.',

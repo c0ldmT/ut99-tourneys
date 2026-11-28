@@ -184,6 +184,27 @@ export const PosSampleSchema = z.object({
     )
     .max(32)
     .optional(),
+  /**
+   * Diagnostics of the bridge (decision 350), about every 5 s: what the bridge saw since the
+   * last ones. `win` ms of the window, `n` samples sent, `gapMax` the longest time between two
+   * (ms), `burst` samples sent less than half a step after the one before, `lines` position lines
+   * of the mod, `loopMax`/`loopP99` how long the bridge's event loop was held up (ms), `assets`
+   * map/texture/model reads, `assetMs` their time, `assetMax` the longest.
+   */
+  diag: z
+    .object({
+      win: z.number().int().nonnegative(),
+      n: z.number().int().nonnegative(),
+      gapMax: z.number().int().nonnegative(),
+      burst: z.number().int().nonnegative(),
+      lines: z.number().int().nonnegative(),
+      loopMax: z.number().int().nonnegative(),
+      loopP99: z.number().int().nonnegative(),
+      assets: z.number().int().nonnegative(),
+      assetMs: z.number().int().nonnegative(),
+      assetMax: z.number().int().nonnegative(),
+    })
+    .optional(),
   monsters: z
     .array(
       z.object({

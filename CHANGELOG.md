@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Live map diagnostics: one file per game with the bridge's, the website's and the watching browsers' measurements (regularity, lag, event loops, stream backlog, frame rate, jitter, resyncs, load times); admins download them under Settings › Bots & live (`GET /spectate/diag`, `/spectate/diag/bundle`, browsers report to `POST /tournaments/:id/spectate/diag`) (decision 350).
 - Live map in 3D: lifts and doors (movers) where they are and moving, live (mod 0.26.0, decision 349).
 - Spontaneous challenges: a start of the same evening can still be booked until 10 minutes before it (setting, 0 = off); the other team answers until then, then the lineups are fixed; AI managers answer within minutes (decision 348).
 - Live map: shots (mod 0.25.0) - beams of instant hit weapons and the pulse gun from the shooter to where it aims, projectiles in flight as dots with a tail, in 2D and 3D, live (decision 347).
@@ -267,6 +268,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Live map stutter: positions play on the bridge's timeline behind a buffer that follows the measured jitter and catches up by itself (no reload); a silent stream is opened again; streams that fall behind skip old positions; dead players' 3D figures are reused instead of rebuilt each life (decision 350).
 - Dream Team challenges 1v1 start: both bots come onto the server (the countdown ran on an empty server); `add-instance.sh` opens the game ports of a new instance in an active ufw (decision 346).
 - Live map in 3D: textures from UT's older texture packages (version 61: Mine, NaliCast, GenEarth, Ancient …), fire, water and wet textures and names with ~ load (Monster Hunt NaliVillage was grey); strong lights no longer burn out to white (decision 345).
 - Phone pages no longer get wider when a tab row shows a dot (screen reader text of the dot positioned at the row's start) (decision 332).

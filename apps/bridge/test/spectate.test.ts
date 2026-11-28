@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../src/clock.js';
 import type { LiveContext } from '../src/live-board.js';
 import { fakeArena, fakeLevelPackage } from '../src/sim/fake-level.js';
-import { PosBoard } from '../src/spectate.js';
+import { bridgeLoad, PosBoard } from '../src/spectate.js';
 import { LookAssets } from '../src/ut99/look-preview.js';
 import {
   mapFile,
@@ -240,6 +240,44 @@ describe('live map: positions (decision 341)', () => {
     clock.advance(100);
     expect(out.at(-1)!.game).toBe(2);
     expect(out.at(-1)!.pawns[0]!.x).toBe(1);
+  });
+
+  it('adds its diagnostics to a sample about every 5 s (decision 350)', () => {
+    const clock = new FakeClock();
+    const out: PosSample[] = [];
+    const board = new PosBoard(clock, (s) => out.push(s));
+    board.hz = 4;
+    const who = () => ({ name: 'P0', side: 'a', bot: true });
+    const pp = {
+      t: 'pp',
+      mid: 'W1-1',
+      g: 1,
+      n: 0,
+      i: 0,
+      x: 1,
+      y: 2,
+      z: 3,
+      yw: 0,
+      pi: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      f: 0,
+    } as const;
+    bridgeLoad.noteAsset(400);
+    for (let k = 0; k < 24; k++) {
+      board.handle(pp, ctx(clock), who, false);
+      // the bridge hung once: two samples close together
+      clock.advance(k === 10 ? 10 : k === 9 ? 490 : 250);
+    }
+    const withDiag = out.filter((s) => s.diag);
+    expect(withDiag).toHaveLength(1);
+    expect(withDiag[0]!.diag).toMatchObject({ burst: 1, assets: 1, assetMs: 400, assetMax: 400 });
+    expect(withDiag[0]!.diag!.gapMax).toBeGreaterThanOrEqual(400);
+    expect(withDiag[0]!.diag!.win).toBeGreaterThanOrEqual(5000);
+    expect(withDiag[0]!.diag!.n).toBeGreaterThan(15);
+    // the next window counts anew
+    expect(bridgeLoad.take().assets).toBe(0);
   });
 
   it('adds the weapon, the aim of an instant hit and the projectiles (mod 0.25.0)', () => {

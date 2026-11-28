@@ -222,4 +222,84 @@ describe('live map (experimental, decision 341)', () => {
     expect(zlib).toBeTruthy();
     expect(api.app.get(SettingsService).get().spectate.hz).toBe(4);
   });
+
+  it('keeps diagnostics per game: bridge, website and the browsers (decision 350)', async () => {
+    const env = await setup();
+    const { admin, id, api } = env;
+    await admin.req('PUT', '/spectate/settings', { enabled: true, hz: 4 });
+    const svc = api.app.get(SpectateService);
+    const seen: PosSample[] = [];
+    svc.subscribe(id, (s) => seen.push(s));
+    await admin.post(`/tournaments/${id}/seed`, { mode: 'auto', rngSeed: 's' });
+    await admin.post(`/tournaments/${id}/run`);
+    env.sim.start();
+    cleanups.push(() => env.sim.stop());
+    await env.run(() => seen.length > 30, 6000);
+    const match = seen[0]!.matchId;
+    // the bridge's diagnostics are for the file only
+    expect(seen.some((s) => s.diag)).toBe(false);
+    const report = {
+      match,
+      client: 'abc123',
+      win: 30_000,
+      hidden: 0,
+      view: '3d',
+      frames: 1700,
+      frameMax: 120,
+      longFrames: 3,
+      fps: 57,
+      arrivals: 118,
+      gapMax: 900,
+      jitterP95: 420,
+      bufferMs: 700,
+      bufferMax: 900,
+      resyncs: 1,
+      starveMs: 0,
+      reconnects: 0,
+      textures: { ok: 30, fail: 1, pending: 0, msAvg: 80, msMax: 900 },
+      models: { ok: 2, fail: 0, msMax: 1500 },
+    };
+    const player = env.players[0]!;
+    expect((await player.post(`/tournaments/${id}/spectate/diag`, report)).status).toBe(204);
+    // again at once: not taken (at most one every few seconds per page)
+    expect((await player.post(`/tournaments/${id}/spectate/diag`, report)).status).toBe(204);
+    expect(
+      (await player.post(`/tournaments/${id}/spectate/diag`, { ...report, view: 'vr' })).status,
+    ).toBe(400);
+    expect((await player.get('/spectate/diag')).status).toBe(403);
+
+    await env.run(
+      async () => (await admin.get(`/tournaments/${id}`)).body.phase === 'finished',
+      8000,
+      500,
+    );
+    env.clock.advance(60_000);
+    svc.sweep();
+    const list = (await admin.get('/spectate/diag')).body as {
+      tournamentId: string;
+      file: string;
+    }[];
+    expect(list.length).toBeGreaterThanOrEqual(1);
+    const mine = list.find((d) => d.file.startsWith(`${match}-`))!;
+    expect(mine.tournamentId).toBe(id);
+    const raw = async (p: string) => {
+      const res = await fetch(`${api.url}/api${p}`, { headers: { Cookie: admin.cookie } });
+      return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
+    };
+    const file = await raw(`/spectate/diag/${mine.tournamentId}/${mine.file}`);
+    expect(file.status).toBe(200);
+    const diag = JSON.parse(zlib.gunzipSync(file.body).toString('utf8'));
+    expect(diag).toMatchObject({ v: 1, tournamentId: id, matchId: match, hz: 4 });
+    expect(diag.summary.samples).toBeGreaterThan(30);
+    expect(diag.summary.browsers).toBe(1);
+    expect(diag.browsers).toHaveLength(1);
+    expect(diag.windows.length).toBeGreaterThanOrEqual(2);
+    expect(diag.windows.some((w: { bridge?: { n: number } }) => (w.bridge?.n ?? 0) > 0)).toBe(true);
+    expect(diag.windows[0].lag).toHaveLength(4);
+    const bundle = await raw('/spectate/diag/bundle?hours=24');
+    expect(bundle.status).toBe(200);
+    const all = JSON.parse(zlib.gunzipSync(bundle.body).toString('utf8'));
+    expect(all.some((d: { matchId: string }) => d.matchId === match)).toBe(true);
+    expect((await admin.get(`/spectate/diag/${id}/..%2Fx.json.gz`)).status).toBe(404);
+  });
 });

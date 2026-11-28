@@ -10,6 +10,7 @@ import { Toasts } from './toast';
 import type { UdtLooks } from '../components/udt-bot-look';
 import type { LevelPreview } from '@tourney/protocol';
 import type { StoredTrack } from './live-map';
+import type { LiveDiagReport } from './live-clock';
 import type {
   AdminOverview,
   UdtChallengeBody,
@@ -361,6 +362,22 @@ export class Api {
     this.call<{ game: number; run: number }[]>(
       'GET',
       `/tournaments/${id}/matches/${encodeURIComponent(match)}/tracks`,
+      undefined,
+      { quiet: true, background: true },
+    );
+  /** What the page saw of a live map (decision 350); also while the page closes. */
+  spectateDiag = (id: string, report: LiveDiagReport) =>
+    void fetch(`/api/tournaments/${encodeURIComponent(id)}/spectate/diag`, {
+      method: 'POST',
+      keepalive: true,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'x-tourney': '1' },
+      body: JSON.stringify(report),
+    }).catch(() => undefined);
+  spectateDiagList = () =>
+    this.call<{ tournamentId: string; file: string; at: number; size: number }[]>(
+      'GET',
+      '/spectate/diag',
       undefined,
       { quiet: true, background: true },
     );

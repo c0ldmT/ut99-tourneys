@@ -37,12 +37,15 @@ import {
   type StoredTrack,
 } from '../core/live-map';
 import type { CamMode, Lighting, Live3D, ModelParts } from '../core/live-3d';
+import { LiveClock, LiveDiag } from '../core/live-clock';
 import type { MeshPreview } from '../core/types';
 import type { Choice } from './choice';
 import { Segment } from './choice';
 
-/** Live samples are drawn this far behind the newest (smooth between two samples). */
-const LIVE_LAG_MS = 350;
+/** A live stream without any event (positions, pings every 10 s) this long is opened again. */
+const STREAM_SILENT_MS = 25_000;
+/** The browser reports what it saw of a live map this often (decision 350). */
+const REPORT_MS = 30_000;
 const SPEEDS: Choice<number>[] = [
   { value: 1, text: '1×' },
   { value: 2, text: '2×' },
@@ -97,6 +100,7 @@ interface Colors {
   text: string;
   ink: string;
   wall: string;
+  font: string;
 }
 
 /**
@@ -365,7 +369,15 @@ export class LiveMap {
   private l3Canvas?: HTMLCanvasElement;
   private peopleAt = 0;
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
-  private samples: { at: number; dots: Dot[]; shots?: PosSample['shots'] }[] = [];
+  /** Live samples on the bridge's timeline (decision 350). */
+  private samples: { t: number; dots: Dot[]; shots?: PosSample['shots'] }[] = [];
+  private liveClock = new LiveClock();
+  private diag = new LiveDiag(performance.now());
+  /** Where the live map plays now (on the samples' timeline). */
+  private playT = 0;
+  private lastEvent = 0;
+  private watchdog?: ReturnType<typeof setInterval>;
+  private reporter?: ReturnType<typeof setInterval>;
   /** Lifts and doors (decision 349), live only. */
   private moverTrack: MoverTrack = new Map();
   private source?: EventSource;
@@ -394,6 +406,10 @@ export class LiveMap {
   }
 
   private stop(): void {
+    this.report();
+    clearInterval(this.watchdog);
+    clearInterval(this.reporter);
+    this.watchdog = this.reporter = undefined;
     this.close3d();
     this.source?.close();
     this.source = undefined;
@@ -404,6 +420,8 @@ export class LiveMap {
   private async load(): Promise<void> {
     this.stop();
     this.samples = [];
+    this.liveClock = new LiveClock();
+    this.diag = new LiveDiag(performance.now());
     this.moverTrack = new Map();
     this.hasDots.set(false);
     if (!this.on()) return;
@@ -450,20 +468,47 @@ export class LiveMap {
   }
 
   private openStream(id: string, match: string): void {
+    this.source?.close();
     const es = new EventSource(
       `/api/tournaments/${encodeURIComponent(id)}/spectate/stream?match=${encodeURIComponent(match)}`,
       { withCredentials: true },
     );
     this.source = es;
+    this.lastEvent = performance.now();
+    // a stream that fell silent (a proxy dropped it, the server restarted) is opened again
+    this.watchdog ??= setInterval(() => {
+      if (this.source && performance.now() - this.lastEvent > STREAM_SILENT_MS) {
+        this.diag.reconnects++;
+        this.openStream(id, match);
+      }
+    }, 5000);
+    this.reporter ??= setInterval(() => this.report(), REPORT_MS);
+    es.addEventListener('ping', () => (this.lastEvent = performance.now()));
     es.addEventListener('pos', (ev) => {
       try {
         const s = JSON.parse((ev as MessageEvent<string>).data) as PosSample;
         if (s.matchId !== this.matchId()) return;
         const now = performance.now();
-        const prevAt = this.samples.at(-1)?.at ?? 0;
-        this.samples.push({ at: now, dots: dotsOf(s), ...(s.shots ? { shots: s.shots } : {}) });
-        addMovers(this.moverTrack, s.movers, now, prevAt, (name) => this.moverStart(name));
-        if (this.samples.length > 40) this.samples.splice(0, this.samples.length - 40);
+        this.lastEvent = now;
+        this.diag.arrival(now);
+        const { t, reset } = this.liveClock.push(s.at, now);
+        if (reset) {
+          this.samples = [];
+          this.moverTrack = new Map();
+        }
+        const prevT = this.samples.at(-1)?.t ?? 0;
+        const sample = { t, dots: dotsOf(s), ...(s.shots ? { shots: s.shots } : {}) };
+        // in order of the timeline (a late one goes where it belongs)
+        let k = this.samples.length;
+        while (k > 0 && this.samples[k - 1]!.t > t) k--;
+        this.samples.splice(k, 0, sample);
+        addMovers(this.moverTrack, s.movers, t, prevT, (name) => this.moverStart(name));
+        // keep what the buffer may still play (and a little before)
+        const keepFrom = this.playT - 3000;
+        let drop = 0;
+        while (drop < this.samples.length - 2 && this.samples[drop + 1]!.t < keepFrom) drop++;
+        if (this.samples.length - drop > 300) drop = this.samples.length - 300;
+        if (drop > 0) this.samples.splice(0, drop);
         if (!this.hasDots()) this.hasDots.set(true);
         if (s.humans !== this.delayed()) this.delayed.set(s.humans);
         if (s.monsters?.length && !this.monsters()) this.monsters.set(true);
@@ -627,7 +672,9 @@ export class LiveMap {
       this.frame = requestAnimationFrame(tick);
       const dt = this.lastFrame ? (now - this.lastFrame) / 1000 : 0;
       this.lastFrame = now;
+      this.diag.frame(dt * 1000, document.hidden);
       if (document.hidden) return;
+      if (this.live()) this.playT = this.liveClock.tick(now, dt * 1000);
       if (this.playing() && !this.live()) {
         const next = this.sec() + dt * this.speed();
         if (next >= this.length()) {
@@ -640,26 +687,46 @@ export class LiveMap {
     this.frame = requestAnimationFrame(tick);
   }
 
-  /** The live sample drawn at `now` and the one after it. */
-  private pairAt(now: number) {
+  /** The live sample the map plays now and the one after it (on the samples' timeline). */
+  private pairAt() {
     const list = this.samples;
     if (!list.length) return undefined;
-    const at = now - LIVE_LAG_MS;
+    const at = this.playT;
     let i = list.length - 1;
-    while (i > 0 && list[i]!.at > at) i--;
+    while (i > 0 && list[i]!.t > at) i--;
     return { at, a: list[i]!, b: list[i + 1] };
   }
 
-  private dotsNow(now: number): Dot[] {
+  private dotsNow(): Dot[] {
     if (!this.live()) {
       const tr = this.track();
       return tr ? trackAt(tr, this.sec()) : [];
     }
-    const p = this.pairAt(now);
+    const p = this.pairAt();
     if (!p) return [];
     const { at, a, b } = p;
     if (!b) return a.dots;
-    return between(a.dots, b.dots, Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at))));
+    return between(a.dots, b.dots, Math.min(1, Math.max(0, (at - a.t) / Math.max(1, b.t - a.t))));
+  }
+
+  /** Sends what this page saw of the live map since the last report (decision 350). */
+  private report(): void {
+    // live (also when nothing came: that is worth knowing) or the end of a live game
+    if (!this.diag.arrivals && !(this.live() && this.diag.due)) return;
+    const box = this.stage()?.nativeElement;
+    const r = this.diag.take(
+      performance.now(),
+      this.liveClock,
+      {
+        match: this.matchId(),
+        view: this.view(),
+        dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
+        ...(box ? { w: box.clientWidth, h: box.clientHeight } : {}),
+        ua: navigator.userAgent.slice(0, 160),
+      },
+      this.l3?.stats,
+    );
+    this.api.spectateDiag(this.tournamentId(), r);
   }
 
   /** Where the game starts a mover (the level's), for the first glide of one. */
@@ -671,10 +738,10 @@ export class LiveMap {
   }
 
   /** Projectiles in flight (mod 0.25.0, live only): those of the sample, flown on. */
-  private shotsNow(now: number, dots: readonly Dot[]): Shot[] {
+  private shotsNow(dots: readonly Dot[]): Shot[] {
     if (!this.live()) return [];
-    const p = this.pairAt(now);
-    return p ? shotsAt(p.a.shots, dots, (p.at - p.a.at) / 1000) : [];
+    const p = this.pairAt();
+    return p ? shotsAt(p.a.shots, dots, Math.max(0, p.at - p.a.t) / 1000) : [];
   }
 
   private draw(now: number, dt = 0): void {
@@ -702,12 +769,12 @@ export class LiveMap {
     const X = (x: number) => x * tf.scale + tf.ox;
     const Y = (y: number) => y * tf.scale + tf.oy;
     const r = Math.max(4, Math.min(9, 40 * tf.scale));
-    const dots = this.dotsNow(now);
+    const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
     // lower ones first: the one on the upper floor is drawn on top
     dots.sort((a, b) => a.z - b.z);
-    this.drawShots(ctx, dots, this.shotsNow(now, dots), X, Y, r, now, c);
-    ctx.font = `600 11px ${getComputedStyle(this.host.nativeElement).fontFamily}`;
+    this.drawShots(ctx, dots, this.shotsNow(dots), X, Y, r, now, c);
+    ctx.font = `600 11px ${c.font}`;
     ctx.textAlign = 'center';
     const sideA = this.sides()[0]?.id;
     for (const d of dots) {
@@ -815,10 +882,10 @@ export class LiveMap {
     const box = this.stage()?.nativeElement;
     if (!this.l3 || !box) return;
     this.l3.resize(box.clientWidth, box.clientHeight);
-    const dots = this.dotsNow(now);
+    const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
-    this.l3.setMovers(this.live() ? moversAt(this.moverTrack, now - LIVE_LAG_MS) : new Map());
-    this.l3.render(dots, now, dt, this.shotsNow(now, dots));
+    this.l3.setMovers(this.live() ? moversAt(this.moverTrack, this.playT) : new Map());
+    this.l3.render(dots, now, dt, this.shotsNow(dots));
     if (now - this.peopleAt > 500) {
       this.peopleAt = now;
       const list = dots
@@ -921,6 +988,7 @@ export class LiveMap {
       text: v('--text'),
       ink: v('--bg'),
       wall: v('--text-2'),
+      font: cs.fontFamily,
     };
   }
 }

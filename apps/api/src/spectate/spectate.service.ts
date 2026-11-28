@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { monitorEventLoopDelay, type IntervalHistogram } from 'node:perf_hooks';
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { LevelPreviewSchema, type PosSample } from '@tourney/protocol';
 import { AgentConnections } from '../agents/connections.js';
@@ -10,6 +11,7 @@ import { CLOCK, CONFIG, type ApiClock, type ApiConfig } from '../config.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { EventLogService } from '../tournaments/event-log.service.js';
 import { TournamentsService } from '../tournaments/tournaments.service.js';
+import { MatchDiag, type DiagFile, type SpectateDiagReport } from './spectate-diag.js';
 
 /** A track keeps two samples a second of the players and one of the monsters. */
 const TRACK_STEP_SEC = 0.5;
@@ -59,6 +61,9 @@ export interface StoredTrack {
   monsters: Track['monsters'];
 }
 
+/** Event loop readings kept for the diagnostics (one a second). */
+const LOOP_KEEP = 120;
+
 const safe = (s: string) => s.replace(/[^\w.~-]/g, '_').slice(0, 96);
 
 /**
@@ -82,6 +87,16 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   private textureInflight = new Map<string, Promise<Buffer>>();
   private timer?: NodeJS.Timeout;
   private readonly dir?: string;
+  /** Diagnostics per match (decision 350): of its game (run) in progress. */
+  private diags = new Map<string, MatchDiag>();
+  /** Diagnostics without a data folder (tests), by match and game. */
+  private memoryDiags = new Map<string, DiagFile>();
+  /** Streams to browsers per tournament. */
+  private streams = new Map<string, number>();
+  private loop?: IntervalHistogram;
+  private loopTimer?: NodeJS.Timeout;
+  /** [ms, longest hold-up of the event loop in the second before] */
+  private loops: [number, number][] = [];
 
   constructor(
     @Inject(CONFIG) config: ApiConfig,
@@ -99,11 +114,17 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     this.tournaments.onRemove((t) => this.removeTournament(t.id));
     this.timer = setInterval(() => this.sweep(), 15_000);
     this.timer.unref();
+    this.loop = monitorEventLoopDelay({ resolution: 20 });
+    this.loop.enable();
+    this.loopTimer = setInterval(() => this.readLoop(), 1000);
+    this.loopTimer.unref();
     this.cleanup();
   }
 
   onModuleDestroy(): void {
     if (this.timer) clearInterval(this.timer);
+    if (this.loopTimer) clearInterval(this.loopTimer);
+    this.loop?.disable();
     for (const t of this.pending) clearTimeout(t);
     this.pending.clear();
     for (const k of [...this.tracks.keys()]) this.store(k);
@@ -121,6 +142,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     const t = this.tournaments.get(sample.tournamentId);
     if (!t || !this.tournaments.servesTournament(t, agentId)) return;
     this.record(sample, agentId);
+    this.diagnose(sample, agentId);
     const delay = sample.humans ? this.settings.get().live.delaySec * 1000 : 0;
     if (delay <= 0) return this.deliver(sample);
     const timer = setTimeout(() => {
@@ -152,6 +174,11 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
 
   private deliver(sample: PosSample): void {
     if (!this.enabled()) return;
+    // the bridge's diagnostics are for the file, not the browsers
+    if (sample.diag) {
+      const { diag: _diag, ...rest } = sample;
+      sample = rest;
+    }
     this.latest.set(`${sample.tournamentId}|${sample.matchId}`, sample);
     for (const fn of this.listeners.get(sample.tournamentId) ?? []) {
       try {
@@ -216,6 +243,12 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   sweep(): void {
     const now = this.clock.now();
     for (const [k, tr] of [...this.tracks]) if (now - tr.lastAt > TRACK_IDLE_MS) this.store(k);
+    // loads noted for a match that never sent a sample
+    for (const k of [...this.diags.keys()]) {
+      if (!k.endsWith('|early')) continue;
+      const [t, m] = k.split('|');
+      if (!this.log.projection(t!)?.liveMatches[m!]) this.diags.delete(k);
+    }
   }
 
   /** Tracks of a match without samples for a few seconds (the game is over): stored now. */
@@ -228,6 +261,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   private store(key: string): void {
     const tr = this.tracks.get(key);
     this.tracks.delete(key);
+    if (tr) this.storeDiag(tr);
     if (!tr || !tr.samples.length) return;
     const out: StoredTrack = {
       v: 1,
@@ -311,11 +345,11 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       if (k.startsWith(`${tournamentId}|`)) this.memoryTracks.delete(k);
     for (const k of [...this.latest.keys()])
       if (k.startsWith(`${tournamentId}|`)) this.latest.delete(k);
+    for (const m of [this.diags, this.memoryDiags])
+      for (const k of [...m.keys()]) if (k.startsWith(`${tournamentId}|`)) m.delete(k);
     if (this.dir)
-      fs.rmSync(path.join(this.dir, 'tracks', safe(tournamentId)), {
-        recursive: true,
-        force: true,
-      });
+      for (const sub of ['tracks', 'diag'])
+        fs.rmSync(path.join(this.dir, sub, safe(tournamentId)), { recursive: true, force: true });
   }
 
   /** Deletes tracks older than the replays (setting `live.replayDays`, 0 = keep them). */
@@ -323,24 +357,223 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     const days = this.settings.get().live.replayDays;
     if (!days || !this.dir) return 0;
     const before = this.clock.now() - days * 86_400_000;
-    const root = path.join(this.dir, 'tracks');
     let n = 0;
-    try {
-      for (const t of fs.readdirSync(root)) {
-        const dir = path.join(root, t);
-        for (const f of fs.readdirSync(dir)) {
-          const file = path.join(dir, f);
-          if (fs.statSync(file).mtimeMs < before) {
-            fs.rmSync(file, { force: true });
-            n++;
+    for (const sub of ['tracks', 'diag']) {
+      const root = path.join(this.dir, sub);
+      try {
+        for (const t of fs.readdirSync(root)) {
+          const dir = path.join(root, t);
+          for (const f of fs.readdirSync(dir)) {
+            const file = path.join(dir, f);
+            if (fs.statSync(file).mtimeMs < before) {
+              fs.rmSync(file, { force: true });
+              n++;
+            }
           }
+          if (!fs.readdirSync(dir).length) fs.rmSync(dir, { recursive: true, force: true });
         }
-        if (!fs.readdirSync(dir).length) fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // nothing stored yet
       }
-    } catch {
-      // nothing stored yet
     }
     return n;
+  }
+
+  // --- diagnostics (decision 350) ---------------------------------------------------------
+
+  private readLoop(): void {
+    const h = this.loop;
+    if (!h) return;
+    const ms = h.count ? Math.max(0, Math.round(h.max / 1e6 - 20)) : 0;
+    h.reset();
+    this.loops.push([this.clock.now(), ms]);
+    if (this.loops.length > LOOP_KEEP) this.loops.shift();
+  }
+
+  /** The longest hold-up of the event loop since `from` (and in the current second). */
+  private loopSince(from: number): number {
+    let max = this.loop?.count ? Math.max(0, Math.round(this.loop.max / 1e6 - 20)) : 0;
+    for (let i = this.loops.length - 1; i >= 0 && this.loops[i]![0] >= from; i--)
+      max = Math.max(max, this.loops[i]![1]);
+    return max;
+  }
+
+  private diagOf(s: { tournamentId: string; matchId: string; game: number; run?: number }) {
+    return this.diags.get(`${s.tournamentId}|${s.matchId}|${s.game}|${s.run ?? 0}`);
+  }
+
+  private diagnose(s: PosSample, agentId: string): void {
+    const key = `${s.tournamentId}|${s.matchId}|${s.game}|${s.run ?? 0}`;
+    let d = this.diags.get(key);
+    if (!d) {
+      const tr = this.tracks.get(key);
+      d = new MatchDiag({
+        tournamentId: s.tournamentId,
+        matchId: s.matchId,
+        game: s.game,
+        run: s.run ?? 0,
+        ...(tr?.map ? { map: tr.map } : {}),
+        agentId,
+        hz: this.settings.get().spectate.hz,
+      });
+      // loads of the match before its first sample (the page opened at the countdown)
+      const early = this.diags.get(`${s.tournamentId}|${s.matchId}|early`);
+      if (early) {
+        this.diags.delete(`${s.tournamentId}|${s.matchId}|early`);
+        d.adopt(early);
+      }
+      this.diags.set(key, d);
+    }
+    const now = this.clock.now();
+    d.sample(now, s, {
+      streams: this.streams.get(s.tournamentId) ?? 0,
+      parallel: this.tracks.size,
+      loopMax: () => this.loopSince(now - 10_000),
+    });
+  }
+
+  /** A stream wrote a sample of a match (`backlog` bytes still waiting) or left it out. */
+  noteStream(s: PosSample, backlog: number, dropped: boolean): void {
+    this.diagOf(s)?.stream(backlog, dropped);
+  }
+
+  /** A stream to a browser opened (+1) or closed (-1). */
+  countStream(tournamentId: string, delta: 1 | -1): void {
+    const n = (this.streams.get(tournamentId) ?? 0) + delta;
+    if (n > 0) this.streams.set(tournamentId, n);
+    else this.streams.delete(tournamentId);
+  }
+
+  /** The map or a texture of a match was loaded (or failed) in `ms`. */
+  noteAsset(
+    tournamentId: string,
+    matchId: string,
+    kind: 'level' | 'texture',
+    name: string,
+    ms: number,
+    ok: boolean,
+  ): void {
+    const d = this.liveDiag(tournamentId, matchId);
+    d?.asset(this.clock.now(), kind, name, ms, ok);
+  }
+
+  /** A browser's report about a live match (ignored when nothing of the match is live). */
+  report(tournamentId: string, r: SpectateDiagReport): void {
+    this.liveDiag(tournamentId, r.match)?.report(this.clock.now(), r);
+  }
+
+  /** The diagnostics of the match's game in progress (or of its loads before the first sample). */
+  private liveDiag(tournamentId: string, matchId: string): MatchDiag | undefined {
+    let last: MatchDiag | undefined;
+    for (const [k, d] of this.diags)
+      if (k.startsWith(`${tournamentId}|${matchId}|`) && !k.endsWith('|early')) last = d;
+    if (last) return last;
+    const cm = this.log.projection(tournamentId)?.liveMatches[matchId];
+    if (!cm) return undefined;
+    const key = `${tournamentId}|${matchId}|early`;
+    let d = this.diags.get(key);
+    if (!d) {
+      if (this.diags.size > 64) return undefined;
+      d = new MatchDiag({
+        tournamentId,
+        matchId,
+        game: cm.game,
+        run: 0,
+        agentId: '',
+        hz: this.settings.get().spectate.hz,
+      });
+      this.diags.set(key, d);
+    }
+    return d;
+  }
+
+  private storeDiag(tr: Track): void {
+    const key = `${tr.tournamentId}|${tr.matchId}|${tr.game}|${tr.run}`;
+    const d = this.diags.get(key);
+    this.diags.delete(key);
+    if (!d || d.empty) return;
+    const out = d.finish(this.loopSince(this.clock.now() - 10_000));
+    if (tr.map && !out.map) out.map = tr.map;
+    const file = this.diagFile(tr.tournamentId, tr.matchId, tr.game, tr.run);
+    if (!file) {
+      this.memoryDiags.set(key, out);
+      return;
+    }
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(out)));
+    } catch (e) {
+      this.logger.warn(`cannot store live map diagnostics: ${(e as Error).message}`);
+    }
+  }
+
+  private diagFile(tournamentId: string, matchId: string, game: number, run: number) {
+    if (!this.dir) return undefined;
+    return path.join(
+      this.dir,
+      'diag',
+      safe(tournamentId),
+      `${safe(matchId)}-${game}-${run}.json.gz`,
+    );
+  }
+
+  /** Stored diagnostics, newest first (at most `max`). */
+  diagList(max = 100): { tournamentId: string; file: string; at: number; size: number }[] {
+    if (!this.dir)
+      return [...this.memoryDiags.entries()]
+        .map(([k, d]) => {
+          const [t, m, g, r] = k.split('|');
+          return { tournamentId: t!, file: `${safe(m!)}-${g}-${r}.json.gz`, at: d.to, size: 0 };
+        })
+        .sort((a, b) => b.at - a.at)
+        .slice(0, max);
+    const out: { tournamentId: string; file: string; at: number; size: number }[] = [];
+    const root = path.join(this.dir, 'diag');
+    try {
+      for (const t of fs.readdirSync(root))
+        for (const f of fs.readdirSync(path.join(root, t))) {
+          if (!f.endsWith('.json.gz')) continue;
+          const st = fs.statSync(path.join(root, t, f));
+          out.push({ tournamentId: t, file: f, at: Math.round(st.mtimeMs), size: st.size });
+        }
+    } catch {
+      // none yet
+    }
+    return out.sort((a, b) => b.at - a.at).slice(0, max);
+  }
+
+  /** One stored diagnostics file (gzip JSON), or undefined. */
+  diagRead(tournamentId: string, file: string): Buffer | undefined {
+    if (!/^[\w.~-]+$/.test(tournamentId) || !/^[\w.~-]+\.json\.gz$/.test(file)) return undefined;
+    if (!this.dir) {
+      const hit = [...this.memoryDiags.entries()].find(([k]) => {
+        const [t, m, g, r] = k.split('|');
+        return t === tournamentId && `${safe(m!)}-${g}-${r}.json.gz` === file;
+      });
+      return hit ? zlib.gzipSync(JSON.stringify(hit[1])) : undefined;
+    }
+    try {
+      return fs.readFileSync(path.join(this.dir, 'diag', tournamentId, file));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The diagnostics of the last `hours` in one gzip JSON array (to hand in at once). */
+  diagBundle(hours: number): Buffer {
+    const since = this.clock.now() - hours * 3_600_000;
+    const parts: string[] = [];
+    for (const e of this.diagList(500)) {
+      if (e.at < since) continue;
+      const gz = this.diagRead(e.tournamentId, e.file);
+      if (!gz) continue;
+      try {
+        parts.push(zlib.gunzipSync(gz).toString('utf8'));
+      } catch {
+        // a broken file is left out
+      }
+    }
+    return zlib.gzipSync(`[${parts.join(',')}]`);
   }
 
   // --- looks (3D models, decision 344) -----------------------------------------------------

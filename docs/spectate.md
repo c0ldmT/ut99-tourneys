@@ -37,6 +37,13 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   (`mv`); 3D moves their meshes from the first key to the pose of the sample (glided between samples). Not on the 2D
   map, not in replays.
 
+- Timing and diagnostics (decision 350): the browser plays the samples on the bridge's timeline (`at`) behind a buffer
+  that follows the jitter it measures (`core/live-clock.ts`), reopens a stream silent for 25 s (the stream sends `ping`
+  every 10 s) and reports what it saw every 30 s (`POST /tournaments/:id/spectate/diag`). The bridge adds its own
+  measurements to a sample about every 5 s (`diag`, stripped before the browsers). The website keeps them per game in
+  `<DATA_DIR>/spectate/diag/` (`spectate-diag.ts`); admins download them under Settings › Bots & live
+  (`GET /spectate/diag`, `/spectate/diag/:tournament/:file`, `/spectate/diag/bundle?hours=24`).
+
 ## Removing the experimental mark
 
 Set `SPECTATE_EXPERIMENTAL` in `apps/api/src/spectate/spectate.ts` to `false`. The website config
@@ -52,11 +59,11 @@ Own files (delete):
 - `packages/protocol/src/spectate.ts`
 - `apps/bridge/src/spectate.ts`, `apps/bridge/src/ut99/level-preview.ts`, `apps/bridge/src/sim/fake-level.ts`,
   `apps/bridge/test/spectate.test.ts`
-- `apps/api/src/spectate/` (settings schema, service, controller), `apps/api/test/spectate.test.ts`
+- `apps/api/src/spectate/` (settings schema, service, controller, diagnostics), `apps/api/test/spectate.test.ts`
 - `apps/web/src/app/core/live-map.ts`, `apps/web/src/app/core/live-3d.ts`,
   `apps/web/src/app/core/live-3d-geometry.ts`, `apps/web/src/app/components/live-map.ts`,
   `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`,
-  `apps/web/test/live-3d.test.ts`
+  `apps/web/test/live-3d.test.ts`, `apps/web/src/app/core/live-clock.ts`, `apps/web/test/live-clock.test.ts`
 - `mods/ut99-tournament/Classes/TourneyTracker.uc`
 - this file
 
@@ -66,7 +73,7 @@ Hooks (remove the lines):
   asset kind `level`, `level` in `asset.data`, `MatchPos`, `anim` of a mesh request; may stay)
 - bridge: `director.ts` (`spectateHz` option, `posBoard`, `setSpectateHz`, `spec` in the snapshot,
   `pp`/`mp` case, `clampHz`, `ms` in the live context), `live-board.ts` (`who`, `ms?`),
-  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh), `cli.ts` (`level`), `director.ts` also the `pj` and `mv` cases,
+  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh, `bridgeLoad.noteAsset`), `cli.ts` (`level`), `director.ts` also the `pj` and `mv` cases,
   `index.ts` (export), `sim/mod-simulator.ts` (positions), `ut99/look-preview.ts` (textures
   also from Maps, the running animation `pickRun`; may stay), `sim/fake-packages.ts` (struct and string
   properties may stay), `test/harness.ts` (`spectateHz`)
@@ -75,7 +82,7 @@ Hooks (remove the lines):
   `resyncActive`), `auth/auth.controller.ts` (`spectate` in the config), `bots/look-preview.service.ts` and
   `bots/looks.controller.ts` (`anim`, the `#run` key; may stay)
 - web: `pages/match-page.ts` (`na-live-map` block, `spectate`), `components/settings-bots.ts`
-  (`app-settings-spectate`), `core/api.ts` (five methods, `anim` of `lookMesh`), `core/look-render.ts` (`Model` exported; may stay), `core/types.ts` (`spectate`),
+  (`app-settings-spectate`), `core/api.ts` (seven methods, `anim` of `lookMesh`), `core/look-render.ts` (`Model` exported; may stay), `core/types.ts` (`spectate`),
   `core/i18n-dict.ts` (`lmap.*`, `lmapSet.*`), `core/i18n-errors.ts` (`live map of {name} not found`),
   `styles.css` (`.badge.exp`)
 - mod: `TourneyCore.uc` (`Tracker`, `bSpecSeen`, `spec` case, the check at `sync end`, `SetSpectate`)

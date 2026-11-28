@@ -38,6 +38,7 @@ import { levelBatches, overview, poseMatrix, toThree, type MoverPose } from './l
 import { Model } from './look-render';
 import type { MeshPreview } from './types';
 import { SHOT_SIZE, type Dot, type Shot } from './live-map';
+import type { LoadStats } from './live-clock';
 
 /**
  * Live map in 3D (experimental, decision 342): the level's BSP with its textures, everybody as a
@@ -76,6 +77,11 @@ const CHASE_BACK = 300;
 const CHASE_UP = 130;
 /** Auto camera: stays at least this long on one player. */
 const AUTO_HOLD_MS = 5000;
+/**
+ * A figure not in the data (dead, gone) is hidden and kept this long (ms): a respawn takes it
+ * again instead of building a new one (decision 350).
+ */
+const FIGURE_KEEP_MS = 15_000;
 
 interface Figure {
   group: Group;
@@ -87,6 +93,10 @@ interface Figure {
   label?: Sprite;
   colour: string;
   name: string;
+  /** Its own materials (freed with it). */
+  mats: Material[];
+  /** When it was last in the data. */
+  seen: number;
 }
 
 /** A player's UT model (decision 344): the idle and the running animation, skins per slot. */
@@ -163,6 +173,12 @@ export class Live3D {
   /** A team game: the models wear their team's colours. */
   teamGame = false;
   private readonly kits = new Map<string, Kit | 'loading' | 'none'>();
+  /** What was loaded and how fast (the live map's diagnostics, decision 350). */
+  readonly stats: LoadStats = {
+    textures: { ok: 0, fail: 0, pending: 0, ms: 0, msMax: 0 },
+    models: { ok: 0, fail: 0, msMax: 0 },
+    figures: 0,
+  };
   private readonly skinTextures = new Map<string, Promise<Texture | null>>();
 
   constructor(
@@ -227,22 +243,22 @@ export class Live3D {
 
   /** Moves the figures to `dots` and draws a frame. */
   render(dots: readonly Dot[], now: number, dt: number, shots: readonly Shot[] = []): void {
-    const seen = new Set<string>();
     for (const d of dots) {
-      seen.add(d.key);
       const f = this.figure(d);
+      f.seen = now;
+      f.group.visible = true;
       this.place(f, d, dt);
       this.aimBeam(f, d, now);
     }
     this.placeShots(shots);
-    for (const [k, f] of this.figures)
-      if (!seen.has(k)) {
-        this.scene.remove(f.group);
-        this.scene.remove(f.beam);
-        f.label?.material.map?.dispose();
-        f.label?.material.dispose();
-        this.figures.delete(k);
-      }
+    for (const [k, f] of this.figures) {
+      if (f.seen === now) continue;
+      // dead or gone: hidden, and dropped only after a while (a respawn takes it again)
+      f.group.visible = false;
+      f.beam.visible = false;
+      if (now - f.seen > FIGURE_KEEP_MS) this.dropFigure(k, f);
+    }
+    this.stats.figures = this.figures.size;
     this.aim(dots, now, dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -257,10 +273,7 @@ export class Live3D {
       }
     for (const t of this.skinTextures.values()) void t.then((x) => x?.dispose());
     this.controls.dispose();
-    for (const f of this.figures.values()) {
-      f.label?.material.map?.dispose();
-      f.label?.material.dispose();
-    }
+    for (const [k, f] of [...this.figures]) this.dropFigure(k, f);
     for (const d of this.disposables) d.dispose();
     for (const g of [this.bodyGeo, this.visorGeo, this.flashGeo, this.ballGeo, this.beamGeo])
       g.dispose();
@@ -283,10 +296,14 @@ export class Live3D {
         load(i, 0);
       }
     };
+    const stats = this.stats.textures;
+    const pending = () => (stats.pending = queue.length + running);
     const load = (i: number, attempt: number) => {
+      const began = performance.now();
       const done = () => {
         running--;
         next();
+        pending();
       };
       const t = this.loader.load(
         textureUrl(level.textures[i]!),
@@ -300,6 +317,10 @@ export class Live3D {
           tex.colorSpace = SRGBColorSpace;
           tex.minFilter = LinearMipmapLinearFilter;
           tex.needsUpdate = true;
+          const ms = performance.now() - began;
+          stats.ok++;
+          stats.ms += ms;
+          stats.msMax = Math.max(stats.msMax, ms);
           for (const m of users.get(i) ?? []) {
             m.map = tex;
             m.color.set(0xffffff);
@@ -315,7 +336,10 @@ export class Live3D {
               if (!this.disposed) load(i, 1);
               else done();
             }, 2000);
-          else done();
+          else {
+            stats.fail++;
+            done();
+          }
         },
       );
       this.disposables.push(t);
@@ -359,6 +383,7 @@ export class Live3D {
       (b.mover >= 0 ? this.moverGroup(level, b.mover) : this.scene).add(mesh);
     }
     next();
+    pending();
   }
 
   private moverGroup(level: LevelPreview, i: number): Group {
@@ -408,17 +433,13 @@ export class Live3D {
     const f = this.figures.get(d.key);
     const colour = this.colourOf(d);
     if (f && f.colour === colour && f.name === d.name) return f;
-    if (f) {
-      this.scene.remove(f.group);
-      this.scene.remove(f.beam);
-    }
+    if (f) this.dropFigure(d.key, f);
     const mat = new MeshLambertMaterial({ color: colour });
     const flashMat = new MeshBasicMaterial({
       color: this.colors.text,
       transparent: true,
       opacity: 0.8,
     });
-    this.disposables.push(mat, flashMat);
     const group = new Group();
     let body: Mesh;
     if (d.monster) {
@@ -442,11 +463,20 @@ export class Live3D {
       opacity: 0.8,
       depthWrite: false,
     });
-    this.disposables.push(beamMat);
     const beam = new Mesh(this.beamGeo, beamMat);
     beam.visible = false;
     this.scene.add(beam);
-    const fig: Figure = { group, body, visor, flash, beam, colour, name: d.name };
+    const fig: Figure = {
+      group,
+      body,
+      visor,
+      flash,
+      beam,
+      colour,
+      name: d.name,
+      mats: [mat, flashMat, beamMat],
+      seen: 0,
+    };
     if (!d.monster) {
       fig.label = this.label(d.name, colour);
       fig.label.position.set(0, HALF_HEIGHT + 34, 0);
@@ -455,6 +485,18 @@ export class Live3D {
     this.scene.add(group);
     this.figures.set(d.key, fig);
     return fig;
+  }
+
+  /** Takes a figure out of the scene and frees what is its own (a model stays with its kit). */
+  private dropFigure(key: string, f: Figure): void {
+    this.scene.remove(f.group);
+    this.scene.remove(f.beam);
+    for (const k of this.kits.values())
+      if (typeof k === 'object' && k.holder.parent === f.group) f.group.remove(k.holder);
+    f.label?.material.map?.dispose();
+    f.label?.material.dispose();
+    for (const m of f.mats) m.dispose();
+    this.figures.delete(key);
   }
 
   /** The beam from the eyes to where an instant hit weapon aims (mod 0.25.0). */
@@ -530,7 +572,7 @@ export class Live3D {
     f.visor.rotation.set(0, 0, -Math.PI / 2 + pitchOf(d));
     f.flash.visible = d.firing;
     // through one's eyes: one's own figure would block the view
-    f.group.visible = !(this.mode === 'ego' && d.key === this.target);
+    if (this.mode === 'ego' && d.key === this.target) f.group.visible = false;
   }
 
   // --- models (decision 344) -------------------------------------------------------------
@@ -563,6 +605,7 @@ export class Live3D {
 
   private async loadKit(key: string, d: Dot): Promise<void> {
     const team = this.teamGame ? (d.side === this.sideA ? 0 : 1) : null;
+    const began = performance.now();
     let parts: ModelParts | null = null;
     try {
       parts = (await this.modelSource?.(d.name, team)) ?? null;
@@ -571,9 +614,12 @@ export class Live3D {
     }
     if (this.disposed) return;
     if (!parts) {
+      this.stats.models.fail++;
       this.kits.set(key, 'none');
       return;
     }
+    this.stats.models.ok++;
+    this.stats.models.msMax = Math.max(this.stats.models.msMax, performance.now() - began);
     const materials = parts.idle.materials.map((m) =>
       this.skinMaterial(m.flags, parts.slots[m.slot] ?? null),
     );

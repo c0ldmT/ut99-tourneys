@@ -340,6 +340,7 @@ export class MatchDirector extends EventEmitter {
     );
     this.spectateHz = clampHz(o.spectateHz);
     this.posBoard = new PosBoard(o.clock, (sample) => this.emit('pos', sample));
+    this.posBoard.hz = this.spectateHz;
   }
 
   // -------------------------------------------------------------------------------------------
@@ -565,6 +566,7 @@ export class MatchDirector extends EventEmitter {
       const next = clampHz(hz);
       if (next === this.spectateHz) return;
       this.spectateHz = next;
+      this.posBoard.hz = next;
       if (!next) this.posBoard.reset();
       this.send([{ t: 'spec', hz: next }]);
     });

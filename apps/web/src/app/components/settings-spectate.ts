@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Api } from '../core/api';
 import { Auth } from '../core/auth';
-import { TPipe } from '../core/i18n';
+import { TPipe, WhenPipe } from '../core/i18n';
 import { Segment, type Choice } from './choice';
 import { SETTINGS_STYLES } from './settings-shared';
 
@@ -17,7 +17,7 @@ const RATES: Choice<number>[] = [
  */
 @Component({
   selector: 'app-settings-spectate',
-  imports: [TPipe, Segment],
+  imports: [TPipe, WhenPipe, Segment],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -52,10 +52,48 @@ const RATES: Choice<number>[] = [
       </div>
       <p class="muted small">{{ 'lmapSet.rateHint' | t }}</p>
     </section>
+    <!-- decision 350: one file per game, to hand in when the map stutters -->
+    <section class="card">
+      <h2>{{ 'lmapSet.diag' | t }}</h2>
+      <p class="muted small">{{ 'lmapSet.diagHint' | t }}</p>
+      @if (diags().length) {
+        <p>
+          <a class="btn" href="/api/spectate/diag/bundle?hours=24" download>{{
+            'lmapSet.diagAll' | t
+          }}</a>
+        </p>
+        <ul class="diags">
+          @for (d of diags(); track d.tournamentId + d.file) {
+            <li>
+              <a [href]="'/api/spectate/diag/' + d.tournamentId + '/' + d.file" download
+                >{{ d.tournamentId }} · {{ d.file.replace('.json.gz', '') }}</a
+              >
+              <span class="muted small">{{ d.when | when: 'relShort' }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted small">{{ 'lmapSet.diagNone' | t }}</p>
+      }
+    </section>
   `,
   styles: [
     SETTINGS_STYLES,
     `
+      .diags {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+        display: grid;
+        gap: 4px;
+      }
+      .diags li {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: baseline;
+        overflow-wrap: anywhere;
+      }
       .rate {
         display: flex;
         align-items: center;
@@ -74,6 +112,7 @@ export class SettingsSpectate {
   protected readonly hz = signal(4);
   protected readonly experimental = signal(true);
   protected readonly busy = signal(false);
+  protected readonly diags = signal<{ tournamentId: string; file: string; when: string }[]>([]);
 
   constructor() {
     void this.load();
@@ -85,6 +124,8 @@ export class SettingsSpectate {
       this.enabled.set(s.spectate?.enabled ?? false);
       this.hz.set(s.spectate?.hz ?? 4);
       this.experimental.set(this.auth.config().spectate?.experimental ?? true);
+      const list = await this.api.spectateDiagList();
+      this.diags.set(list.slice(0, 12).map((d) => ({ ...d, when: new Date(d.at).toISOString() })));
     } catch {
       // the toast shows the error
     }

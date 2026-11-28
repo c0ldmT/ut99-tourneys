@@ -37,6 +37,7 @@ import { botPackages, prepareServer } from '../ut99/prepare.js';
 import { ServerProcess } from '../ut99/server-process.js';
 import { WebsiteLink } from './link.js';
 import { RemoteEventStore } from './remote-store.js';
+import { bridgeLoad } from '../spectate.js';
 
 /** 0.4.0: extra servers for parallel matches (decision 291). */
 export const AGENT_VERSION = '0.4.0';
@@ -284,6 +285,7 @@ export class WebsiteAgent {
     await new Promise((resolve) => setImmediate(resolve));
     // The website gave up after 20 s.
     if (Date.now() - asked > 18_000 || !this.link.connected) return;
+    const began = Date.now();
     let payload: AssetPayload;
     try {
       const assets = this.lookAssets;
@@ -307,6 +309,8 @@ export class WebsiteAgent {
       const missing = !(e as NodeJS.ErrnoException).code;
       payload = { ok: false, missing, error: (e as Error).message.slice(0, 300) };
     }
+    // decision 350: the reads hold up the bridge (positions wait), the live map's diagnostics show it
+    bridgeLoad.noteAsset(Date.now() - began);
     this.sendAsset(re, payload);
   }
 
