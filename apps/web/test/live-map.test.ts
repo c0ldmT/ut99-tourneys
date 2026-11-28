@@ -6,8 +6,12 @@ import {
   shotsAt,
   fit,
   heightOf,
+  hull,
   mapGeometry,
+  moverShapes,
+  moversAt,
   trackAt,
+  trackMovers,
   trackLength,
   type StoredTrack,
 } from '../src/app/core/live-map';
@@ -152,5 +156,71 @@ describe('live map (decision 341)', () => {
     expect(trackAt(tr, 4).some((d) => d.monster)).toBe(false);
     expect(trackAt(tr, -1)[0]!.x).toBe(0);
     expect(trackAt({ ...tr, samples: [], monsters: [] }, 3)).toEqual([]);
+  });
+
+  it('shows lifts and doors from above where they are (decision 351)', () => {
+    const lv = level();
+    // a lift: a box of 40 x 40 at z 0-20 (top face up, one side face), after the level's polys
+    const pts = new Float32Array([
+      ...new Float32Array(Uint8Array.from(Buffer.from(lv.points, 'base64')).buffer),
+      500,
+      0,
+      20,
+      540,
+      0,
+      20,
+      540,
+      40,
+      20,
+      500,
+      40,
+      20,
+      500,
+      0,
+      0,
+      540,
+      0,
+      0,
+      540,
+      0,
+      20,
+    ]);
+    const base = Array.from(new Uint32Array(Uint8Array.from(Buffer.from(lv.polys, 'base64')).buffer));
+    const polys = new Uint32Array([...base, 0, 4, 10, 11, 12, 13, 2, 3, 14, 15, 16]);
+    const g = mapGeometry({
+      ...lv,
+      points: b64(pts),
+      polys: b64(polys),
+      movers: [{ name: 'Lift1', at: [520, 20, 10], rot: [0, 0, 0], first: 4, count: 2 }],
+    });
+    // the lift is no floor of the map, but a mover with its top face
+    expect(g.floors.every((f) => f.pts[0]! < 500)).toBe(true);
+    expect(g.movers).toHaveLength(1);
+    expect(g.movers[0]!.shapes).toEqual([{ pts: [500, 0, 540, 0, 540, 40, 500, 40], z: 20 }]);
+    // moved up 100 and turned a quarter: turned about where the game starts it
+    const [f] = moverShapes(g.movers[0]!, { x: 520, y: 20, z: 110, p: 0, yw: 16384, r: 0 });
+    expect(f!.z).toBeCloseTo(120);
+    expect(f!.pts.map((v) => Math.round(v) + 0)).toEqual([540, 0, 540, 40, 500, 40, 500, 0]);
+    expect(hull([0, 0, 2, 0, 1, 1, 2, 2, 0, 2])).toEqual([0, 0, 2, 0, 2, 2, 0, 2]);
+  });
+
+  it('plays the movers of a stored track (decision 351)', () => {
+    const tr: StoredTrack = {
+      v: 1,
+      matchId: 'W1-1',
+      game: 1,
+      run: 0,
+      players: {},
+      samples: [[0], [10]],
+      monsters: [],
+      movers: [
+        [4, ['Lift1', 0, 0, 50, 0, 0, 0]],
+        [5, ['Lift1', 0, 0, 100, 0, 0, 0]],
+      ],
+    };
+    const track = trackMovers(tr, () => ({ x: 0, y: 0, z: 0, p: 0, yw: 0, r: 0 }));
+    expect(moversAt(track, 1000).get('Lift1')!.z).toBe(0);
+    expect(moversAt(track, 4500).get('Lift1')!.z).toBeCloseTo(75);
+    expect(moversAt(track, 9000).get('Lift1')!.z).toBe(100);
   });
 });

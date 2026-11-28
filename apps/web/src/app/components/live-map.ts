@@ -26,12 +26,15 @@ import {
   POWER_KINDS,
   addMovers,
   moversAt,
+  moverShapes,
+  trackMovers,
   SHOT_SIZE,
   shotsAt,
   trackAt,
   trackLength,
   type Dot,
   type MapGeometry,
+  type MoverPose,
   type MoverTrack,
   type Shot,
   type StoredTrack,
@@ -101,6 +104,7 @@ interface Colors {
   ink: string;
   wall: string;
   font: string;
+  mover: string;
 }
 
 /**
@@ -222,6 +226,9 @@ interface Colors {
               }
               @if (view() === '2d') {
                 <span><i class="sw it"></i>{{ 'lmap.items' | t }}</span>
+                @if (hasMovers()) {
+                  <span><i class="sw mv"></i>{{ 'lmap.movers' | t }}</span>
+                }
               } @else {
                 <span>{{ (cam() === 'free' ? 'lmap.freeHint' : 'lmap.simple') | t }}</span>
               }
@@ -306,6 +313,11 @@ interface Colors {
     .sw.m {
       background: var(--chall);
     }
+    .sw.mv {
+      background: var(--panel-2);
+      border: 1.5px solid var(--accent);
+      border-radius: var(--radius-xs);
+    }
     .sw.it {
       background: var(--neuro);
       border-radius: var(--radius-xs);
@@ -354,6 +366,7 @@ export class LiveMap {
   protected readonly delayed = signal(false);
   /** The browser has no WebGL: 3D is not offered. */
   protected readonly no3d = signal(false);
+  protected readonly hasMovers = computed(() => !!this.geo()?.movers.length);
   protected readonly length = computed(() => {
     const t = this.track();
     return t ? Math.ceil(trackLength(t)) : 0;
@@ -378,8 +391,9 @@ export class LiveMap {
   private lastEvent = 0;
   private watchdog?: ReturnType<typeof setInterval>;
   private reporter?: ReturnType<typeof setInterval>;
-  /** Lifts and doors (decision 349), live only. */
+  /** Lifts and doors (decision 349) live; of the stored track in a replay (decision 351). */
   private moverTrack: MoverTrack = new Map();
+  private replayMovers: MoverTrack = new Map();
   private source?: EventSource;
   private frame = 0;
   private lastFrame = 0;
@@ -420,6 +434,7 @@ export class LiveMap {
   private async load(): Promise<void> {
     this.stop();
     this.samples = [];
+    this.replayMovers = new Map();
     this.liveClock = new LiveClock();
     this.diag = new LiveDiag(performance.now());
     this.moverTrack = new Map();
@@ -447,6 +462,7 @@ export class LiveMap {
         this.monsters.set(tr.monsters.length > 0);
         this.sec.set(0);
         this.setLevel(level);
+        this.replayMovers = trackMovers(tr, (name) => this.moverStart(name));
       } else {
         this.setLevel(await this.api.spectateLevel(id, match));
         this.openStream(id, match);
@@ -769,6 +785,7 @@ export class LiveMap {
     const X = (x: number) => x * tf.scale + tf.ox;
     const Y = (y: number) => y * tf.scale + tf.oy;
     const r = Math.max(4, Math.min(9, 40 * tf.scale));
+    this.drawMovers(ctx, g, X, Y, c);
     const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
     // lower ones first: the one on the upper floor is drawn on top
@@ -821,6 +838,47 @@ export class LiveMap {
         ctx.fillText(name, x, y - rr - 5);
       }
     }
+  }
+
+  /** Where the lifts and doors are now: live, or in the replay (decision 351). */
+  private moversNow(): Map<string, MoverPose> {
+    return this.live()
+      ? moversAt(this.moverTrack, this.playT)
+      : moversAt(this.replayMovers, this.sec() * 1000);
+  }
+
+  /**
+   * Lifts and doors from above (decision 351), where they are now: tinted by their height like
+   * the floors, with a rim so they stand out as things that move.
+   */
+  private drawMovers(
+    ctx: CanvasRenderingContext2D,
+    g: MapGeometry,
+    X: (x: number) => number,
+    Y: (y: number) => number,
+    c: Colors,
+  ): void {
+    if (!g.movers.length) return;
+    const poses = this.moversNow();
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    for (const m of g.movers)
+      for (const f of moverShapes(m, poses.get(m.name))) {
+        const t = heightOf(g, f.z);
+        const rgb = c.bgLow.map((v, k) => Math.round(v + (c.bgHigh[k]! - v) * t));
+        ctx.beginPath();
+        for (let k = 0; k + 1 < f.pts.length; k += 2) {
+          if (k) ctx.lineTo(X(f.pts[k]!), Y(f.pts[k + 1]!));
+          else ctx.moveTo(X(f.pts[k]!), Y(f.pts[k + 1]!));
+        }
+        ctx.closePath();
+        ctx.fillStyle = `rgb(${rgb.join(',')})`;
+        ctx.fill();
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = c.mover;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
   }
 
   /** Shots (mod 0.25.0): the aim of instant hit weapons as a beam, projectiles with a tail. */
@@ -884,7 +942,7 @@ export class LiveMap {
     this.l3.resize(box.clientWidth, box.clientHeight);
     const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
-    this.l3.setMovers(this.live() ? moversAt(this.moverTrack, this.playT) : new Map());
+    this.l3.setMovers(this.moversNow());
     this.l3.render(dots, now, dt, this.shotsNow(dots));
     if (now - this.peopleAt > 500) {
       this.peopleAt = now;
@@ -989,6 +1047,7 @@ export class LiveMap {
       ink: v('--bg'),
       wall: v('--text-2'),
       font: cs.fontFamily,
+      mover: v('--accent'),
     };
   }
 }

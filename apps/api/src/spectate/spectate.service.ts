@@ -46,7 +46,14 @@ interface Track {
   samples: number[][];
   /** [sec, [id, boss, x, y, z], …] */
   monsters: [number, ...[string, number, number, number, number][]][];
+  /** Lifts and doors (decision 351): [sec, [id, x, y, z, pitch, yaw, roll], …] when they moved. */
+  movers: [number, ...MoverRow[]][];
+  lastMovSec: number;
+  /** Poses since the last row (the last pose of a mover that stopped is kept). */
+  moverPending: Map<string, MoverRow>;
 }
+
+type MoverRow = [string, number, number, number, number, number, number];
 
 /** A stored track as the replay endpoint gives it. */
 export interface StoredTrack {
@@ -59,6 +66,8 @@ export interface StoredTrack {
   players: Track['players'];
   samples: number[][];
   monsters: Track['monsters'];
+  /** Decision 351 (tracks before have none). */
+  movers?: Track['movers'];
 }
 
 /** Event loop readings kept for the diagnostics (one a second). */
@@ -213,6 +222,9 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
         players: {},
         samples: [],
         monsters: [],
+        movers: [],
+        lastMovSec: -Infinity,
+        moverPending: new Map(),
       };
       this.tracks.set(key, tr);
     }
@@ -226,6 +238,17 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       }
       tr.samples.push(row);
     }
+    for (const m of s.movers ?? [])
+      tr.moverPending.set(m.id, [
+        m.id,
+        Math.round(m.x),
+        Math.round(m.y),
+        Math.round(m.z),
+        m.p,
+        m.yw,
+        m.r,
+      ]);
+    if (tr.moverPending.size && s.sec >= tr.lastMovSec + TRACK_STEP_SEC) this.moverRow(tr, s.sec);
     if (s.monsters?.length && s.sec >= tr.lastMonSec + TRACK_MONSTER_STEP_SEC) {
       tr.lastMonSec = s.sec;
       if (tr.monsters.length < TRACK_MAX / 2)
@@ -237,6 +260,13 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
           ),
         ]);
     }
+  }
+
+  /** The movers that moved since the last row, as a row of the track (decision 351). */
+  private moverRow(tr: Track, sec: number): void {
+    tr.lastMovSec = sec;
+    if (tr.movers.length < TRACK_MAX) tr.movers.push([sec, ...tr.moverPending.values()]);
+    tr.moverPending.clear();
   }
 
   /** Stores the tracks of games (runs) that got no samples for a while. */
@@ -263,6 +293,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     this.tracks.delete(key);
     if (tr) this.storeDiag(tr);
     if (!tr || !tr.samples.length) return;
+    if (tr.moverPending.size) this.moverRow(tr, Math.max(tr.lastSec, tr.lastMovSec));
     const out: StoredTrack = {
       v: 1,
       matchId: tr.matchId,
@@ -273,6 +304,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       players: tr.players,
       samples: tr.samples,
       monsters: tr.monsters,
+      ...(tr.movers.length ? { movers: tr.movers } : {}),
     };
     const file = this.trackFile(tr.tournamentId, tr.matchId, tr.game, tr.run);
     if (!file) {

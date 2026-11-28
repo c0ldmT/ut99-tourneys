@@ -210,6 +210,9 @@ describe('live map (experimental, decision 341)', () => {
     expect(tr.body.samples.length).toBeGreaterThan(2);
     expect(Object.keys(tr.body.players).length).toBeGreaterThanOrEqual(1);
     expect(RULES.mapPool).toContain(tr.body.map);
+    // the fake arena's lift moved: its poses are in the track (decision 351)
+    expect(tr.body.movers?.length).toBeGreaterThan(1);
+    expect(tr.body.movers[0][1][0]).toBe('ElevatorMover0');
     // the stored track knows its map
     const again = await admin.get(
       `/tournaments/${id}/spectate/level?match=${s.matchId}&game=${list[0]!.game}&run=0`,

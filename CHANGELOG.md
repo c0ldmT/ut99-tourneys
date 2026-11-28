@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Live map: lifts and doors on the 2D map (live and in replays) and in 3D replays; tracks keep the movers' poses (decision 351).
 - Live map diagnostics: one file per game with the bridge's, the website's and the watching browsers' measurements (regularity, lag, event loops, stream backlog, frame rate, jitter, resyncs, load times); admins download them under Settings › Bots & live (`GET /spectate/diag`, `/spectate/diag/bundle`, browsers report to `POST /tournaments/:id/spectate/diag`) (decision 350).
 - Live map in 3D: lifts and doors (movers) where they are and moving, live (mod 0.26.0, decision 349).
 - Spontaneous challenges: a start of the same evening can still be booked until 10 minutes before it (setting, 0 = off); the other team answers until then, then the lineups are fixed; AI managers answer within minutes (decision 348).

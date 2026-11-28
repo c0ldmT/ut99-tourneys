@@ -28,6 +28,20 @@ export interface MapGeometry {
   box: { x0: number; y0: number; x1: number; y1: number };
   actors: LevelPreview['actors'];
   title: string;
+  /** Lifts and doors (decision 351): what they show from above, where the game starts them. */
+  movers: MoverShape[];
+}
+
+/**
+ * A mover from above (decision 351): its upward faces (a lift's platform, a door's top) at its
+ * first key, or the outline of its whole brush when it has none.
+ */
+export interface MoverShape {
+  name: string;
+  at: [number, number, number];
+  /** Yaw at the first key (65536 a turn). */
+  yaw: number;
+  shapes: Floor[];
 }
 
 /** A player, bot or monster at one moment. */
@@ -189,12 +203,26 @@ export function mapGeometry(level: LevelPreview): MapGeometry {
   const movers = level.movers ?? [];
   const firstMover = movers.length ? Math.min(...movers.map((m) => m.first)) : Infinity;
   let poly = -1;
+  // the polygons of each mover, by mover (decision 351)
+  const moverPolys = movers.map(() => [] as { pts: number[]; z: number; up: boolean }[]);
   for (let k = 0; k + 1 < raw.length;) {
     const s = level.surfs[raw[k]!];
     const n = raw[k + 1]!;
     const start = k + 2;
     k = start + n;
-    if (++poly >= firstMover) break;
+    if (++poly >= firstMover) {
+      const mi = movers.findIndex((m) => poly >= m.first && poly < m.first + m.count);
+      if (mi < 0 || !s || s.f & (PF_FAKE_BACKDROP | PF_PORTAL)) continue;
+      const out: number[] = [];
+      let z = 0;
+      for (let j = 0; j < n; j++) {
+        const p = raw[start + j]! * 3;
+        out.push(pts[p]!, pts[p + 1]!);
+        z += pts[p + 2]! / n;
+      }
+      moverPolys[mi]!.push({ pts: out, z, up: s.n[2] >= 0.7 });
+      continue;
+    }
     if (!s || s.f & (PF_FAKE_BACKDROP | PF_PORTAL | PF_TRANSLUCENT)) continue;
     const wall = Math.abs(s.n[2]) < 0.3;
     if (!wall && s.n[2] < 0.7) continue;
@@ -223,7 +251,59 @@ export function mapGeometry(level: LevelPreview): MapGeometry {
     box: { x0: px0, y0: py0, x1: px1, y1: py1 },
     actors: level.actors,
     title: level.title || level.map,
+    movers: movers.flatMap((m, i) => {
+      const list = moverPolys[i]!;
+      if (!list.length) return [];
+      const up = list.filter((x) => x.up);
+      const shapes = up.length
+        ? up.map((x) => ({ pts: x.pts, z: x.z }))
+        : [{ pts: hull(list.flatMap((x) => x.pts)), z: Math.max(...list.map((x) => x.z)) }];
+      return [{ name: m.name, at: m.at, yaw: m.rot[1], shapes }];
+    }),
   };
+}
+
+/** The convex hull of points (x0, y0, x1, y1, …), counter-clockwise. */
+export function hull(flat: number[]): number[] {
+  const p: [number, number][] = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) p.push([flat[i]!, flat[i + 1]!]);
+  p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p.flat();
+  const cross = (o: number[], a: number[], b: number[]) =>
+    (a[0]! - o[0]!) * (b[1]! - o[1]!) - (a[1]! - o[1]!) * (b[0]! - o[0]!);
+  const lower: [number, number][] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: [number, number][] = [];
+  for (const q of [...p].reverse()) {
+    while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)].flat();
+}
+
+/**
+ * A mover's shapes moved to `pose` (decision 351): turned by the yaw it turned since its first
+ * key, shifted by how far it moved (pitch and roll are left out from above).
+ */
+export function moverShapes(m: MoverShape, pose: MoverPose | undefined): Floor[] {
+  if (!pose) return m.shapes;
+  const [ax, ay, az] = m.at;
+  const turn = ((pose.yw - m.yaw) / 65536) * Math.PI * 2;
+  const c = Math.cos(turn);
+  const sn = Math.sin(turn);
+  const dz = pose.z - az;
+  return m.shapes.map((f) => {
+    const pts: number[] = [];
+    for (let i = 0; i + 1 < f.pts.length; i += 2) {
+      const x = f.pts[i]! - ax;
+      const y = f.pts[i + 1]! - ay;
+      pts.push(pose.x + x * c - y * sn, pose.y + x * sn + y * c);
+    }
+    return { pts, z: f.z + dz };
+  });
 }
 
 /** Screen transform: the box fits the canvas (css pixels) with a margin, aspect kept. */
@@ -329,6 +409,31 @@ export interface StoredTrack {
   samples: number[][];
   /** [sec, [id, boss, x, y, z], …] */
   monsters: [number, ...[string, number, number, number, number][]][];
+  /** Decision 351: lifts and doors when they moved, [sec, [id, x, y, z, pitch, yaw, roll], …]. */
+  movers?: [number, ...[string, number, number, number, number, number, number][]][];
+}
+
+/**
+ * The movers of a stored track (decision 351) on the track's timeline in ms (sec × 1000), each
+ * starting where the game starts it.
+ */
+export function trackMovers(
+  tr: StoredTrack,
+  start: (name: string) => MoverPose | undefined,
+): MoverTrack {
+  const out: MoverTrack = new Map();
+  for (const [sec, ...list] of tr.movers ?? [])
+    for (const [id, x, y, z, p, yw, r] of list) {
+      let l = out.get(id);
+      if (!l) {
+        out.set(id, (l = []));
+        const rest = start(id);
+        // at rest until just before it first moved
+        if (rest) l.push({ at: 0, pose: rest }, { at: Math.max(0, sec * 1000 - 500), pose: rest });
+      }
+      l.push({ at: sec * 1000, pose: { x, y, z, p, yw, r } });
+    }
+  return out;
 }
 
 /** Seconds a track covers. */

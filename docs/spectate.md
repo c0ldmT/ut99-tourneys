@@ -34,8 +34,8 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   colour and projectiles as dots with a tail, flown on with their velocity between two samples.
 - Lifts and doors (decision 349, mod 0.26.0): the bridge reads each mover's brush (its `Polys`) and puts it at its first
   key after the level's polygons (`movers` in `LevelPreview`, maps kept as `.v3`); the mod sends movers that moved
-  (`mv`); 3D moves their meshes from the first key to the pose of the sample (glided between samples). Not on the 2D
-  map, not in replays.
+  (`mv`); 3D moves their meshes from the first key to the pose of the sample (glided between samples). Since
+  decision 351 the 2D map draws their upward faces where they are, and tracks keep their poses for the replays.
 
 - Timing and diagnostics (decision 350): the browser plays the samples on the bridge's timeline (`at`) behind a buffer
   that follows the jitter it measures (`core/live-clock.ts`), reopens a stream silent for 25 s (the stream sends `ping`

@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 351,
+    date: '2026-11-28',
+    en: {
+      title: 'Live map: lifts and doors everywhere',
+      items: [
+        'Lifts and doors now also show on the 2D map, live where they are, and in the replays after a game (2D and 3D).',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: Lifte und Türen überall',
+      items: [
+        'Lifte und Türen erscheinen jetzt auch auf der 2D-Karte, live dort, wo sie gerade sind, und in den Wiedergaben nach einem Spiel (2D und 3D).',
+      ],
+    },
+  },
+  {
     id: 350,
     date: '2026-11-28',
     en: {
