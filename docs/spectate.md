@@ -27,7 +27,9 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   light it per vertex (decision 343).
 - Models (decision 344): the bots wear their UT model and skin (`/tournaments/:id/spectate/looks`
   gives every bot's look; the mesh and skins come from the look preview, `/looks/mesh?anim=run`
-  for the running animation); players get the standard model. Monsters stay balls.
+  for the running animation); players get the standard model. Monsters stay balls. SkeletalChars (decision 352):
+  the bridge poses and skins their skeletal meshes into the same vertex frames (`ut99/skeletal-mesh.ts`, part of the
+  look preview, may stay).
 - Shots (decision 347, mod 0.25.0): a firing pawn's `pp` line carries its weapon and, with an instant hit weapon or
   the pulse beam, where the aim hits; projectiles fly in `pj` lines. The bridge adds them to the sample (`weapon`,
   `hit`, `shots`); the website passes them on live (tracks keep no shots). 2D and 3D draw beams in the shooter's

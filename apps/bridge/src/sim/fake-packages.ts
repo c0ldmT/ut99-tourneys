@@ -315,3 +315,127 @@ export function addFakeLodMesh(b: FakePackageBuilder, name: string, mesh: FakeMe
     return FakePackageBuilder.props(n, [], x.done());
   });
 }
+
+export interface FakeSkeletal {
+  /** Reference pose points (the mesh's space). */
+  points: [number, number, number][];
+  wedges: [number, number, number][];
+  faces: [number, number, number, number][];
+  /** Bones: name, rotation (x, y, z, w; children stored conjugated), position, parent. */
+  bones: {
+    name: string;
+    q: [number, number, number, number];
+    p: [number, number, number];
+    parent: number;
+  }[];
+  /** Per bone its weights: point, weight 0-65535, the point in the bone's space. */
+  weights: [number, number, [number, number, number]][][];
+  /** The Animation (reference) it uses. */
+  anim: number;
+}
+
+/** A SkeletalMesh as SkeletalChars.u stores it (decision 352). */
+export function addFakeSkeletalMesh(b: FakePackageBuilder, name: string, m: FakeSkeletal): number {
+  return b.add(name, 'SkeletalMesh', (n) => {
+    const x = new Bytes();
+    const box = () => x.f32(0).f32(0).f32(0).f32(1).f32(1).f32(1).u8(1);
+    const sphere = () => x.f32(0).f32(0).f32(0).f32(1);
+    box();
+    sphere();
+    x.i32(0).ci(0); // Verts
+    x.i32(0).ci(0); // Tris
+    x.ci(0); // AnimSeqs (in the Animation)
+    x.i32(0).ci(0); // Connects
+    box();
+    sphere();
+    x.i32(0).ci(0); // VertLinks
+    x.ci(1).ci(0); // Textures
+    x.ci(0).ci(0);
+    x.i32(m.points.length).i32(0).u32(0xffffffff).u32(0);
+    x.f32(0.5).f32(0.5).f32(0.5); // scale
+    x.f32(0).f32(0).f32(10); // origin
+    x.i32(0).i32(49152).i32(0); // rot origin
+    x.i32(0).i32(0);
+    x.ci(1).f32(1); // TextureLOD
+    x.ci(0).ci(0);
+    x.ci(m.faces.length);
+    for (const f of m.faces) x.u16(f[0]).u16(f[1]).u16(f[2]).u16(f[3]);
+    x.ci(0);
+    x.ci(m.wedges.length);
+    for (const w of m.wedges) x.u16(w[0]).u8(w[1]).u8(w[2]);
+    x.ci(1).u32(0).i32(0); // one material
+    x.ci(0); // SpecialFaces
+    x.i32(m.points.length).i32(0);
+    x.f32(1).f32(0).f32(1).i32(10).f32(0.3).f32(0); // LOD settings
+    x.ci(0).i32(0); // ReMapAnimVerts, OldFrameVerts
+    x.ci(0); // ExtWedges
+    x.ci(m.points.length);
+    for (const p of m.points) x.f32(p[0]).f32(p[1]).f32(p[2]);
+    x.ci(m.bones.length);
+    for (const bone of m.bones) {
+      x.ci(n(bone.name)).u32(0);
+      for (const v of bone.q) x.f32(v);
+      for (const v of bone.p) x.f32(v);
+      x.f32(0).f32(1).f32(1).f32(1).u32(0).u32(bone.parent);
+    }
+    let first = 0;
+    x.ci(m.weights.length);
+    for (const w of m.weights) {
+      x.u16(first).u16(w.length).u16(0).u16(0);
+      first += w.length;
+    }
+    const all = m.weights.flat();
+    x.ci(all.length);
+    for (const [pi, w] of all) x.u16(pi).u16(w);
+    x.ci(all.length);
+    for (const [, , l] of all) x.f32(l[0]).f32(l[1]).f32(l[2]);
+    x.u32(1).ci(m.anim).u32(0);
+    for (let i = 0; i < 12; i++) x.f32(0);
+    return FakePackageBuilder.props(n, [], x.done());
+  });
+}
+
+export interface FakeAnimTrack {
+  q: [number, number, number, number][];
+  p: [number, number, number][];
+  t: number[];
+}
+
+/** An Animation: bones, and per sequence (name, frames, rate) a track per bone. */
+export function addFakeAnimation(
+  b: FakePackageBuilder,
+  name: string,
+  bones: { name: string; parent: number }[],
+  seqs: { name: string; frames: number; rate: number; tracks: FakeAnimTrack[] }[],
+): number {
+  return b.add(name, 'Animation', (n) => {
+    const x = new Bytes();
+    x.ci(bones.length);
+    for (const bone of bones) x.ci(n(bone.name)).u32(0).u32(bone.parent);
+    const track = (t: FakeAnimTrack) => {
+      x.u32(0).ci(t.q.length);
+      for (const q of t.q) for (const v of q) x.f32(v);
+      x.ci(t.p.length);
+      for (const p of t.p) for (const v of p) x.f32(v);
+      x.ci(t.t.length);
+      for (const v of t.t) x.f32(v);
+    };
+    x.ci(seqs.length);
+    for (const s of seqs) {
+      x.f32(0)
+        .f32(0)
+        .f32(0)
+        .f32(s.frames / s.rate)
+        .u32(0)
+        .u32(0);
+      x.ci(bones.length);
+      bones.forEach((_, i) => x.u32(i));
+      x.ci(s.tracks.length);
+      for (const t of s.tracks) track(t);
+      track({ q: [], p: [], t: [] });
+    }
+    x.ci(seqs.length);
+    for (const s of seqs) x.ci(n(s.name)).ci(n('None')).i32(0).i32(s.frames).ci(0).f32(s.rate);
+    return FakePackageBuilder.props(n, [], x.done());
+  });
+}

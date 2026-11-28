@@ -26,6 +26,23 @@ interface Source {
 type Part = { kind: 'mesh'; mesh: MeshPreview } | { kind: 'texture'; png: Buffer } | null;
 
 /**
+ * The skins SkeletalChars put on in their own `SetMultiSkin` (decision 352): by team, else the
+ * class's own (the package names its red and blue textures the other way round).
+ */
+const SKELETAL_SKINS: Record<string, [string, string, string]> = {
+  'skeletalchars.xanmk2': ['XanBlue', 'XanRed', 'XanTitanium'],
+  'skeletalchars.xanmk2bot': ['XanBlue', 'XanRed', 'XanTitanium'],
+  'skeletalchars.warboss': ['WarRed', 'WarBlue', 'WarBlue'],
+  'skeletalchars.warbossbot': ['WarRed', 'WarBlue', 'WarBlue'],
+};
+
+/** A SkeletalChars class's skin for a team (0, 1) or none (''; other classes). */
+export function skeletalSkin(cls: string, team: number | null): string {
+  const s = SKELETAL_SKINS[cls.toLowerCase()];
+  return s ? `SkeletalChars.${s[team === 0 ? 0 : team === 1 ? 1 : 2]}` : '';
+}
+
+/**
  * 3D look previews (decision 176): the bridge reads a bot model's mesh and its skin textures
  * from the game's packages; the website keeps them per installation stamp (memory and the data
  * folder), so a server that is offline still shows what was looked at before.
@@ -64,7 +81,7 @@ export class LookPreviewService {
         multi: profile.multi,
         defaultSkin: profile.skin,
         meshTextures: mesh.mesh.textures,
-        skin,
+        skin: skin || skeletalSkin(name, team),
         face,
         team,
         known,

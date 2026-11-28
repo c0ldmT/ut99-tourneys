@@ -6,6 +6,7 @@ import type { MeshPreview } from '@tourney/protocol';
 import { findDir } from './inventory.js';
 import { PackageFile, type PackageObject, type PropertyValue } from './package-file.js';
 import type { Reader } from './unreal-package.js';
+import { readAnimation, readSkeletalMesh, type AnimationData } from './skeletal-mesh.js';
 
 /**
  * 3D previews of bot looks for the website (decision 176): the mesh of a bot class (one idle
@@ -34,12 +35,17 @@ export class MissingAsset extends Error {}
 
 // --- mesh -------------------------------------------------------------------------------------
 
-function lazyArray<T>(r: Reader, version: number, item: (r: Reader) => T, max = 2_000_000): T[] {
+export function lazyArray<T>(
+  r: Reader,
+  version: number,
+  item: (r: Reader) => T,
+  max = 2_000_000,
+): T[] {
   if (version > 61) r.i32(); // skip position
   return array(r, item, max);
 }
 
-function array<T>(r: Reader, item: (r: Reader) => T, max = 2_000_000): T[] {
+export function array<T>(r: Reader, item: (r: Reader) => T, max = 2_000_000): T[] {
   const n = r.index();
   if (n < 0 || n > max) throw new Error(`bad array length ${n}`);
   const out: T[] = [];
@@ -47,7 +53,7 @@ function array<T>(r: Reader, item: (r: Reader) => T, max = 2_000_000): T[] {
   return out;
 }
 
-const vec = (r: Reader): [number, number, number] => [r.f32(), r.f32(), r.f32()];
+export const vec = (r: Reader): [number, number, number] => [r.f32(), r.f32(), r.f32()];
 const box = (r: Reader) => {
   vec(r);
   vec(r);
@@ -58,7 +64,7 @@ const sphere = (r: Reader) => {
   r.f32();
 };
 
-interface Sequence {
+export interface Sequence {
   name: string;
   group: string;
   start: number;
@@ -77,6 +83,119 @@ export function readLodMesh(
   ownPackage: string,
   anim: 'idle' | 'run' = 'idle',
 ): MeshPreview {
+  const m = parseLodMesh(pkg, o);
+  const { verts, seqs, frameVerts, animFrames, modelVerts, specialVerts } = m;
+  if (
+    frameVerts <= 0 ||
+    animFrames <= 0 ||
+    modelVerts <= 0 ||
+    modelVerts > MAX_MODEL_VERTS ||
+    modelVerts + specialVerts !== frameVerts ||
+    verts.length !== frameVerts * animFrames ||
+    !meshPartsOk(m)
+  )
+    throw new MissingAsset(`mesh ${o.name} is not a model mesh`);
+
+  const seq =
+    (anim === 'run' ? pickRun(seqs, animFrames) : undefined) ?? pickIdle(seqs, animFrames);
+  const frames = Math.min(seq.frames, MAX_FRAMES);
+  const packed = Buffer.alloc(frames * modelVerts * 4);
+  for (let f = 0; f < frames; f++) {
+    const base = (seq.start + f) * frameVerts + specialVerts;
+    for (let i = 0; i < modelVerts; i++)
+      packed.writeUInt32LE(verts[base + i]!, (f * modelVerts + i) * 4);
+  }
+  return meshPreview(pkg, o, ownPackage, m, seq, frames, packed);
+}
+
+/** Wedges, faces and materials of a mesh fit together (and the limits of the preview). */
+export function meshPartsOk(m: LodMeshData): boolean {
+  const { faces, wedges, materials, modelVerts, scale, origin } = m;
+  return !(
+    !faces.length ||
+    faces.length > MAX_FACES ||
+    modelVerts <= 0 ||
+    modelVerts > MAX_MODEL_VERTS ||
+    wedges.some((w) => w[0] >= modelVerts) ||
+    faces.some((f) => f[0] >= wedges.length || f[1] >= wedges.length || f[2] >= wedges.length) ||
+    faces.some((f) => f[3] >= materials.length) ||
+    materials.length > 64 ||
+    materials.some((x) => x.slot < 0 || x.slot > 7) ||
+    ![...scale, ...origin].every(Number.isFinite)
+  );
+}
+
+/** The preview of a mesh: `packed` holds `frames` frames of the model's vertices. */
+export function meshPreview(
+  pkg: PackageFile,
+  o: PackageObject,
+  ownPackage: string,
+  m: Pick<
+    LodMeshData,
+    'faces' | 'wedges' | 'materials' | 'textures' | 'modelVerts' | 'rotOrigin'
+  > & {
+    scale: [number, number, number];
+    origin: [number, number, number];
+  },
+  seq: Sequence,
+  frames: number,
+  packed: Buffer,
+): MeshPreview {
+  const { faces, wedges, materials, textures, modelVerts, scale, origin, rotOrigin } = m;
+  const wedgeBuf = Buffer.alloc(wedges.length * 4);
+  wedges.forEach(([vi, s, t], i) => {
+    wedgeBuf.writeUInt16LE(vi, i * 4);
+    wedgeBuf.writeUInt8(s, i * 4 + 2);
+    wedgeBuf.writeUInt8(t, i * 4 + 3);
+  });
+  const faceBuf = Buffer.alloc(faces.length * 8);
+  faces.forEach(([a, b, c, mi], i) => {
+    faceBuf.writeUInt16LE(a, i * 8);
+    faceBuf.writeUInt16LE(b, i * 8 + 2);
+    faceBuf.writeUInt16LE(c, i * 8 + 4);
+    faceBuf.writeUInt16LE(mi, i * 8 + 6);
+  });
+  return {
+    name: o.name.slice(0, 64),
+    seq: seq.name.slice(0, 64),
+    frames,
+    rate: seq.rate > 0 && seq.rate < 120 ? seq.rate : 10,
+    modelVerts,
+    verts: packed.toString('base64'),
+    wedges: wedgeBuf.toString('base64'),
+    faces: faceBuf.toString('base64'),
+    materials,
+    textures: textures.slice(0, 8).map((t) => {
+      const n = pkg.refPath(t, ownPackage) ?? '';
+      return n.length <= 128 ? n : '';
+    }),
+    scale,
+    origin,
+    rotOrigin,
+  };
+}
+
+/** What a LodMesh holds (a skeletal mesh starts with the same). */
+export interface LodMeshData {
+  r: Reader;
+  verts: number[];
+  seqs: Sequence[];
+  textures: number[];
+  frameVerts: number;
+  animFrames: number;
+  scale: [number, number, number];
+  origin: [number, number, number];
+  rotOrigin: [number, number, number];
+  faces: (readonly [number, number, number, number])[];
+  wedges: (readonly [number, number, number])[];
+  materials: { flags: number; slot: number }[];
+  specialFaces: (readonly [number, number, number, number])[];
+  modelVerts: number;
+  specialVerts: number;
+}
+
+/** Reads the LodMesh part of a mesh object (the reader stays after `SpecialVerts`). */
+export function parseLodMesh(pkg: PackageFile, o: PackageObject): LodMeshData {
   const v = pkg.version;
   const { r } = pkg.readObject(o);
   // UPrimitive
@@ -121,67 +240,25 @@ export function readLodMesh(
   array(r, (x) => x.u16()); // CollapseWedgeThus
   const wedges = array(r, (x) => [x.u16(), x.u8(), x.u8()] as const);
   const materials = array(r, (x) => ({ flags: x.u32(), slot: x.i32() }));
-  array(r, (x) => x.skip(8)); // SpecialFaces
+  const specialFaces = array(r, (x) => [x.u16(), x.u16(), x.u16(), x.u16()] as const);
   const modelVerts = r.i32();
   const specialVerts = r.i32();
-
-  if (
-    frameVerts <= 0 ||
-    animFrames <= 0 ||
-    modelVerts <= 0 ||
-    modelVerts > MAX_MODEL_VERTS ||
-    modelVerts + specialVerts !== frameVerts ||
-    verts.length !== frameVerts * animFrames ||
-    !faces.length ||
-    faces.length > MAX_FACES ||
-    wedges.some((w) => w[0] >= modelVerts) ||
-    faces.some((f) => f[0] >= wedges.length || f[1] >= wedges.length || f[2] >= wedges.length) ||
-    faces.some((f) => f[3] >= materials.length) ||
-    materials.length > 64 ||
-    materials.some((m) => m.slot < 0 || m.slot > 7) ||
-    ![...scale, ...origin].every(Number.isFinite)
-  )
-    throw new MissingAsset(`mesh ${o.name} is not a model mesh`);
-
-  const seq =
-    (anim === 'run' ? pickRun(seqs, animFrames) : undefined) ?? pickIdle(seqs, animFrames);
-  const frames = Math.min(seq.frames, MAX_FRAMES);
-  const packed = Buffer.alloc(frames * modelVerts * 4);
-  for (let f = 0; f < frames; f++) {
-    const base = (seq.start + f) * frameVerts + specialVerts;
-    for (let i = 0; i < modelVerts; i++)
-      packed.writeUInt32LE(verts[base + i]!, (f * modelVerts + i) * 4);
-  }
-  const wedgeBuf = Buffer.alloc(wedges.length * 4);
-  wedges.forEach(([vi, s, t], i) => {
-    wedgeBuf.writeUInt16LE(vi, i * 4);
-    wedgeBuf.writeUInt8(s, i * 4 + 2);
-    wedgeBuf.writeUInt8(t, i * 4 + 3);
-  });
-  const faceBuf = Buffer.alloc(faces.length * 8);
-  faces.forEach(([a, b, c, m], i) => {
-    faceBuf.writeUInt16LE(a, i * 8);
-    faceBuf.writeUInt16LE(b, i * 8 + 2);
-    faceBuf.writeUInt16LE(c, i * 8 + 4);
-    faceBuf.writeUInt16LE(m, i * 8 + 6);
-  });
   return {
-    name: o.name.slice(0, 64),
-    seq: seq.name.slice(0, 64),
-    frames,
-    rate: seq.rate > 0 && seq.rate < 120 ? seq.rate : 10,
-    modelVerts,
-    verts: packed.toString('base64'),
-    wedges: wedgeBuf.toString('base64'),
-    faces: faceBuf.toString('base64'),
-    materials,
-    textures: textures.slice(0, 8).map((t) => {
-      const n = pkg.refPath(t, ownPackage) ?? '';
-      return n.length <= 128 ? n : '';
-    }),
+    r,
+    verts,
+    seqs,
+    textures,
+    frameVerts,
+    animFrames,
     scale,
     origin,
     rotOrigin,
+    faces,
+    wedges,
+    materials,
+    specialFaces,
+    modelVerts,
+    specialVerts,
   };
 }
 
@@ -189,7 +266,7 @@ export function readLodMesh(
 const RUN_SEQUENCES = ['runlg', 'runsm', 'runlgfr', 'runsmfr', 'run', 'walklg', 'walksm', 'walk'];
 
 /** The running animation (live map in 3D), if the mesh has one. */
-function pickRun(seqs: Sequence[], animFrames: number): Sequence | undefined {
+export function pickRun(seqs: Sequence[], animFrames: number): Sequence | undefined {
   const ok = (s: Sequence) => s.start >= 0 && s.frames > 1 && s.start + s.frames <= animFrames;
   for (const name of RUN_SEQUENCES) {
     const s = seqs.find((x) => x.name.toLowerCase() === name && ok(x));
@@ -199,7 +276,7 @@ function pickRun(seqs: Sequence[], animFrames: number): Sequence | undefined {
 }
 
 /** The idle animation (a known name, else the first waiting animation, else the first frame). */
-function pickIdle(seqs: Sequence[], animFrames: number): Sequence {
+export function pickIdle(seqs: Sequence[], animFrames: number): Sequence {
   const ok = (s: Sequence) => s.start >= 0 && s.frames > 0 && s.start + s.frames <= animFrames;
   for (const name of IDLE_SEQUENCES) {
     const s = seqs.find((x) => x.name.toLowerCase() === name && ok(x));
@@ -466,9 +543,14 @@ export class LookAssets {
     const tryFile = (file: string | undefined): MeshPreview | undefined => {
       if (!file) return undefined;
       const pkg = this.pkg(file);
+      const own = path.basename(file).replace(/\.u$/i, '');
       const o = pkg.find(name, 'LodMesh');
-      if (!o) return undefined;
-      return readLodMesh(pkg, o, path.basename(file).replace(/\.u$/i, ''), anim);
+      if (o) return readLodMesh(pkg, o, own, anim);
+      // SkeletalChars (decision 352): posed and skinned here
+      const sk = pkg.find(name, 'SkeletalMesh');
+      return sk
+        ? readSkeletalMesh(pkg, sk, own, anim, (ref) => this.animation(pkg, ref, system))
+        : undefined;
     };
     const first = hint ? system.get(hint.toLowerCase()) : undefined;
     const hit = safe(() => tryFile(first));
@@ -477,6 +559,26 @@ export class LookAssets {
     const found = indexed && indexed !== first ? tryFile(indexed) : undefined;
     if (found) return found;
     throw new MissingAsset(`no model mesh ${name}`);
+  }
+
+  /** The Animation a skeletal mesh refers to: in its own package or in another of System. */
+  private animation(
+    pkg: PackageFile,
+    ref: number,
+    system: Map<string, string>,
+  ): AnimationData | undefined {
+    if (ref > 0) {
+      const o = pkg.objects[ref - 1];
+      return o && o.className === 'Animation' ? readAnimation(pkg, o) : undefined;
+    }
+    const full = pkg.refPath(ref, '');
+    const dot = full?.indexOf('.') ?? -1;
+    if (!full || dot <= 0) return undefined;
+    const file = system.get(full.slice(0, dot).toLowerCase());
+    if (!file) return undefined;
+    const other = this.pkg(file);
+    const o = other.find(full.slice(dot + 1), 'Animation');
+    return o ? readAnimation(other, o) : undefined;
   }
 
   /**
@@ -525,7 +627,8 @@ export class LookAssets {
     const index = new Map<string, string>();
     for (const file of system.values()) {
       safe(() => {
-        for (const o of PackageFile.open(file).ofClass('LodMesh'))
+        const pkg = PackageFile.open(file);
+        for (const o of [...pkg.ofClass('LodMesh'), ...pkg.ofClass('SkeletalMesh')])
           if (!index.has(o.name.toLowerCase())) index.set(o.name.toLowerCase(), file);
       });
     }

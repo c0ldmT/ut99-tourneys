@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 352,
+    date: '2026-11-28',
+    en: {
+      title: 'Xan Mk II and Warboss with their models',
+      items: [
+        'Bots of the SkeletalChars models (Xan Mk II, Warboss) now wear their real model with skin and animations in the 3D live map and the look preview, instead of a plain figure.',
+      ],
+    },
+    de: {
+      title: 'Xan Mk II und Warboss mit ihren Modellen',
+      items: [
+        'Bots mit den SkeletalChars-Modellen (Xan Mk II, Warboss) tragen in der 3D-Live-Karte und in der Look-Vorschau jetzt ihr echtes Modell mit Skin und Animationen statt einer schlichten Figur.',
+      ],
+    },
+  },
+  {
     id: 351,
     date: '2026-11-28',
     en: {
