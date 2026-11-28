@@ -105,6 +105,10 @@ describe('live map (decision 341)', () => {
     expect(mid.some((d) => d.monster)).toBe(true);
     // a jump (teleporter) does not slide
     expect(between(a, dotsOf(s(5000, 0)), 0.4)[0]!.x).toBe(0);
+    // the speed on the ground picks the running animation in 3D (decision 344)
+    const fast = s(0, 0);
+    fast.pawns[0] = { ...fast.pawns[0]!, vx: 300, vy: -400, vz: 900 };
+    expect(dotsOf(fast)[0]!.speed).toBe(500);
   });
 
   it('plays a stored track', () => {
@@ -123,6 +127,8 @@ describe('live map (decision 341)', () => {
     };
     expect(trackLength(tr)).toBe(10);
     expect(trackAt(tr, 0.25)[0]!.x).toBe(50);
+    // tracks have no velocity: 100 units in half a second
+    expect(trackAt(tr, 0.25)[0]!.speed).toBe(200);
     // after a gap (dead), no gliding: it stands at the last place
     expect(trackAt(tr, 5)[0]!.x).toBe(100);
     expect(trackAt(tr, 1.5).find((d) => d.monster)).toMatchObject({ name: 'Krall', x: 7 });

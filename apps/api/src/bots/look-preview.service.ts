@@ -73,9 +73,13 @@ export class LookPreviewService {
     };
   }
 
-  async mesh(cls: string): Promise<{ stamp: string; mesh: MeshPreview }> {
+  /** `anim` run: the running animation (live map in 3D, decision 344). */
+  async mesh(
+    cls: string,
+    anim: 'idle' | 'run' = 'idle',
+  ): Promise<{ stamp: string; mesh: MeshPreview }> {
     const { source, name } = this.model(cls);
-    const p = await this.part(source, 'mesh', name);
+    const p = await this.part(source, 'mesh', anim === 'run' ? `${name}#run` : name);
     if (p?.kind !== 'mesh') throw notFound('3D preview of {name}', { name });
     return { stamp: source.stamp, mesh: p.mesh };
   }
@@ -191,6 +195,11 @@ export class LookPreviewService {
   private async ask(source: Source, kind: 'mesh' | 'texture', name: string): Promise<Part> {
     let mesh = '';
     let pkg: string | undefined;
+    let anim: 'run' | undefined;
+    if (kind === 'mesh' && name.endsWith('#run')) {
+      name = name.slice(0, -4);
+      anim = 'run';
+    }
     if (kind === 'mesh') {
       const profile = profilesWith(this.bots.assets().classDefaults)[name.toLowerCase()];
       if (!profile?.mesh) return null;
@@ -203,7 +212,13 @@ export class LookPreviewService {
         type: 'asset.request',
         payload:
           kind === 'mesh'
-            ? { kind, profileId: source.profileId, mesh, ...(pkg ? { pkg } : {}) }
+            ? {
+                kind,
+                profileId: source.profileId,
+                mesh,
+                ...(pkg ? { pkg } : {}),
+                ...(anim ? { anim } : {}),
+              }
             : { kind, profileId: source.profileId, name },
       });
     } catch (e) {

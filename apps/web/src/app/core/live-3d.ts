@@ -1,6 +1,8 @@
 import type { LevelPreview } from '@tourney/protocol';
 import {
+  AdditiveBlending,
   AmbientLight,
+  DoubleSide,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
@@ -25,9 +27,13 @@ import {
   TextureLoader,
   Vector3,
   WebGLRenderer,
+  type Material,
+  type Texture,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { levelBatches, overview, toThree } from './live-3d-geometry';
+import { Model } from './look-render';
+import type { MeshPreview } from './types';
 import type { Dot } from './live-map';
 
 /**
@@ -77,6 +83,36 @@ interface Figure {
   name: string;
 }
 
+/** A player's UT model (decision 344): the idle and the running animation, skins per slot. */
+export interface ModelParts {
+  idle: MeshPreview;
+  run?: MeshPreview;
+  /** Texture URL per skin slot (null: none). */
+  slots: (string | null)[];
+}
+/** Loads the model of a player by name; team 0/1 in team games (team skins), else null. */
+export type ModelSource = (name: string, team: number | null) => Promise<ModelParts | null>;
+
+interface Kit {
+  holder: Group;
+  idle: Model;
+  run?: Model;
+  idleMesh: Mesh;
+  runMesh?: Mesh;
+  materials: Material[];
+  t: number;
+}
+
+/** Faster than this (Unreal units a second) a figure runs. */
+const RUN_SPEED = 80;
+
+// UT's poly flags of mesh materials (as the look preview draws them)
+const PF_MASKED = 0x02;
+const PF_TRANSLUCENT = 0x04;
+const PF_MODULATED = 0x40;
+const PF_TWO_SIDED = 0x100;
+const PF_UNLIT = 0x400000;
+
 export class Live3D {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -105,6 +141,12 @@ export class Live3D {
   }[] = [];
   /** Entrant id of side a (red); the other side is blue. */
   sideA = '';
+  /** Players' UT models (decision 344); without it they stay figures. */
+  modelSource?: ModelSource;
+  /** A team game: the models wear their team's colours. */
+  teamGame = false;
+  private readonly kits = new Map<string, Kit | 'loading' | 'none'>();
+  private readonly skinTextures = new Map<string, Promise<Texture | null>>();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -163,7 +205,7 @@ export class Live3D {
     const seen = new Set<string>();
     for (const d of dots) {
       seen.add(d.key);
-      this.place(this.figure(d), d);
+      this.place(this.figure(d), d, dt);
     }
     for (const [k, f] of this.figures)
       if (!seen.has(k)) {
@@ -178,6 +220,13 @@ export class Live3D {
 
   dispose(): void {
     this.disposed = true;
+    for (const k of this.kits.values())
+      if (typeof k === 'object') {
+        k.idle.geometry.dispose();
+        k.run?.geometry.dispose();
+        for (const m of k.materials) m.dispose();
+      }
+    for (const t of this.skinTextures.values()) void t.then((x) => x?.dispose());
     this.controls.dispose();
     for (const f of this.figures.values()) {
       f.label?.material.map?.dispose();
@@ -327,7 +376,7 @@ export class Live3D {
     group.add(flash);
     const fig: Figure = { group, body, visor, flash, colour, name: d.name };
     if (!d.monster) {
-      fig.label = this.label(d.name);
+      fig.label = this.label(d.name, colour);
       fig.label.position.set(0, HALF_HEIGHT + 34, 0);
       group.add(fig.label);
     }
@@ -336,7 +385,7 @@ export class Live3D {
     return fig;
   }
 
-  private label(text: string): Sprite {
+  private label(text: string, colour: string): Sprite {
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 64;
@@ -346,7 +395,7 @@ export class Live3D {
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 7;
     ctx.strokeStyle = this.colors.ink;
-    ctx.fillStyle = this.colors.text;
+    ctx.fillStyle = colour;
     const t = text.length > 14 ? `${text.slice(0, 13)}…` : text;
     ctx.strokeText(t, 128, 32);
     ctx.fillText(t, 128, 32);
@@ -358,15 +407,113 @@ export class Live3D {
     return s;
   }
 
-  private place(f: Figure, d: Dot): void {
+  private place(f: Figure, d: Dot, dt: number): void {
     const [x, y, z] = toThree(d.x, d.y, d.z);
     f.group.position.set(x, y, z);
+    if (!d.monster) this.animate(f, d, dt);
     // yaw: Unreal turns from +x towards +y (three: +z); the group's +x is its front
     f.group.rotation.y = -d.angle;
     f.visor.rotation.set(0, 0, -Math.PI / 2 + pitchOf(d));
     f.flash.visible = d.firing;
     // through one's eyes: one's own figure would block the view
     f.group.visible = !(this.mode === 'ego' && d.key === this.target);
+  }
+
+  // --- models (decision 344) -------------------------------------------------------------
+
+  private kitKey(d: Dot): string {
+    const team = this.teamGame ? (d.side === this.sideA ? 0 : 1) : null;
+    return `${d.name.toLowerCase()}|${team ?? ''}`;
+  }
+
+  /** The player's model on the figure (loaded once per player), running or standing. */
+  private animate(f: Figure, d: Dot, dt: number): void {
+    if (!this.modelSource) return;
+    const key = this.kitKey(d);
+    const kit = this.kits.get(key);
+    if (!kit) {
+      this.kits.set(key, 'loading');
+      void this.loadKit(key, d);
+      return;
+    }
+    if (typeof kit !== 'object') return;
+    if (kit.holder.parent !== f.group) f.group.add(kit.holder);
+    f.body.visible = false;
+    f.visor.visible = false;
+    kit.t += dt;
+    const running = !!kit.run && (d.speed ?? 0) > RUN_SPEED;
+    kit.idleMesh.visible = !running;
+    if (kit.runMesh) kit.runMesh.visible = running;
+    (running ? kit.run! : kit.idle).pose(kit.t);
+  }
+
+  private async loadKit(key: string, d: Dot): Promise<void> {
+    const team = this.teamGame ? (d.side === this.sideA ? 0 : 1) : null;
+    let parts: ModelParts | null = null;
+    try {
+      parts = (await this.modelSource?.(d.name, team)) ?? null;
+    } catch {
+      parts = null;
+    }
+    if (this.disposed) return;
+    if (!parts) {
+      this.kits.set(key, 'none');
+      return;
+    }
+    const materials = parts.idle.materials.map((m) =>
+      this.skinMaterial(m.flags, parts.slots[m.slot] ?? null),
+    );
+    const idle = new Model(parts.idle);
+    const run =
+      parts.run && parts.run.materials.length === parts.idle.materials.length
+        ? new Model(parts.run)
+        : undefined;
+    const holder = new Group();
+    // the model's axes (look preview: forward -z) → the figure's (forward +x)
+    holder.rotation.y = -Math.PI / 2;
+    const idleMesh = new Mesh(idle.geometry, materials);
+    holder.add(idleMesh);
+    let runMesh: Mesh | undefined;
+    if (run) {
+      runMesh = new Mesh(run.geometry, materials);
+      runMesh.visible = false;
+      holder.add(runMesh);
+    }
+    this.kits.set(key, { holder, idle, run, idleMesh, runMesh, materials, t: Math.random() * 2 });
+  }
+
+  private skinMaterial(flags: number, url: string | null): Material {
+    const opts = {
+      color: this.colors.plain,
+      side: flags & PF_TWO_SIDED ? DoubleSide : FrontSide,
+      alphaTest: flags & PF_MASKED ? 0.5 : 0,
+      transparent: !!(flags & (PF_TRANSLUCENT | PF_MODULATED)),
+      depthWrite: !(flags & (PF_TRANSLUCENT | PF_MODULATED)),
+      ...(flags & PF_TRANSLUCENT ? { blending: AdditiveBlending } : {}),
+    };
+    const mat = flags & PF_UNLIT ? new MeshBasicMaterial(opts) : new MeshLambertMaterial(opts);
+    if (url) {
+      let tex = this.skinTextures.get(url);
+      if (!tex) {
+        tex = this.loader.loadAsync(url).then(
+          (t) => {
+            t.flipY = false;
+            t.colorSpace = SRGBColorSpace;
+            t.minFilter = LinearMipmapLinearFilter;
+            return t;
+          },
+          () => null,
+        );
+        this.skinTextures.set(url, tex);
+      }
+      void tex.then((t) => {
+        if (!t || this.disposed) return;
+        mat.map = t;
+        mat.color.set(0xffffff);
+        mat.needsUpdate = true;
+      });
+    }
+    return mat;
   }
 
   // --- camera -----------------------------------------------------------------------------

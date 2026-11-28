@@ -30,7 +30,8 @@ import {
   type MapGeometry,
   type StoredTrack,
 } from '../core/live-map';
-import type { CamMode, Lighting, Live3D } from '../core/live-3d';
+import type { CamMode, Lighting, Live3D, ModelParts } from '../core/live-3d';
+import type { MeshPreview } from '../core/types';
 import type { Choice } from './choice';
 import { Segment } from './choice';
 
@@ -41,6 +42,9 @@ const SPEEDS: Choice<number>[] = [
   { value: 2, text: '2×' },
   { value: 4, text: '4×' },
 ];
+
+/** Meshes of the models by class, stamp and animation (shared by every live map of the page). */
+const MESHES = new Map<string, Promise<MeshPreview>>();
 
 const VIEWS: Choice<'2d' | '3d'>[] = [
   { value: '2d', text: '2D' },
@@ -523,11 +527,46 @@ export class LiveMap {
       );
       this.l3.sideA = this.sides()[0]?.id ?? '';
       this.l3.setCamera(this.cam(), this.target());
+      // UT models (decision 344): the bots' looks of the tournament, players the standard one
+      const looks = await this.api
+        .spectateLooks(this.tournamentId())
+        .catch(() => ({ team: false, bots: [] }));
+      if (!this.l3 || this.l3Canvas !== canvas) return;
+      const byName = new Map(looks.bots.map((b) => [b.name.toLowerCase(), b]));
+      this.l3.teamGame = looks.team;
+      this.l3.modelSource = (name, team) => this.modelOf(byName.get(name.toLowerCase()), team);
     } catch {
       this.l3Canvas = undefined;
       this.no3d.set(true);
       this.pickView('2d');
     }
+  }
+
+  /** A model with its skin (the look preview's parts), the running animation if there is one. */
+  private async modelOf(
+    look: { cls: string; skin: string; face: string } | undefined,
+    team: number | null,
+  ): Promise<ModelParts | null> {
+    const cls = look?.cls ?? '';
+    const p = await this.api.lookPreview(cls, look?.skin ?? '', look?.face ?? '', team);
+    const mesh = (anim: 'idle' | 'run') => {
+      const key = `${cls.toLowerCase()}|${p.stamp}|${anim}`;
+      let m = MESHES.get(key);
+      if (!m) {
+        m = this.api.lookMesh(cls, p.stamp, anim);
+        MESHES.set(key, m);
+        m.catch(() => MESHES.delete(key));
+      }
+      return m;
+    };
+    const [idle, run] = await Promise.all([mesh('idle'), mesh('run').catch(() => undefined)]);
+    const url = (s: string) =>
+      `/api/looks/texture/${encodeURIComponent(s)}?v=${encodeURIComponent(p.stamp)}`;
+    return {
+      idle,
+      ...(run && run.seq !== idle.seq ? { run } : {}),
+      slots: p.slots.map((s) => (s ? url(s) : null)),
+    };
   }
 
   private close3d(): void {

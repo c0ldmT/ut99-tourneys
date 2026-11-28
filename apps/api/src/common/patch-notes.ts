@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 344,
+    date: '2026-11-28',
+    en: {
+      title: 'Live map 3D: real models',
+      items: [
+        'In the 3D view the bots wear their Unreal Tournament model and skin (in team games the team skin), players the standard model; whoever moves runs.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte 3D: echte Modelle',
+      items: [
+        'In der 3D-Ansicht tragen die Bots ihr Unreal-Tournament-Modell und ihren Skin (in Teamspielen den Team-Skin), Spieler das Standardmodell; wer sich bewegt, rennt.',
+      ],
+    },
+  },
+  {
     id: 343,
     date: '2026-11-28',
     en: {

@@ -255,6 +255,12 @@ describe('3D look previews (decision 176)', () => {
       frames: 2,
       modelVerts: 3,
     });
+    // no running animation in this mesh: the idle one stands in
+    const run = await raw(api, player, `/looks/mesh?cls=RoboPack.RoboBot&v=${stamp}&anim=run`);
+    expect(run.status).toBe(200);
+    expect(await run.json()).toMatchObject({ name: 'Robo', seq: 'Breath2' });
+    const bad = await raw(api, player, `/looks/mesh?cls=RoboPack.RoboBot&v=${stamp}&anim=fly`);
+    expect(bad.status).toBe(400);
     const stale = await raw(api, player, '/looks/mesh?cls=RoboPack.RoboBot&v=old');
     expect(stale.headers.get('cache-control')).toContain('no-cache');
 
@@ -263,7 +269,8 @@ describe('3D look previews (decision 176)', () => {
     expect(tex.headers.get('content-type')).toBe('image/png');
     const png = Buffer.from(await tex.arrayBuffer());
     expect(png.subarray(1, 4).toString()).toBe('PNG');
-    expect(fs.readdirSync(path.join(dataDir, 'look-previews', 'pi', stamp)).length).toBe(2);
+    // mesh, running mesh (decision 344) and the texture
+    expect(fs.readdirSync(path.join(dataDir, 'look-previews', 'pi', stamp)).length).toBe(3);
     expect((await player.get('/looks/texture/..%2F..%2Fetc')).status).toBe(400);
 
     // What the server does not have, and models without a known mesh.

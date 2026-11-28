@@ -343,6 +343,38 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     return n;
   }
 
+  // --- looks (3D models, decision 344) -----------------------------------------------------
+
+  /**
+   * The bots' looks by their name in the game (entrants, team bots, the bot pool) and whether
+   * the tournament is a team game (then the models wear their team's colours). Players have
+   * none (they get the standard model).
+   */
+  looks(tournamentId: string): {
+    team: boolean;
+    bots: { name: string; cls: string; skin: string; face: string }[];
+  } {
+    const t = this.tournaments.require(tournamentId);
+    const proj = this.log.projection(tournamentId);
+    const out = new Map<string, { name: string; cls: string; skin: string; face: string }>();
+    const add = (b: { name: string; botClass?: string; skin?: string; face?: string }) => {
+      const key = b.name.toLowerCase();
+      if (out.has(key) || out.size >= 256) return;
+      out.set(key, { name: b.name, cls: b.botClass ?? '', skin: b.skin ?? '', face: b.face ?? '' });
+    };
+    for (const e of Object.values(proj?.entrants ?? {})) {
+      if (e.kind === 'bot') add(e.bot);
+      if (e.kind === 'team') for (const b of e.bots) add(b);
+    }
+    try {
+      for (const b of JSON.parse(t.botPoolJson) as { name?: string }[])
+        if (b && typeof b.name === 'string') add(b as { name: string });
+    } catch {
+      // no pool
+    }
+    return { team: (proj?.settings.teamSize ?? 1) > 1, bots: [...out.values()] };
+  }
+
   // --- maps -------------------------------------------------------------------------------
 
   /** The map of a live match or a stored track and the servers to ask for it. */

@@ -69,7 +69,12 @@ interface Sequence {
  * X 11 bits, Y 11 bits, Z 10 bits), the wedges (vertex + texture coordinates), the faces with
  * their material, the materials (skin slot + poly flags) and the mesh's own textures.
  */
-export function readLodMesh(pkg: PackageFile, o: PackageObject, ownPackage: string): MeshPreview {
+export function readLodMesh(
+  pkg: PackageFile,
+  o: PackageObject,
+  ownPackage: string,
+  anim: 'idle' | 'run' = 'idle',
+): MeshPreview {
   const v = pkg.version;
   const { r } = pkg.readObject(o);
   // UPrimitive
@@ -136,7 +141,8 @@ export function readLodMesh(pkg: PackageFile, o: PackageObject, ownPackage: stri
   )
     throw new MissingAsset(`mesh ${o.name} is not a model mesh`);
 
-  const seq = pickIdle(seqs, animFrames);
+  const seq =
+    (anim === 'run' ? pickRun(seqs, animFrames) : undefined) ?? pickIdle(seqs, animFrames);
   const frames = Math.min(seq.frames, MAX_FRAMES);
   const packed = Buffer.alloc(frames * modelVerts * 4);
   for (let f = 0; f < frames; f++) {
@@ -175,6 +181,19 @@ export function readLodMesh(pkg: PackageFile, o: PackageObject, ownPackage: stri
     origin,
     rotOrigin,
   };
+}
+
+/** Running animations of UT's player meshes, in order of preference (decision 344). */
+const RUN_SEQUENCES = ['runlg', 'runsm', 'runlgfr', 'runsmfr', 'run', 'walklg', 'walksm', 'walk'];
+
+/** The running animation (live map in 3D), if the mesh has one. */
+function pickRun(seqs: Sequence[], animFrames: number): Sequence | undefined {
+  const ok = (s: Sequence) => s.start >= 0 && s.frames > 1 && s.start + s.frames <= animFrames;
+  for (const name of RUN_SEQUENCES) {
+    const s = seqs.find((x) => x.name.toLowerCase() === name && ok(x));
+    if (s) return s;
+  }
+  return undefined;
 }
 
 /** The idle animation (a known name, else the first waiting animation, else the first frame). */
@@ -418,14 +437,14 @@ export class LookAssets {
   }
 
   /** The mesh `name` (e.g. "Commando"), looked for in package `hint` first ("Botpack"). */
-  mesh(name: string, hint?: string): MeshPreview {
+  mesh(name: string, hint?: string, anim: 'idle' | 'run' = 'idle'): MeshPreview {
     const system = filesOf(findDir(this.installDir, 'System'), '.u');
     const tryFile = (file: string | undefined): MeshPreview | undefined => {
       if (!file) return undefined;
       const pkg = this.pkg(file);
       const o = pkg.find(name, 'LodMesh');
       if (!o) return undefined;
-      return readLodMesh(pkg, o, path.basename(file).replace(/\.u$/i, ''));
+      return readLodMesh(pkg, o, path.basename(file).replace(/\.u$/i, ''), anim);
     };
     const first = hint ? system.get(hint.toLowerCase()) : undefined;
     const hit = safe(() => tryFile(first));

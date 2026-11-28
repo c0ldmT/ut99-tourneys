@@ -60,7 +60,7 @@ function rotation([pitch, yaw, roll]: readonly number[]): number[][] {
 }
 
 /** A mesh made ready for drawing: positions per frame (three's axes), wedges, faces. */
-class Model {
+export class Model {
   readonly frames: Float32Array[] = [];
   readonly wedgeVertex: Uint16Array;
   readonly geometry = new BufferGeometry();

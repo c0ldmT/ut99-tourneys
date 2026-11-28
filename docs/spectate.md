@@ -23,7 +23,11 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
 - Check a real map by eye on the bridge machine: `tourney-bridge level <UT>/Maps/<map>.unr --svg out.svg`.
 - 3D (decision 342): the same geometry in three.js (loaded only when 3D is chosen) with the map's
   textures (`/tournaments/:id/spectate/texture`, PNGs kept in `<DATA_DIR>/spectate/textures/`).
-  The bridge finds a map's own textures in its .unr.
+  The bridge finds a map's own textures in its .unr. The map's static lights and zone light
+  light it per vertex (decision 343).
+- Models (decision 344): the bots wear their UT model and skin (`/tournaments/:id/spectate/looks`
+  gives every bot's look; the mesh and skins come from the look preview, `/looks/mesh?anim=run`
+  for the running animation); players get the standard model. Monsters stay balls.
 
 ## Removing the experimental mark
 
@@ -51,18 +55,19 @@ Own files (delete):
 Hooks (remove the lines):
 
 - protocol: `index.ts` (export), `mod.ts` (three schemas in the unions), `agent.ts` (`spectateHz`,
-  asset kind `level`, `level` in `asset.data`, `MatchPos`)
+  asset kind `level`, `level` in `asset.data`, `MatchPos`, `anim` of a mesh request; may stay)
 - bridge: `director.ts` (`spectateHz` option, `posBoard`, `setSpectateHz`, `spec` in the snapshot,
   `pp`/`mp` case, `clampHz`, `ms` in the live context), `live-board.ts` (`who`, `ms?`),
-  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset), `cli.ts` (`level`),
+  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh), `cli.ts` (`level`),
   `index.ts` (export), `sim/mod-simulator.ts` (positions), `ut99/look-preview.ts` (textures
-  also from Maps; may stay), `sim/fake-packages.ts` (struct and string
+  also from Maps, the running animation `pickRun`; may stay), `sim/fake-packages.ts` (struct and string
   properties may stay), `test/harness.ts` (`spectateHz`)
 - api: `app.ts` (controller, service), `agents/gateway.ts` (`match.pos`), `settings/settings.service.ts`
   (`spectate` block, `setSpectate`), `tournaments/tournaments.service.ts` (`spectateHz` in the sync,
-  `resyncActive`), `auth/auth.controller.ts` (`spectate` in the config)
+  `resyncActive`), `auth/auth.controller.ts` (`spectate` in the config), `bots/look-preview.service.ts` and
+  `bots/looks.controller.ts` (`anim`, the `#run` key; may stay)
 - web: `pages/match-page.ts` (`na-live-map` block, `spectate`), `components/settings-bots.ts`
-  (`app-settings-spectate`), `core/api.ts` (four methods), `core/types.ts` (`spectate`),
+  (`app-settings-spectate`), `core/api.ts` (five methods, `anim` of `lookMesh`), `core/look-render.ts` (`Model` exported; may stay), `core/types.ts` (`spectate`),
   `core/i18n-dict.ts` (`lmap.*`, `lmapSet.*`), `core/i18n-errors.ts` (`live map of {name} not found`),
   `styles.css` (`.badge.exp`)
 - mod: `TourneyCore.uc` (`Tracker`, `bSpecSeen`, `spec` case, the check at `sync end`, `SetSpectate`)

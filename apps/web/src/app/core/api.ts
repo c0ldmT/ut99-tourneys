@@ -350,6 +350,13 @@ export class Api {
       undefined,
       { quiet: true, background: true },
     );
+  spectateLooks = (id: string) =>
+    this.call<{ team: boolean; bots: { name: string; cls: string; skin: string; face: string }[] }>(
+      'GET',
+      `/tournaments/${id}/spectate/looks`,
+      undefined,
+      { quiet: true, background: true },
+    );
   spectateTracks = (id: string, match: string) =>
     this.call<{ game: number; run: number }[]>(
       'GET',
@@ -806,10 +813,10 @@ export class Api {
       undefined,
       { quiet: true, background: true },
     );
-  lookMesh = (cls: string, stamp: string) =>
+  lookMesh = (cls: string, stamp: string, anim: 'idle' | 'run' = 'idle') =>
     this.call<MeshPreview>(
       'GET',
-      `/looks/mesh?${new URLSearchParams({ cls, v: stamp })}`,
+      `/looks/mesh?${new URLSearchParams({ cls, v: stamp, ...(anim === 'run' ? { anim } : {}) })}`,
       undefined,
       { quiet: true, background: true },
     );

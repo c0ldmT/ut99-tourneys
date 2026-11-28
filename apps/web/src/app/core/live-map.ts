@@ -45,6 +45,8 @@ export interface Dot {
   angle: number;
   /** View pitch 0-255 a turn (the upper half looks down); 3D only. */
   pitch?: number;
+  /** Speed over the ground in Unreal units a second (3D: running or standing). */
+  speed?: number;
   firing: boolean;
 }
 
@@ -154,6 +156,7 @@ export function dotsOf(s: PosSample): Dot[] {
     z: p.z,
     angle: angleOf(p.yaw),
     pitch: p.pitch,
+    speed: Math.hypot(p.vx, p.vy),
     firing: (p.flags & 4) !== 0,
   }));
   for (const m of s.monsters ?? [])
@@ -263,7 +266,15 @@ export function trackAt(tr: StoredTrack, sec: number): Dot[] {
     // a gap of more than 2 s: nobody alive in between (players are not sent while dead)
     if (b && b[0]! - a[0]! <= 2) {
       const t = (sec - a[0]!) / Math.max(0.001, b[0]! - a[0]!);
-      dots = between(da, trackDots(tr, b), Math.min(1, Math.max(0, t)));
+      const db = trackDots(tr, b);
+      // tracks have no velocity: the way from one sample to the next
+      const dt = Math.max(0.001, b[0]! - a[0]!);
+      const before = new Map(da.map((d) => [d.key, d]));
+      for (const d of db) {
+        const p = before.get(d.key);
+        if (p) d.speed = Math.hypot(d.x - p.x, d.y - p.y) / dt;
+      }
+      dots = between(da, db, Math.min(1, Math.max(0, t)));
     } else dots = da;
   }
   const m = indexAt(tr.monsters, sec);

@@ -121,6 +121,13 @@ export class SpectateController {
     res.end(png);
   }
 
+  /** The bots' looks for the 3D models (decision 344) and whether it is a team game. */
+  @Get('tournaments/:id/spectate/looks')
+  looks(@Param('id') id: string) {
+    this.on();
+    return this.svc.looks(id);
+  }
+
   /** Games (runs) of a match with a stored track. */
   @Get('tournaments/:id/matches/:match/tracks')
   tracks(@Param('id') id: string, @Param('match') match: string) {

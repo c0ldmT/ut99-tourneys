@@ -296,7 +296,7 @@ export class WebsiteAgent {
       } else
         payload =
           req.kind === 'mesh'
-            ? { ok: true, stamp: assets.stamp(), mesh: assets.mesh(req.mesh, req.pkg) }
+            ? { ok: true, stamp: assets.stamp(), mesh: assets.mesh(req.mesh, req.pkg, req.anim) }
             : {
                 ok: true,
                 stamp: assets.stamp(),

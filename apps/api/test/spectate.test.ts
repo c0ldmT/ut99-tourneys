@@ -170,6 +170,11 @@ describe('live map (experimental, decision 341)', () => {
       `/tournaments/${id}/spectate/texture?match=${s.matchId}&name=..%2Fx`,
     );
     expect(bad.status).toBe(404);
+    // the bots' looks for the models in 3D (decision 344); a 1-on-1 has no team colours
+    const looks = await env.players[0]!.get(`/tournaments/${id}/spectate/looks`);
+    expect(looks.status).toBe(200);
+    expect(looks.body.team).toBe(false);
+    expect(Array.isArray(looks.body.bots)).toBe(true);
 
     // turned off: the bridges are told, the endpoints answer 404
     await admin.req('PUT', '/spectate/settings', { enabled: false });
@@ -177,6 +182,7 @@ describe('live map (experimental, decision 341)', () => {
     expect((await admin.get(`/tournaments/${id}/spectate/level?match=${s.matchId}`)).status).toBe(
       404,
     );
+    expect((await admin.get(`/tournaments/${id}/spectate/looks`)).status).toBe(404);
     await admin.req('PUT', '/spectate/settings', { enabled: true });
     await until(() => env.sim.received.filter((l) => l.t === 'spec').at(-1)?.hz === 4);
 

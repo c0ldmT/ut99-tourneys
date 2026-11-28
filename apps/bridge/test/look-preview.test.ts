@@ -54,6 +54,7 @@ function modelPackage(meshName = 'Robo'): Buffer {
       ['All', 0, 4, 30],
       ['Fighter', 0, 1, 1],
       ['Breath1', 1, 3, 6],
+      ['RunSM', 2, 2, 15],
     ],
     specialVerts: 1,
   });
@@ -159,6 +160,17 @@ describe('look previews (decision 176)', () => {
     expect([wedges.readUInt16LE(4), wedges[6], wedges[7]]).toEqual([1, 255, 0]);
     const faces = Buffer.from(m.faces, 'base64');
     expect([0, 2, 4, 6].map((o) => faces.readUInt16LE(8 + o))).toEqual([1, 2, 3, 1]);
+  });
+
+  it('sends the running animation on request, and the idle one when the mesh has none', () => {
+    const root = install();
+    fs.writeFileSync(path.join(root, 'System', 'RoboPack.u'), modelPackage());
+    const assets = new LookAssets(root);
+    const run = assets.mesh('ROBO', 'robopack', 'run');
+    expect(run).toMatchObject({ name: 'Robo', seq: 'RunSM', frames: 2, rate: 15 });
+    const verts = Buffer.from(run.verts, 'base64');
+    expect(verts.readUInt32LE(0)).toBe(packVertex(0, 0, 2));
+    expect(assets.mesh('ROBO', 'robopack').seq).toBe('Breath1');
   });
 
   it('finds a mesh in another package, and refuses what is not there', () => {
