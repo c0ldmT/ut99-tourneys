@@ -36,7 +36,7 @@ export const ModPawnPosSchema = z.object({
   vy: int,
   vz: int,
   f: int.nonnegative(),
-  /** Mod 0.25.0, while firing: the weapon (one letter, `WEAPON_CODES`). */
+  /** The weapon (one letter, `SHOT_CODES`): mod 0.25.0 while firing, 0.27.0 always (held). */
   w: str(2).optional(),
   /**
    * Mod 0.25.0, firing an instant hit weapon (or the pulse gun's beam, at most 810 units): where
@@ -102,6 +102,22 @@ export const ModMonsterPosSchema = z.object({
   h: int,
 });
 
+/**
+ * Mod 0.27.0, Monster Hunt: how a monster class looks, once before its first `mp` line (and again
+ * every 30 s): mesh, skin, multi skins (";" between slots, empty ones too), draw scale x 100.
+ */
+export const ModMonsterLookSchema = z.object({
+  t: z.literal('ml'),
+  mid: str(16),
+  g: int.positive(),
+  n: int.min(0).max(2),
+  c: str(24),
+  m: str(40),
+  s: str(40).optional(),
+  ms: str(56).optional(),
+  d: int.min(1).max(9999),
+});
+
 // --- Bridge -> Mod ----------------------------------------------------------------------------
 
 /**
@@ -146,7 +162,10 @@ export const PosSampleSchema = z.object({
         vy: z.number().int(),
         vz: z.number().int(),
         flags: z.number().int().nonnegative(),
-        /** Mod 0.25.0, while firing: the weapon's letter and where an instant hit aims. */
+        /**
+         * The weapon's letter: mod 0.25.0 while firing, 0.27.0 always (the weapon held); where
+         * an instant hit aims only while firing.
+         */
         weapon: z.string().max(2).optional(),
         hit: z.tuple([z.number().int(), z.number().int(), z.number().int()]).optional(),
       }),
@@ -180,6 +199,22 @@ export const PosSampleSchema = z.object({
         vx: z.number().int(),
         vy: z.number().int(),
         vz: z.number().int(),
+      }),
+    )
+    .max(32)
+    .optional(),
+  /**
+   * Mod 0.27.0: how monster classes look (sent once in a while, keep them per game): class, mesh,
+   * skin, multi skins per slot ('' none), draw scale.
+   */
+  monsterLooks: z
+    .array(
+      z.object({
+        cls: z.string().max(24),
+        mesh: z.string().max(40),
+        skin: z.string().max(40),
+        multi: z.array(z.string().max(56)).max(8),
+        scale: z.number().positive().max(100),
       }),
     )
     .max(32)

@@ -59,6 +59,36 @@ function rotation([pitch, yaw, roll]: readonly number[]): number[][] {
   ];
 }
 
+/**
+ * Packed UE1 vertices (`count` per frame) in three's axes, per frame, placed as the mesh places
+ * them (origin, scale, rotation): the model's own (`verts`) or its weapon triangle (decision 353).
+ */
+export function unpackFrames(src: MeshPreview, b64: string, count: number): Float32Array[] {
+  const packed = new DataView(decode(b64).buffer);
+  const R = rotation(src.rotOrigin);
+  const frames = Math.floor(packed.byteLength / 4 / Math.max(1, count));
+  const out: Float32Array[] = [];
+  for (let f = 0; f < frames; f++) {
+    const o = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const v = packed.getUint32((f * count + i) * 4, true);
+      const x = (((v & 0x7ff) ^ 0x400) - 0x400 - src.origin[0]) * src.scale[0];
+      const y = ((((v >>> 11) & 0x7ff) ^ 0x400) - 0x400 - src.origin[1]) * src.scale[1];
+      const z = ((((v >>> 22) & 0x3ff) ^ 0x200) - 0x200 - src.origin[2]) * src.scale[2];
+      const ux = x * R[0]![0]! + y * R[1]![0]! + z * R[2]![0]!;
+      const uy = x * R[0]![1]! + y * R[1]![1]! + z * R[2]![1]!;
+      const uz = x * R[0]![2]! + y * R[1]![2]! + z * R[2]![2]!;
+      // UE (left-handed: X forward, Y right, Z up) → three (right-handed: x right, y up,
+      // forward -z); the change of handedness turns the faces' winding around (below)
+      o[i * 3] = uy;
+      o[i * 3 + 1] = uz;
+      o[i * 3 + 2] = -ux;
+    }
+    out.push(o);
+  }
+  return out;
+}
+
 /** A mesh made ready for drawing: positions per frame (three's axes), wedges, faces. */
 export class Model {
   readonly frames: Float32Array[] = [];
@@ -75,26 +105,7 @@ export class Model {
 
   constructor(readonly src: MeshPreview) {
     const n = src.modelVerts;
-    const packed = new DataView(decode(src.verts).buffer);
-    const R = rotation(src.rotOrigin);
-    for (let f = 0; f < src.frames; f++) {
-      const out = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const v = packed.getUint32((f * n + i) * 4, true);
-        const x = (((v & 0x7ff) ^ 0x400) - 0x400 - src.origin[0]) * src.scale[0];
-        const y = ((((v >>> 11) & 0x7ff) ^ 0x400) - 0x400 - src.origin[1]) * src.scale[1];
-        const z = ((((v >>> 22) & 0x3ff) ^ 0x200) - 0x200 - src.origin[2]) * src.scale[2];
-        const ux = x * R[0]![0]! + y * R[1]![0]! + z * R[2]![0]!;
-        const uy = x * R[0]![1]! + y * R[1]![1]! + z * R[2]![1]!;
-        const uz = x * R[0]![2]! + y * R[1]![2]! + z * R[2]![2]!;
-        // UE (left-handed: X forward, Y right, Z up) → three (right-handed: x right, y up,
-        // forward -z); the change of handedness turns the faces' winding around (below)
-        out[i * 3] = uy;
-        out[i * 3 + 1] = uz;
-        out[i * 3 + 2] = -ux;
-      }
-      this.frames.push(out);
-    }
+    this.frames.push(...unpackFrames(src, src.verts, n));
     const w = new DataView(decode(src.wedges).buffer);
     const nw = w.byteLength / 4;
     this.wedgeVertex = new Uint16Array(nw);

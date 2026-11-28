@@ -12,6 +12,12 @@ const LookQuery = z.object({
 });
 const MeshQuery = z.object({
   cls: z.string().max(128).default(''),
+  /** Live map (decisions 353, 354): a mesh by its name ("Botpack.ASMD2hand") instead of a class. */
+  mesh: z
+    .string()
+    .regex(/^\w+\.\w+$/)
+    .max(64)
+    .optional(),
   v: z.string().max(64).optional(),
   /** Live map in 3D (decision 344): the running animation. */
   anim: z.enum(['idle', 'run']).default('idle'),
@@ -36,7 +42,9 @@ export class LooksController {
     @Query(new ZodPipe(MeshQuery)) q: z.output<typeof MeshQuery>,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { stamp, mesh } = await this.previews.mesh(q.cls, q.anim);
+    const { stamp, mesh } = q.mesh
+      ? await this.previews.namedMesh(q.mesh, q.anim)
+      : await this.previews.mesh(q.cls, q.anim);
     cache(res, q.v === stamp);
     return mesh;
   }

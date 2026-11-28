@@ -44,6 +44,44 @@ export interface MoverShape {
   shapes: Floor[];
 }
 
+/** How a monster class looks (mod 0.27.0, decision 354). */
+export type MonsterLook = NonNullable<PosSample['monsterLooks']>[number];
+
+/** The weapons by their letter (mod 0.25.0/0.27.0): third person mesh and its scale (UT's). */
+export const WEAPON_MESHES: Record<string, [string, number]> = {
+  s: ['Botpack.ASMD2hand', 1],
+  n: ['Botpack.RifleHand', 1],
+  m: ['Botpack.MiniHand', 1],
+  e: ['Botpack.AutoHand', 1],
+  p: ['Botpack.PulseGun3rd', 0.4],
+  d: ['Botpack.Razor3rd2', 1],
+  f: ['Botpack.FlakHand', 1],
+  r: ['Botpack.EightHand', 1],
+  b: ['Botpack.BRifle23', 1],
+  x: ['Botpack.WHHand', 1],
+  h: ['Botpack.ImpactHandm', 1],
+  c: ['Botpack.CSHand', 1],
+  t: ['Botpack.Trans3loc', 1],
+};
+
+/** Weapon letters with a name (the rest: "other"). */
+export const WEAPON_CODES = 'snmepdfrbxhct';
+
+/**
+ * The texture per skin slot of a monster (as UT's mesh drawing picks it): its multi skin, else
+ * the mesh's own texture (slots after the first), else its skin.
+ */
+export function monsterSlots(look: MonsterLook, own: readonly string[]): string[] {
+  const n = Math.max(own.length, look.multi.length, 1);
+  return Array.from({ length: n }, (_, i) => {
+    const m = look.multi[i] ?? '';
+    if (m) return m;
+    const o = own[i] ?? '';
+    if (i !== 0 && o) return o;
+    return look.skin || o;
+  });
+}
+
 /** A player, bot or monster at one moment. */
 export interface Dot {
   key: string;

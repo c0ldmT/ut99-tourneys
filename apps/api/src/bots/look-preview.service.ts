@@ -101,6 +101,22 @@ export class LookPreviewService {
     return { stamp: source.stamp, mesh: p.mesh };
   }
 
+  /**
+   * A mesh by its name ("Botpack.ASMD2hand", "UnrealI.Skaarjw"): the live map's weapons in the
+   * hand and monsters (decisions 353, 354), which are no bot classes.
+   */
+  async namedMesh(
+    name: string,
+    anim: 'idle' | 'run' = 'idle',
+  ): Promise<{ stamp: string; mesh: MeshPreview }> {
+    const source = this.source();
+    if (!source || !/^\w+\.\w+$/.test(name) || name.length > 64)
+      throw notFound('3D preview of {name}', { name });
+    const p = await this.part(source, 'mesh', `@${name}${anim === 'run' ? '#run' : ''}`);
+    if (p?.kind !== 'mesh') throw notFound('3D preview of {name}', { name });
+    return { stamp: source.stamp, mesh: p.mesh };
+  }
+
   /** A texture; `stamp`: of the server the look came from (the same server answers). */
   async texture(name: string, stamp?: string): Promise<{ stamp: string; png: Buffer }> {
     const source = this.source(undefined, stamp);
@@ -217,7 +233,10 @@ export class LookPreviewService {
       name = name.slice(0, -4);
       anim = 'run';
     }
-    if (kind === 'mesh') {
+    if (kind === 'mesh' && name.startsWith('@')) {
+      // a mesh by its name (decisions 353, 354)
+      [pkg, mesh] = name.slice(1).split('.') as [string, string];
+    } else if (kind === 'mesh') {
       const profile = profilesWith(this.bots.assets().classDefaults)[name.toLowerCase()];
       if (!profile?.mesh) return null;
       mesh = profile.mesh;

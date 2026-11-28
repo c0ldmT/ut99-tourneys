@@ -242,6 +242,80 @@ describe('live map: positions (decision 341)', () => {
     expect(out.at(-1)!.pawns[0]!.x).toBe(1);
   });
 
+  it('adds how monster classes look to the next sample (mod 0.27.0, decision 354)', () => {
+    const clock = new FakeClock();
+    const out: PosSample[] = [];
+    const board = new PosBoard(clock, (s) => out.push(s));
+    const who = () => undefined;
+    board.handle(
+      {
+        t: 'ml',
+        mid: 'W1-1',
+        g: 1,
+        n: 1,
+        c: 'Skaarj',
+        m: 'UnrealI.Skaarjw',
+        s: 'UnrealI.Skins.Sk1',
+        ms: ';UnrealI.Skins.Sk2',
+        d: 150,
+      },
+      ctx(clock),
+      who,
+      false,
+    );
+    board.handle(
+      {
+        t: 'mp',
+        mid: 'W1-1',
+        g: 1,
+        n: 1,
+        id: 'Skaarj0',
+        c: 'Skaarj',
+        x: 1,
+        y: 2,
+        z: 3,
+        yw: 0,
+        b: false,
+        h: 100,
+      },
+      ctx(clock),
+      who,
+      false,
+    );
+    clock.advance(100);
+    expect(out[0]!.monsterLooks).toEqual([
+      {
+        cls: 'Skaarj',
+        mesh: 'UnrealI.Skaarjw',
+        skin: 'UnrealI.Skins.Sk1',
+        multi: ['', 'UnrealI.Skins.Sk2'],
+        scale: 1.5,
+      },
+    ]);
+    // only once
+    board.handle(
+      {
+        t: 'mp',
+        mid: 'W1-1',
+        g: 1,
+        n: 1,
+        id: 'Skaarj0',
+        c: 'Skaarj',
+        x: 1,
+        y: 2,
+        z: 3,
+        yw: 0,
+        b: false,
+        h: 100,
+      },
+      ctx(clock),
+      who,
+      false,
+    );
+    clock.advance(100);
+    expect(out[1]!.monsterLooks).toBeUndefined();
+  });
+
   it('adds its diagnostics to a sample about every 5 s (decision 350)', () => {
     const clock = new FakeClock();
     const out: PosSample[] = [];
@@ -413,6 +487,19 @@ describe('live map: positions (decision 341)', () => {
     expect(
       encodeModLine({ t: 'mv', mid: pj.mid, g: 99, n: 2, k: 15, m: 'x'.repeat(180) }).length,
     ).toBeLessThanOrEqual(255);
+    // mod 0.27.0: a monster look at its longest
+    const ml = {
+      t: 'ml',
+      mid: pj.mid,
+      g: 99,
+      n: 2,
+      c: 'c'.repeat(24),
+      m: 'm'.repeat(40),
+      s: 's'.repeat(40),
+      ms: 'u'.repeat(56),
+      d: 9999,
+    } as const;
+    expect(encodeModLine(ml).length).toBeLessThanOrEqual(255);
   });
 
   it('asks the mod for positions only while on and sends them as pos samples', async () => {

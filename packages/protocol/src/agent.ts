@@ -285,6 +285,11 @@ export const MeshPreviewSchema = z.object({
   scale: z.tuple([z.number(), z.number(), z.number()]),
   origin: z.tuple([z.number(), z.number(), z.number()]),
   rotOrigin: z.tuple([z.number().int(), z.number().int(), z.number().int()]),
+  /**
+   * Live map (decision 353): the weapon triangle (UT's special face, where a weapon is held) per
+   * frame, three vertices packed like `verts`. Player meshes have one.
+   */
+  weapon: z.string().max(4000).optional(),
 });
 export type MeshPreview = z.infer<typeof MeshPreviewSchema>;
 

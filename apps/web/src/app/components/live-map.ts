@@ -28,18 +28,22 @@ import {
   moversAt,
   moverShapes,
   trackMovers,
+  monsterSlots,
+  WEAPON_CODES,
+  WEAPON_MESHES,
   SHOT_SIZE,
   shotsAt,
   trackAt,
   trackLength,
   type Dot,
   type MapGeometry,
+  type MonsterLook,
   type MoverPose,
   type MoverTrack,
   type Shot,
   type StoredTrack,
 } from '../core/live-map';
-import type { CamMode, Lighting, Live3D, ModelParts } from '../core/live-3d';
+import type { CamMode, Lighting, Live3D, ModelParts, MonsterParts } from '../core/live-3d';
 import { LiveClock, LiveDiag } from '../core/live-clock';
 import type { MeshPreview } from '../core/types';
 import type { Choice } from './choice';
@@ -164,6 +168,15 @@ interface Colors {
               @if (live() && !hasDots()) {
                 <p class="wait muted small">{{ 'lmap.waiting' | t }}</p>
               }
+              <!-- decision 353: whom the camera follows and the weapon held -->
+              @if (view() === '3d' && cam() !== 'free' && followed(); as fw) {
+                <p class="hud small" [class.a]="fw.side === 'a'" [class.b]="fw.side === 'b'">
+                  <b>{{ fw.name }}</b>
+                  @if (fw.weapon) {
+                    <span>{{ 'lmap.w.' + fw.weapon | t }}</span>
+                  }
+                </p>
+              }
             </div>
             @if (view() === '3d') {
               <div class="ctl cams">
@@ -273,6 +286,29 @@ interface Colors {
       aspect-ratio: 16 / 9;
       touch-action: none;
     }
+    .hud {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      margin: 0;
+      padding: 4px 10px;
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--bg) 72%, transparent);
+      border-left: 3px solid var(--text-2);
+      pointer-events: none;
+    }
+    .hud.a {
+      border-left-color: var(--side-a);
+    }
+    .hud.b {
+      border-left-color: var(--side-b);
+    }
+    .hud span {
+      color: var(--text-2);
+    }
     .wait {
       position: absolute;
       inset: auto 0 8px;
@@ -351,6 +387,10 @@ export class LiveMap {
   protected readonly target = signal('');
   /** Players to follow (3D), refreshed twice a second. */
   protected readonly people = signal<Choice<string>[]>([]);
+  /** The one the 3D camera follows: name, side (a, b, none) and weapon (decision 353). */
+  protected readonly followed = signal<{ name: string; side: string; weapon: string } | null>(null);
+  /** How monster classes look (mod 0.27.0, decision 354), from the looks and the live data. */
+  private monsterLooks = new Map<string, MonsterLook>();
   protected readonly on = computed(() => !!this.auth.config().spectate?.enabled);
   protected readonly experimental = computed(() => !!this.auth.config().spectate?.experimental);
   protected readonly state = signal<'loading' | 'nomap' | 'notrack' | 'ready'>('loading');
@@ -506,6 +546,7 @@ export class LiveMap {
         if (s.matchId !== this.matchId()) return;
         const now = performance.now();
         this.lastEvent = now;
+        for (const l of s.monsterLooks ?? []) this.monsterLooks.set(l.cls.toLowerCase(), l);
         this.diag.arrival(now);
         const { t, reset } = this.liveClock.push(s.at, now);
         if (reset) {
@@ -602,11 +643,15 @@ export class LiveMap {
       // UT models (decision 344): the bots' looks of the tournament, players the standard one
       const looks = await this.api
         .spectateLooks(this.tournamentId())
-        .catch(() => ({ team: false, bots: [] }));
+        .catch(() => ({ team: false, bots: [], monsters: [] }));
       if (!this.l3 || this.l3Canvas !== canvas) return;
       const byName = new Map(looks.bots.map((b) => [b.name.toLowerCase(), b]));
       this.l3.teamGame = looks.team;
       this.l3.modelSource = (name, team) => this.modelOf(byName.get(name.toLowerCase()), team);
+      // weapons in the hand (decision 353) and monsters (decision 354)
+      for (const m of looks.monsters ?? []) this.monsterLooks.set(m.cls.toLowerCase(), m);
+      this.l3.weaponSource = (code) => this.weaponOf(code);
+      this.l3.monsterSource = (cls) => this.monsterOf(cls);
     } catch {
       this.l3Canvas = undefined;
       this.no3d.set(true);
@@ -638,6 +683,38 @@ export class LiveMap {
       idle,
       ...(run && run.seq !== idle.seq ? { run } : {}),
       slots: p.slots.map((s) => (s ? url(s) : null)),
+    };
+  }
+
+  /** A weapon's third person model (decision 353), the stock weapons by their letter. */
+  private async weaponOf(code: string) {
+    const w = WEAPON_MESHES[code];
+    if (!w) return null;
+    const mesh = await namedMesh(this.api, w[0], 'idle');
+    return { mesh, slots: textureUrls(mesh.textures), scale: w[1] };
+  }
+
+  /**
+   * A monster's model (decision 354) as the mod described its class; the look may come with a
+   * later sample, so it is waited for a little.
+   */
+  private async monsterOf(cls: string): Promise<MonsterParts | null> {
+    let look = this.monsterLooks.get(cls.toLowerCase());
+    for (let i = 0; !look && i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      look = this.monsterLooks.get(cls.toLowerCase());
+    }
+    if (!look) return null;
+    const [idle, run] = await Promise.all([
+      namedMesh(this.api, look.mesh, 'idle'),
+      namedMesh(this.api, look.mesh, 'run').catch(() => undefined),
+    ]);
+    const slots = monsterSlots(look, idle.textures);
+    return {
+      idle,
+      ...(run && run.seq !== idle.seq ? { run } : {}),
+      slots: textureUrls(slots),
+      scale: look.scale,
     };
   }
 
@@ -955,6 +1032,17 @@ export class LiveMap {
         this.people.set(list);
       const follow = this.l3.following;
       if (this.cam() === 'auto' && follow !== this.target()) this.target.set(follow);
+      const d = dots.find((x) => x.key === follow && !x.monster);
+      const sideA = this.sides()[0]?.id;
+      const fw = d
+        ? {
+            name: d.name,
+            side: d.side === null ? '' : d.side === sideA ? 'a' : 'b',
+            weapon: d.weapon ? (WEAPON_CODES.includes(d.weapon) ? d.weapon : 'o') : '',
+          }
+        : null;
+      const before = this.followed();
+      if (JSON.stringify(fw) !== JSON.stringify(before)) this.followed.set(fw);
     }
   }
 
@@ -1050,6 +1138,25 @@ export class LiveMap {
       mover: v('--accent'),
     };
   }
+}
+
+/** Meshes by name (decisions 353, 354), shared by every live map of the page. */
+const NAMED = new Map<string, Promise<MeshPreview>>();
+
+function namedMesh(api: Api, name: string, anim: 'idle' | 'run'): Promise<MeshPreview> {
+  const key = `${name.toLowerCase()}|${anim}`;
+  let m = NAMED.get(key);
+  if (!m) {
+    m = api.namedMesh(name, anim);
+    NAMED.set(key, m);
+    m.catch(() => NAMED.delete(key));
+  }
+  return m;
+}
+
+/** Texture URLs of the look preview for texture names ('' none). */
+function textureUrls(names: readonly string[]): (string | null)[] {
+  return names.map((s) => (s ? `/api/looks/texture/${encodeURIComponent(s)}` : null));
 }
 
 /** "#rrggbb" or "rgb(r, g, b)" as numbers. */

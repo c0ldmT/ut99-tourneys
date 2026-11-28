@@ -158,7 +158,10 @@ describe('live map (experimental, decision 341)', () => {
       () => seen.some((x) => x.shots?.length) && seen.some((x) => x.pawns.some((p) => p.hit)),
       2000,
     );
-    expect(seen.find((x) => x.shots?.length)!.shots![0]).toMatchObject({ k: 'r', vz: 0 });
+    // the simulator's second player takes turns with the projectile weapons (mod 0.27.0)
+    const first = seen.find((x) => x.shots?.length)!.shots![0]!;
+    expect(first.i).toBe(1);
+    expect('rfgpdbkx').toContain(first.k);
 
     // the map of the live match, read by the bridge from the installation
     const lv = await admin.get(`/tournaments/${id}/spectate/level?match=${s.matchId}`);

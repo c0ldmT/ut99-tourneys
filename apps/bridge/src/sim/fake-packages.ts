@@ -264,6 +264,9 @@ export interface FakeMesh {
   sequences: [string, number, number, number][];
   /** Special vertices per frame (before the model vertices). */
   specialVerts?: number;
+  /** Their positions per frame (default all 0) and the special faces (the weapon triangle). */
+  special?: [number, number, number][][];
+  specialFaces?: [number, number, number, number][];
 }
 
 /** A LodMesh as UT99's packages store it. */
@@ -279,10 +282,13 @@ export function addFakeLodMesh(b: FakePackageBuilder, name: string, mesh: FakeMe
     sphere();
     // Verts (lazy)
     x.i32(0).ci(frameVerts * mesh.frames.length);
-    for (const f of mesh.frames) {
-      for (let i = 0; i < special; i++) x.u32(packVertex(0, 0, 0));
+    mesh.frames.forEach((f, fi) => {
+      for (let i = 0; i < special; i++) {
+        const p = mesh.special?.[fi]?.[i] ?? [0, 0, 0];
+        x.u32(packVertex(p[0], p[1], p[2]));
+      }
       for (const v of f) x.u32(packVertex(v[0], v[1], v[2]));
-    }
+    });
     x.i32(0).ci(0); // Tris
     x.ci(mesh.sequences.length);
     for (const [seq, start, num, rate] of mesh.sequences)
@@ -309,7 +315,8 @@ export function addFakeLodMesh(b: FakePackageBuilder, name: string, mesh: FakeMe
     for (const w of mesh.wedges) x.u16(w[0]).u8(w[1]).u8(w[2]);
     x.ci(mesh.materials.length);
     for (const m of mesh.materials) x.u32(m.flags).i32(m.slot);
-    x.ci(0); // SpecialFaces
+    x.ci(mesh.specialFaces?.length ?? 0); // SpecialFaces
+    for (const f of mesh.specialFaces ?? []) x.u16(f[0]).u16(f[1]).u16(f[2]).u16(f[3]);
     x.i32(modelVerts).i32(special);
     x.f32(1).f32(0).f32(1).i32(10).f32(0).f32(0).f32(0); // LOD settings
     return FakePackageBuilder.props(n, [], x.done());

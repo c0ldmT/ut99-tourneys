@@ -94,6 +94,11 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   private levelMiss = new Map<string, number>();
   private levelInflight = new Map<string, Promise<Buffer>>();
   private textureInflight = new Map<string, Promise<Buffer>>();
+  /** How monster classes look, per tournament (mod 0.27.0, decision 354). */
+  private monsterLooks = new Map<
+    string,
+    Map<string, NonNullable<PosSample['monsterLooks']>[number]>
+  >();
   private timer?: NodeJS.Timeout;
   private readonly dir?: string;
   /** Diagnostics per match (decision 350): of its game (run) in progress. */
@@ -152,6 +157,11 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     if (!t || !this.tournaments.servesTournament(t, agentId)) return;
     this.record(sample, agentId);
     this.diagnose(sample, agentId);
+    if (sample.monsterLooks?.length) {
+      let m = this.monsterLooks.get(sample.tournamentId);
+      if (!m) this.monsterLooks.set(sample.tournamentId, (m = new Map()));
+      for (const l of sample.monsterLooks) if (m.size < 64 || m.has(l.cls)) m.set(l.cls, l);
+    }
     const delay = sample.humans ? this.settings.get().live.delaySec * 1000 : 0;
     if (delay <= 0) return this.deliver(sample);
     const timer = setTimeout(() => {
@@ -377,6 +387,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       if (k.startsWith(`${tournamentId}|`)) this.memoryTracks.delete(k);
     for (const k of [...this.latest.keys()])
       if (k.startsWith(`${tournamentId}|`)) this.latest.delete(k);
+    this.monsterLooks.delete(tournamentId);
     for (const m of [this.diags, this.memoryDiags])
       for (const k of [...m.keys()]) if (k.startsWith(`${tournamentId}|`)) m.delete(k);
     if (this.dir)
@@ -618,6 +629,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   looks(tournamentId: string): {
     team: boolean;
     bots: { name: string; cls: string; skin: string; face: string }[];
+    monsters: NonNullable<PosSample['monsterLooks']>;
   } {
     const t = this.tournaments.require(tournamentId);
     const proj = this.log.projection(tournamentId);
@@ -637,7 +649,12 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     } catch {
       // no pool
     }
-    return { team: (proj?.settings.teamSize ?? 1) > 1, bots: [...out.values()] };
+    return {
+      team: (proj?.settings.teamSize ?? 1) > 1,
+      bots: [...out.values()],
+      // decision 354: as the mod described them (Monster Hunt)
+      monsters: [...(this.monsterLooks.get(tournamentId)?.values() ?? [])],
+    };
   }
 
   // --- maps -------------------------------------------------------------------------------

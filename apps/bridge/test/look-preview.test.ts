@@ -174,6 +174,47 @@ describe('look previews (decision 176)', () => {
     expect(assets.mesh('ROBO', 'robopack').seq).toBe('Breath1');
   });
 
+  it('sends the weapon triangle of each frame (decision 353)', () => {
+    const root = install();
+    const b = new FakePackageBuilder();
+    const frame = (dz: number): [number, number, number][] => [
+      [0, 0, dz],
+      [10, 0, dz],
+      [0, 10, dz],
+    ];
+    addFakeLodMesh(b, 'Armed', {
+      frames: [frame(0), frame(1), frame(2)],
+      wedges: [
+        [0, 0, 0],
+        [1, 255, 0],
+        [2, 0, 255],
+      ],
+      faces: [[0, 1, 2, 0]],
+      materials: [{ slot: 0, flags: 0 }],
+      sequences: [['Breath1', 1, 2, 6]],
+      specialVerts: 3,
+      special: [0, 1, 2].map((f) => [
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9 + f],
+      ]),
+      specialFaces: [[0, 1, 2, 0]],
+    });
+    fs.writeFileSync(path.join(root, 'System', 'ArmPack.u'), b.build());
+    const m = new LookAssets(root).mesh('Armed', 'ArmPack');
+    const w = Buffer.from(m.weapon!, 'base64');
+    // frames 1 and 2, three vertices each
+    expect(w.length).toBe(2 * 3 * 4);
+    expect(w.readUInt32LE(0)).toBe(packVertex(1, 2, 3));
+    expect(w.readUInt32LE(2 * 4)).toBe(packVertex(7, 8, 10));
+    expect(w.readUInt32LE(5 * 4)).toBe(packVertex(7, 8, 11));
+    // the model's vertices without the special ones
+    expect(Buffer.from(m.verts, 'base64').readUInt32LE(0)).toBe(packVertex(0, 0, 1));
+    // a mesh without a special face has none
+    fs.writeFileSync(path.join(root, 'System', 'RoboPack.u'), modelPackage());
+    expect(new LookAssets(root).mesh('Robo', 'RoboPack').weapon).toBeUndefined();
+  });
+
   it('finds a mesh in another package, and refuses what is not there', () => {
     const root = install();
     fs.writeFileSync(path.join(root, 'System', 'Other.u'), modelPackage('Ninja'));

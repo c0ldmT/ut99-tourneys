@@ -11,6 +11,7 @@ import type { UdtLooks } from '../components/udt-bot-look';
 import type { LevelPreview } from '@tourney/protocol';
 import type { StoredTrack } from './live-map';
 import type { LiveDiagReport } from './live-clock';
+import type { MonsterLook } from './live-map';
 import type {
   AdminOverview,
   UdtChallengeBody,
@@ -352,12 +353,11 @@ export class Api {
       { quiet: true, background: true },
     );
   spectateLooks = (id: string) =>
-    this.call<{ team: boolean; bots: { name: string; cls: string; skin: string; face: string }[] }>(
-      'GET',
-      `/tournaments/${id}/spectate/looks`,
-      undefined,
-      { quiet: true, background: true },
-    );
+    this.call<{
+      team: boolean;
+      bots: { name: string; cls: string; skin: string; face: string }[];
+      monsters?: MonsterLook[];
+    }>('GET', `/tournaments/${id}/spectate/looks`, undefined, { quiet: true, background: true });
   spectateTracks = (id: string, match: string) =>
     this.call<{ game: number; run: number }[]>(
       'GET',
@@ -834,6 +834,14 @@ export class Api {
     this.call<MeshPreview>(
       'GET',
       `/looks/mesh?${new URLSearchParams({ cls, v: stamp, ...(anim === 'run' ? { anim } : {}) })}`,
+      undefined,
+      { quiet: true, background: true },
+    );
+  /** Live map (decisions 353, 354): a mesh by its name (weapons in the hand, monsters). */
+  namedMesh = (mesh: string, anim: 'idle' | 'run' = 'idle') =>
+    this.call<MeshPreview>(
+      'GET',
+      `/looks/mesh?${new URLSearchParams({ mesh, ...(anim === 'run' ? { anim } : {}) })}`,
       undefined,
       { quiet: true, background: true },
     );

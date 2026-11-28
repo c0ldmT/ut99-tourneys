@@ -46,6 +46,11 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   `<DATA_DIR>/spectate/diag/` (`spectate-diag.ts`); admins download them under Settings › Bots & live
   (`GET /spectate/diag`, `/spectate/diag/:tournament/:file`, `/spectate/diag/bundle?hours=24`).
 
+- Weapons and monsters (decisions 353, 354, mod 0.27.0): `pp` carries the weapon held; the 3D view names the followed
+  player's weapon and draws the weapons' third person models on the models' weapon triangle (`MeshPreview.weapon`,
+  meshes by name via `/looks/mesh?mesh=`). `ml` lines describe monster classes (mesh, skins, draw scale); the samples
+  carry them (`monsterLooks`), the looks endpoint keeps them (`monsters`), 3D draws the monsters with their models.
+
 ## Removing the experimental mark
 
 Set `SPECTATE_EXPERIMENTAL` in `apps/api/src/spectate/spectate.ts` to `false`. The website config

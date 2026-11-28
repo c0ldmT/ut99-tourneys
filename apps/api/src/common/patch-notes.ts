@@ -22,6 +22,25 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 354,
+    date: '2026-11-28',
+    mod: '0.27.0',
+    en: {
+      title: 'Live map 3D: weapons and monsters',
+      items: [
+        'The box at the top left names the player the camera follows and the weapon they hold; the players carry their weapon in the hand.',
+        'Monster Hunt: the monsters show with their real models and skins instead of balls.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte 3D: Waffen und Monster',
+      items: [
+        'Die Leiste oben links nennt den Spieler, dem die Kamera folgt, und die Waffe, die er trägt; die Spieler halten ihre Waffe in der Hand.',
+        'Monster Hunt: Die Monster erscheinen mit ihren echten Modellen und Skins statt als Kugeln.',
+      ],
+    },
+  },
+  {
     id: 352,
     date: '2026-11-28',
     en: {

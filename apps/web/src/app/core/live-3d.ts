@@ -35,7 +35,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { levelBatches, overview, poseMatrix, toThree, type MoverPose } from './live-3d-geometry';
-import { Model } from './look-render';
+import { Model, unpackFrames } from './look-render';
 import type { MeshPreview } from './types';
 import { SHOT_SIZE, type Dot, type Shot } from './live-map';
 import type { LoadStats } from './live-clock';
@@ -97,6 +97,9 @@ interface Figure {
   mats: Material[];
   /** When it was last in the data. */
   seen: number;
+  /** Where it was the frame before and its speed from that (monsters send none). */
+  last?: { x: number; y: number; at: number };
+  speed: number;
 }
 
 /** A player's UT model (decision 344): the idle and the running animation, skins per slot. */
@@ -109,6 +112,16 @@ export interface ModelParts {
 /** Loads the model of a player by name; team 0/1 in team games (team skins), else null. */
 export type ModelSource = (name: string, team: number | null) => Promise<ModelParts | null>;
 
+/** A weapon's third person model (decision 353): mesh, textures per slot, its scale. */
+export interface WeaponParts {
+  mesh: MeshPreview;
+  slots: (string | null)[];
+  scale: number;
+}
+
+/** A monster class's model (decision 354) with its draw scale. */
+export type MonsterParts = ModelParts & { scale: number };
+
 interface Kit {
   holder: Group;
   idle: Model;
@@ -117,6 +130,16 @@ interface Kit {
   runMesh?: Mesh;
   materials: Material[];
   t: number;
+  /** The weapon triangle per frame of the idle and the running animation (decision 353). */
+  weaponIdle?: Float32Array[];
+  weaponRun?: Float32Array[];
+  weapon?: { code: string; mesh: Mesh };
+}
+
+interface WeaponModel {
+  model: Model;
+  materials: Material[];
+  scale: number;
 }
 
 /** Faster than this (Unreal units a second) a figure runs. */
@@ -172,6 +195,14 @@ export class Live3D {
   modelSource?: ModelSource;
   /** A team game: the models wear their team's colours. */
   teamGame = false;
+  /** Weapons in the hand (decision 353); without it none are drawn. */
+  weaponSource?: (code: string) => Promise<WeaponParts | null>;
+  /** Monsters' models (decision 354); without it they stay balls. */
+  monsterSource?: (cls: string) => Promise<MonsterParts | null>;
+  private readonly weapons = new Map<string, Promise<WeaponModel | null>>();
+  private readonly loadedWeapons = new Map<string, WeaponModel | null>();
+  /** A matrix for the weapon in the hand (reused). */
+  private readonly weaponMatrix = new Matrix4();
   private readonly kits = new Map<string, Kit | 'loading' | 'none'>();
   /** What was loaded and how fast (the live map's diagnostics, decision 350). */
   readonly stats: LoadStats = {
@@ -270,6 +301,11 @@ export class Live3D {
         k.idle.geometry.dispose();
         k.run?.geometry.dispose();
         for (const m of k.materials) m.dispose();
+      }
+    for (const w of this.loadedWeapons.values())
+      if (w) {
+        w.model.geometry.dispose();
+        for (const m of w.materials) m.dispose();
       }
     for (const t of this.skinTextures.values()) void t.then((x) => x?.dispose());
     this.controls.dispose();
@@ -476,6 +512,7 @@ export class Live3D {
       name: d.name,
       mats: [mat, flashMat, beamMat],
       seen: 0,
+      speed: 0,
     };
     if (!d.monster) {
       fig.label = this.label(d.name, colour);
@@ -492,7 +529,14 @@ export class Live3D {
     this.scene.remove(f.group);
     this.scene.remove(f.beam);
     for (const k of this.kits.values())
-      if (typeof k === 'object' && k.holder.parent === f.group) f.group.remove(k.holder);
+      if (typeof k === 'object' && k.holder.parent === f.group) {
+        f.group.remove(k.holder);
+        // a kit can be on one figure only: a monster class's model goes to the next one
+        if (k.weapon) {
+          k.holder.remove(k.weapon.mesh);
+          k.weapon = undefined;
+        }
+      }
     f.label?.material.map?.dispose();
     f.label?.material.dispose();
     for (const m of f.mats) m.dispose();
@@ -566,7 +610,14 @@ export class Live3D {
   private place(f: Figure, d: Dot, dt: number): void {
     const [x, y, z] = toThree(d.x, d.y, d.z);
     f.group.position.set(x, y, z);
-    if (!d.monster) this.animate(f, d, dt);
+    // speed from the way since the frame before (monsters send no velocity), smoothed
+    const at = performance.now();
+    if (f.last && at > f.last.at) {
+      const v = Math.hypot(d.x - f.last.x, d.y - f.last.y) / ((at - f.last.at) / 1000);
+      f.speed += (Math.min(v, 2000) - f.speed) * Math.min(1, (at - f.last.at) / 250);
+    }
+    f.last = { x: d.x, y: d.y, at };
+    this.animate(f, d, dt);
     // yaw: Unreal turns from +x towards +y (three: +z); the group's +x is its front
     f.group.rotation.y = -d.angle;
     f.visor.rotation.set(0, 0, -Math.PI / 2 + pitchOf(d));
@@ -578,13 +629,15 @@ export class Live3D {
   // --- models (decision 344) -------------------------------------------------------------
 
   private kitKey(d: Dot): string {
+    // monsters: one model per class and figure (a kit can be on one figure only)
+    if (d.monster) return `m|${d.name.toLowerCase()}|${d.key}`;
     const team = this.teamGame ? (d.side === this.sideA ? 0 : 1) : null;
     return `${d.name.toLowerCase()}|${team ?? ''}`;
   }
 
-  /** The player's model on the figure (loaded once per player), running or standing. */
+  /** The player's (monster's) model on the figure (loaded once), running or standing. */
   private animate(f: Figure, d: Dot, dt: number): void {
-    if (!this.modelSource) return;
+    if (d.monster ? !this.monsterSource : !this.modelSource) return;
     const key = this.kitKey(d);
     const kit = this.kits.get(key);
     if (!kit) {
@@ -597,18 +650,119 @@ export class Live3D {
     f.body.visible = false;
     f.visor.visible = false;
     kit.t += dt;
-    const running = !!kit.run && (d.speed ?? 0) > RUN_SPEED;
+    const running = !!kit.run && (d.speed ?? f.speed) > RUN_SPEED;
     kit.idleMesh.visible = !running;
     if (kit.runMesh) kit.runMesh.visible = running;
-    (running ? kit.run! : kit.idle).pose(kit.t);
+    const model = running ? kit.run! : kit.idle;
+    model.pose(kit.t);
+    if (!d.monster) this.holdWeapon(kit, d, model, running ? kit.weaponRun : kit.weaponIdle);
+  }
+
+  /**
+   * The weapon in the hand (decision 353), placed as UT places it: on the model's weapon
+   * triangle (v0, v1, v2 of this frame, blended like the model): X along v0→v1, Y across the
+   * triangle, Z = X × Y, the middle of v0 and v2 the origin; the weapon's own mesh in that frame
+   * at its third person scale. Done in UE's axes and turned into three's.
+   */
+  private holdWeapon(kit: Kit, d: Dot, model: Model, tri?: Float32Array[]): void {
+    const code = d.weapon ?? '';
+    if (kit.weapon && kit.weapon.code !== code) {
+      kit.holder.remove(kit.weapon.mesh);
+      kit.weapon = undefined;
+    }
+    if (!tri?.length || !code || !this.weaponSource) return;
+    if (!kit.weapon) {
+      const w = this.weaponModel(code);
+      if (!w) return;
+      const mesh = new Mesh(w.model.geometry, w.materials);
+      mesh.matrixAutoUpdate = false;
+      mesh.scale.setScalar(w.scale);
+      kit.weapon = { code, mesh };
+      kit.holder.add(mesh);
+    }
+    const count = tri.length;
+    const at = count > 1 ? (kit.t * model.rate) % count : 0;
+    const f0 = Math.floor(at);
+    const k = at - f0;
+    const A = tri[f0]!;
+    const B = tri[(f0 + 1) % count]!;
+    // three (x, y, z) → UE (-z, x, y)
+    const ue = (i: number): [number, number, number] => {
+      const v = (j: number) => A[i * 3 + j]! + (B[i * 3 + j]! - A[i * 3 + j]!) * k;
+      return [-v(2), v(0), v(1)];
+    };
+    const v0 = ue(0);
+    const v1 = ue(1);
+    const v2 = ue(2);
+    const X = norm(sub(v1, v0));
+    const Y = norm(cross(X, sub(v2, v0)));
+    const Z = norm(cross(X, Y));
+    const o: [number, number, number] = [
+      (v0[0] + v2[0]) / 2,
+      (v0[1] + v2[1]) / 2,
+      (v0[2] + v2[2]) / 2,
+    ];
+    const s = kit.weapon.mesh.scale.x;
+    // M (UE) maps the weapon's UE point w to o + s(X w.x + Y w.y + Z w.z); in three's axes
+    // (S: UE → three) the matrix is S M Sᵀ, the origin S o
+    const col = (a: [number, number, number]) => [a[1] * s, a[2] * s, -a[0] * s];
+    const cx = col(X);
+    const cy = col(Y);
+    const cz = col(Z);
+    // columns of S M Sᵀ: three's x is UE's Y, y is UE's Z, z is -UE's X
+    this.weaponMatrix.set(
+      cy[0]!,
+      cz[0]!,
+      -cx[0]!,
+      o[1],
+      cy[1]!,
+      cz[1]!,
+      -cx[1]!,
+      o[2],
+      cy[2]!,
+      cz[2]!,
+      -cx[2]!,
+      -o[0],
+      0,
+      0,
+      0,
+      1,
+    );
+    kit.weapon.mesh.matrix.copy(this.weaponMatrix);
+    kit.weapon.mesh.matrixWorldNeedsUpdate = true;
+  }
+
+  /** A weapon's model once it is loaded (undefined while it loads or when there is none). */
+  private weaponModel(code: string): WeaponModel | undefined {
+    let p = this.weapons.get(code);
+    if (!p) {
+      p = (this.weaponSource?.(code) ?? Promise.resolve(null))
+        .then((parts) => {
+          if (!parts || this.disposed) return null;
+          const model = new Model(parts.mesh);
+          model.pose(0);
+          const materials = parts.mesh.materials.map((m) =>
+            this.skinMaterial(m.flags, parts.slots[m.slot] ?? null),
+          );
+          return { model, materials, scale: parts.scale };
+        })
+        .catch(() => null);
+      this.weapons.set(code, p);
+      void p.then((w) => {
+        this.loadedWeapons.set(code, w);
+      });
+    }
+    return this.loadedWeapons.get(code) ?? undefined;
   }
 
   private async loadKit(key: string, d: Dot): Promise<void> {
     const team = this.teamGame ? (d.side === this.sideA ? 0 : 1) : null;
     const began = performance.now();
-    let parts: ModelParts | null = null;
+    let parts: (ModelParts & { scale?: number }) | null = null;
     try {
-      parts = (await this.modelSource?.(d.name, team)) ?? null;
+      parts =
+        (d.monster ? await this.monsterSource?.(d.name) : await this.modelSource?.(d.name, team)) ??
+        null;
     } catch {
       parts = null;
     }
@@ -639,7 +793,15 @@ export class Live3D {
       runMesh.visible = false;
       holder.add(runMesh);
     }
-    this.kits.set(key, { holder, idle, run, idleMesh, runMesh, materials, t: Math.random() * 2 });
+    // monsters at their draw scale (decision 354)
+    if (parts.scale && parts.scale !== 1) holder.scale.setScalar(parts.scale);
+    const kit: Kit = { holder, idle, run, idleMesh, runMesh, materials, t: Math.random() * 2 };
+    // the weapon triangle of player meshes (decision 353)
+    const tri = (m: MeshPreview | undefined) =>
+      m?.weapon ? unpackFrames(m, m.weapon, 3) : undefined;
+    kit.weaponIdle = tri(parts.idle);
+    if (run) kit.weaponRun = tri(parts.run);
+    this.kits.set(key, kit);
   }
 
   private skinMaterial(flags: number, url: string | null): Material {
@@ -719,6 +881,18 @@ export class Live3D {
     this.camera.lookAt(this.look);
   }
 }
+
+type V3 = [number, number, number];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V3, b: V3): V3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const norm = (a: V3): V3 => {
+  const l = Math.hypot(...a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
 
 /** Pitch of a dot in radians (0-255 a turn, up positive; the upper half is looking down). */
 function pitchOf(d: Dot): number {

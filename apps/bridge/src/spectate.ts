@@ -8,7 +8,7 @@ import type { LiveContext } from './live-board.js';
  * bots, `mp` monsters) of one sample go to the website as one `match.pos`. The mod sends a sample
  * in one burst; the board waits a moment after its first line, or until a slot comes again.
  */
-export type PosLine = Extract<ModToBridge, { t: 'pp' | 'mp' | 'pj' | 'mv' }>;
+export type PosLine = Extract<ModToBridge, { t: 'pp' | 'mp' | 'pj' | 'mv' | 'ml' }>;
 
 /** The burst of one sample is over after this many ms. */
 export const POS_GATHER_MS = 60;
@@ -17,6 +17,7 @@ type Pawn = PosSample['pawns'][number];
 type Monster = NonNullable<PosSample['monsters']>[number];
 type Shot = NonNullable<PosSample['shots']>[number];
 type MoverPos = NonNullable<PosSample['movers']>[number];
+type MonsterLook = NonNullable<PosSample['monsterLooks']>[number];
 
 /** Movers of a sample at most. */
 export const MAX_MOVERS = 64;
@@ -87,6 +88,8 @@ export class PosBoard {
   private shotLines = new Set<number>();
   private movers = new Map<string, MoverPos>();
   private moverLines = new Set<number>();
+  /** Monster classes described (mod 0.27.0) since the last sample. */
+  private looks = new Map<string, MonsterLook>();
   private timer?: TimerHandle;
   /** Samples a second asked of the mod (for `burst` of the diagnostics). */
   hz = 0;
@@ -113,6 +116,7 @@ export class PosBoard {
     this.shotLines.clear();
     this.movers.clear();
     this.moverLines.clear();
+    this.looks.clear();
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.timer = undefined;
   }
@@ -158,6 +162,17 @@ export class PosBoard {
           ? { hit: [msg.hx, msg.hy, msg.hz] as [number, number, number] }
           : {}),
       });
+    } else if (msg.t === 'ml') {
+      // a monster class's look (mod 0.27.0): goes with the next sample, does not start one
+      if (this.looks.size < 32)
+        this.looks.set(msg.c, {
+          cls: msg.c,
+          mesh: msg.m,
+          skin: msg.s ?? '',
+          multi: (msg.ms ?? '').split(';').slice(0, 8),
+          scale: msg.d / 100,
+        });
+      return;
     } else if (msg.t === 'mv') {
       // movers (mod 0.26.0, decision 349): the same line number again is the next sample
       if (this.moverLines.has(msg.k)) this.flush();
@@ -215,8 +230,10 @@ export class PosBoard {
       ...(this.monsters.size ? { monsters: [...this.monsters.values()] } : {}),
       ...(this.shots.length ? { shots: this.shots } : {}),
       ...(this.movers.size ? { movers: [...this.movers.values()] } : {}),
+      ...(this.looks.size ? { monsterLooks: [...this.looks.values()] } : {}),
       ...(diag ? { diag } : {}),
     };
+    this.looks.clear();
     this.pawns.clear();
     this.monsters.clear();
     this.shots = [];

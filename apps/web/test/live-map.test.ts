@@ -8,6 +8,7 @@ import {
   heightOf,
   hull,
   mapGeometry,
+  monsterSlots,
   moverShapes,
   moversAt,
   trackAt,
@@ -185,7 +186,9 @@ describe('live map (decision 341)', () => {
       0,
       20,
     ]);
-    const base = Array.from(new Uint32Array(Uint8Array.from(Buffer.from(lv.polys, 'base64')).buffer));
+    const base = Array.from(
+      new Uint32Array(Uint8Array.from(Buffer.from(lv.polys, 'base64')).buffer),
+    );
     const polys = new Uint32Array([...base, 0, 4, 10, 11, 12, 13, 2, 3, 14, 15, 16]);
     const g = mapGeometry({
       ...lv,
@@ -222,5 +225,22 @@ describe('live map (decision 341)', () => {
     expect(moversAt(track, 1000).get('Lift1')!.z).toBe(0);
     expect(moversAt(track, 4500).get('Lift1')!.z).toBeCloseTo(75);
     expect(moversAt(track, 9000).get('Lift1')!.z).toBe(100);
+  });
+
+  it('picks the textures of a monster per slot as UT does (decision 354)', () => {
+    const look = {
+      cls: 'Skaarj',
+      mesh: 'UnrealI.Skaarjw',
+      skin: 'U.Skin',
+      multi: ['', 'U.Multi1'],
+      scale: 1,
+    };
+    // multi skin first, then the mesh's own texture (not on slot 0), then the skin
+    expect(monsterSlots(look, ['U.Own0', 'U.Own1', 'U.Own2'])).toEqual([
+      'U.Skin',
+      'U.Multi1',
+      'U.Own2',
+    ]);
+    expect(monsterSlots({ ...look, skin: '', multi: [] }, ['U.Own0'])).toEqual(['U.Own0']);
   });
 });

@@ -80,6 +80,10 @@ interface Joined {
   role: 'a' | 'b' | 's';
 }
 
+/** Weapons the simulated players take turns with (live map, mod 0.27.0). */
+const INSTANT = ['s', 'n', 'm', 'e'];
+const PROJECTILE = ['r', 'f', 'g', 'p', 'd', 'b', 'k', 'x'];
+
 export class ModSimulator {
   readonly b: SimBehaviour;
   private socket?: net.Socket;
@@ -441,6 +445,11 @@ export class ModSimulator {
       const yaw = Math.round(((((a + Math.PI / 2) / (2 * Math.PI)) * 256) % 256) + 256) % 256;
       const dir = a + Math.PI / 2;
       const firing = i < 2 && Math.floor(t) % 3 === i;
+      // weapons (mod 0.27.0: always sent): the first one changes between the instant hit
+      // weapons, the second between the projectile weapons, every 6 s
+      const slot = Math.floor(t / 6);
+      const w = i === 0 ? INSTANT[slot % INSTANT.length]! : PROJECTILE[slot % PROJECTILE.length]!;
+      const z = upper ? 424 : 40;
       this.send({
         t: 'pp',
         mid: m.mid,
@@ -449,30 +458,34 @@ export class ModSimulator {
         i,
         x,
         y,
-        z: upper ? 424 : 40,
+        z,
         yw: yaw,
         pi: 0,
         vx: Math.round(-Math.sin(a) * 300),
         vy: Math.round(Math.cos(a) * 300),
         vz: 0,
         f: firing ? 4 : 0,
-        // shots (mod 0.25.0): the first one shocks along its view, the second fires rockets
+        w,
+        // shots (mod 0.25.0): instant hits along the view
         ...(firing && i === 0
           ? {
-              w: 's',
               hx: Math.round(x + Math.cos(dir) * 900),
               hy: Math.round(y + Math.sin(dir) * 900),
-              hz: upper ? 424 : 40,
+              hz: z,
             }
-          : firing
-            ? { w: 'r' }
-            : {}),
+          : {}),
       });
       if (firing && i === 1) {
         const fly = (t % 1) * 900;
-        shots.push(
-          `r ${i} ${Math.round(x + Math.cos(dir) * fly)} ${Math.round(y + Math.sin(dir) * fly)} ${upper ? 424 : 40} ${Math.round(Math.cos(dir) * 90)} ${Math.round(Math.sin(dir) * 90)} 0`,
-        );
+        // flak: a fan of chunks; grenades and gel fly in an arc; the rest straight
+        const fan = w === 'f' ? [-0.15, -0.05, 0.05, 0.15] : [0];
+        const vz = w === 'g' || w === 'b' ? Math.round(40 - (t % 1) * 80) : 0;
+        for (const d of fan) {
+          const dd = dir + d;
+          shots.push(
+            `${w === 'f' && d !== 0 ? 'f' : w} ${i} ${Math.round(x + Math.cos(dd) * fly)} ${Math.round(y + Math.sin(dd) * fly)} ${z} ${Math.round(Math.cos(dd) * 90)} ${Math.round(Math.sin(dd) * 90)} ${vz}`,
+          );
+        }
       }
       this.posSent++;
     });
@@ -488,6 +501,18 @@ export class ModSimulator {
       k: 0,
       m: `ElevatorMover0 0 0 ${Math.round(-330 + up * 320)} 0 0 0`,
     });
+    // monster looks (mod 0.27.0): once in a while, before the monsters
+    if (this.race && this.posSent % 40 < who.length)
+      this.send({
+        t: 'ml',
+        mid: m.mid,
+        g: m.g,
+        n,
+        c: 'SkaarjWarrior',
+        m: 'UnrealI.Skaarjw',
+        s: 'UnrealI.Skins.Skaarjw1',
+        d: 100,
+      });
     if (this.race)
       for (let k = 0; k < 3; k++)
         this.send({

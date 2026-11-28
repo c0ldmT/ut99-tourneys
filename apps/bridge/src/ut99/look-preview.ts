@@ -105,7 +105,20 @@ export function readLodMesh(
     for (let i = 0; i < modelVerts; i++)
       packed.writeUInt32LE(verts[base + i]!, (f * modelVerts + i) * 4);
   }
-  return meshPreview(pkg, o, ownPackage, m, seq, frames, packed);
+  // the weapon triangle (decision 353): the special face's vertices are the frame's first ones
+  const sf = m.specialFaces[0];
+  let weapon: string | undefined;
+  if (sf && sf.slice(0, 3).every((v) => v < specialVerts)) {
+    const w = Buffer.alloc(frames * 12);
+    for (let f = 0; f < frames; f++)
+      for (let k = 0; k < 3; k++)
+        w.writeUInt32LE(verts[(seq.start + f) * frameVerts + sf[k]!]!, (f * 3 + k) * 4);
+    weapon = w.toString('base64');
+  }
+  return {
+    ...meshPreview(pkg, o, ownPackage, m, seq, frames, packed),
+    ...(weapon ? { weapon } : {}),
+  };
 }
 
 /** Wedges, faces and materials of a mesh fit together (and the limits of the preview). */
