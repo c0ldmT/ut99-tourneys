@@ -4,10 +4,15 @@
 // progress are, a few times a second (pp), and in Monster Hunt the monsters near the action
 // (mp). TourneyCore spawns it only while the bridge asks for it (line "spec"); without that
 // line nothing of this runs and nothing is sent.
+// Mod 0.25.0: shots. A firing pawn sends its weapon and, with an instant hit weapon, where its
+// aim hits (traced from the eyes); flying projectiles go out in pj lines.
 //=============================================================================
 class TourneyTracker extends Info;
 
-const MAXMON = 24; // monster lines per sample
+const MAXMON = 24;   // monster lines per sample
+const MAXPROJ = 16;  // projectiles per sample
+const PULSEBEAM = 810; // reach of the pulse gun's beam (10 bolts of 81 units)
+const PROJTEXT = 180; // characters of projectiles per pj line (the line stays below 255 bytes)
 
 var TourneyCore Core;
 var TourneyMsg Msg;   // own line builder (the core's is not touched)
@@ -48,6 +53,7 @@ event Timer()
 	// Monster Hunt (the live lines carry the run): monsters every second sample.
 	if (Core.LiveRun() > 0 && (Samples & 1) == 0)
 		SendMonsters();
+	SendProjectiles();
 }
 
 // Position (Unreal units), view (yaw and pitch, 0-255 for a full turn), velocity and flags:
@@ -56,6 +62,11 @@ function SendPawn(int i, Pawn P)
 {
 	local rotator R;
 	local int F;
+	local Weapon W;
+	local bool bBeam;
+	local float Reach;
+	local vector HitLoc, HitNorm, StartPt, EndPt;
+	local Actor Other;
 
 	// players aim with ViewRotation, bots too while they fire (else their body turns to the aim)
 	if (PlayerPawn(P) != None || P.bFire != 0 || P.bAltFire != 0)
@@ -84,6 +95,175 @@ function SendPawn(int i, Pawn P)
 	Msg.AddInt("vy", int(P.Velocity.Y));
 	Msg.AddInt("vz", int(P.Velocity.Z));
 	Msg.AddInt("f", F);
+	W = P.Weapon;
+	if ((F & 4) != 0 && W != None)
+	{
+		Msg.AddStr("w", WeaponCode(W));
+		// instant hit: where the aim hits now (the rifles' alt fire only zooms; InstaGib's alt
+		// fire is a beam too); the pulse gun's beam as far as it reaches
+		Reach = 10000;
+		bBeam = P.bFire != 0 && W.bInstantHit;
+		if (P.bAltFire != 0 && (W.bAltInstantHit || W.IsA('SuperShockRifle'))
+			&& !W.IsA('SniperRifle') && !W.IsA('Rifle'))
+			bBeam = True;
+		if (P.bAltFire != 0 && W.IsA('PulseGun'))
+		{
+			bBeam = True;
+			Reach = PULSEBEAM;
+		}
+		if (bBeam)
+		{
+			StartPt = P.Location;
+			StartPt.Z += P.EyeHeight;
+			EndPt = StartPt + Reach * vector(R);
+			// as the weapons trace (skips what a shot passes, a pawn's hit point adjusted)
+			Other = P.TraceShot(HitLoc, HitNorm, EndPt, StartPt);
+			if (Other == None)
+				HitLoc = EndPt;
+			Msg.AddInt("hx", int(HitLoc.X));
+			Msg.AddInt("hy", int(HitLoc.Y));
+			Msg.AddInt("hz", int(HitLoc.Z));
+		}
+	}
+	Core.Link.SendLine(Msg.Finish());
+}
+
+// One letter per weapon family (UT and Unreal weapons), "o" for any other.
+function string WeaponCode(Weapon W)
+{
+	if (W.IsA('ShockRifle') || W.IsA('ASMD'))
+		return "s";
+	if (W.IsA('SniperRifle') || W.IsA('Rifle'))
+		return "n";
+	if (W.IsA('minigun2') || W.IsA('Minigun'))
+		return "m";
+	if (W.IsA('enforcer') || W.IsA('AutoMag'))
+		return "e";
+	if (W.IsA('PulseGun') || W.IsA('Stinger'))
+		return "p";
+	if (W.IsA('ripper') || W.IsA('Razorjack'))
+		return "d";
+	if (W.IsA('UT_FlakCannon') || W.IsA('FlakCannon'))
+		return "f";
+	if (W.IsA('UT_Eightball') || W.IsA('Eightball'))
+		return "r";
+	if (W.IsA('ut_biorifle') || W.IsA('GESBioRifle'))
+		return "b";
+	if (W.IsA('WarheadLauncher'))
+		return "x";
+	if (W.IsA('ImpactHammer'))
+		return "h";
+	if (W.IsA('ChainSaw'))
+		return "c";
+	if (W.IsA('Translocator'))
+		return "t";
+	return "o";
+}
+
+// One letter per projectile family, "" for those not shown: the translocator disc, the pulse
+// beam's bolts (the shooter's line carries the beam), shell cases and fragments of broken
+// decorations, bio gel stuck to a wall.
+function string ProjCode(Projectile Pj)
+{
+	if (Pj.IsA('WarShell'))
+		return "x";
+	if (Pj.IsA('RocketMk2') || Pj.IsA('Rocket'))
+		return "r";
+	if (Pj.IsA('UT_Grenade') || Pj.IsA('Grenade'))
+		return "g";
+	if (Pj.IsA('ShockProj'))
+		return "s";
+	if (Pj.IsA('PlasmaSphere') || Pj.IsA('StingerProjectile'))
+		return "p";
+	if (Pj.IsA('PBolt'))
+		return "";
+	if (Pj.IsA('UT_BioGel') || Pj.IsA('BioGel'))
+	{
+		if (Pj.Physics == PHYS_None)
+			return "";
+		return "b";
+	}
+	if (Pj.IsA('Razor2') || Pj.IsA('RazorBlade'))
+		return "d";
+	if (Pj.IsA('flakslug') || Pj.IsA('FlakShell'))
+		return "k";
+	if (Pj.IsA('UTChunk') || Pj.IsA('Chunk'))
+		return "f";
+	if (Pj.IsA('TranslocatorTarget') || Pj.IsA('UT_ShellCase') || Pj.IsA('ShellCase'))
+		return "";
+	if (Pj.IsA('Fragment'))
+		return "";
+	return "o";
+}
+
+// The slot of a pawn in the live data, -1 for none (monsters, players not listed).
+function int SlotOf(Pawn P)
+{
+	local int i;
+
+	if (P == None)
+		return -1;
+	for (i = 0; i < Core.StCount; i++)
+		if (Core.StPawn[i] == P && Core.StListed[i] != 0)
+			return i;
+	return -1;
+}
+
+// Flying projectiles, at most MAXPROJ: the big ones first (redeemer, rockets, grenades, shock
+// balls), then plasma, blades and flak slugs, then chunks, gel and the rest. Each: code,
+// shooter's slot, position, velocity / 10; several pj lines per sample (k counts them).
+function SendProjectiles()
+{
+	local Projectile Pj;
+	local string Code, Text, One;
+	local int Sent, Pass, k, Rank;
+
+	for (Pass = 0; Pass < 3 && Sent < MAXPROJ; Pass++)
+	{
+		foreach AllActors(class'Projectile', Pj)
+		{
+			if (Sent >= MAXPROJ)
+				break;
+			if (Pj.bDeleteMe)
+				continue;
+			Code = ProjCode(Pj);
+			if (Code == "")
+				continue;
+			Rank = 2;
+			if (Code == "x" || Code == "r" || Code == "g" || Code == "s")
+				Rank = 0;
+			else if (Code == "p" || Code == "d" || Code == "k")
+				Rank = 1;
+			if (Rank != Pass)
+				continue;
+			One = Code @ SlotOf(Pj.Instigator) @ int(Pj.Location.X) @ int(Pj.Location.Y)
+				@ int(Pj.Location.Z) @ Clamp(int(Pj.Velocity.X / 10), -999, 999)
+				@ Clamp(int(Pj.Velocity.Y / 10), -999, 999) @ Clamp(int(Pj.Velocity.Z / 10), -999, 999);
+			if (Text != "" && Len(Text) + Len(One) + 1 > PROJTEXT)
+			{
+				SendProjLine(k, Text);
+				k++;
+				Text = "";
+			}
+			if (Text == "")
+				Text = One;
+			else
+				Text = Text $ ";" $ One;
+			Sent++;
+		}
+	}
+	if (Text != "")
+		SendProjLine(k, Text);
+}
+
+function SendProjLine(int k, string Text)
+{
+	Msg.Begin("pj");
+	Msg.AddStr("mid", Core.MatchId);
+	Msg.AddInt("g", Core.GameNo);
+	Msg.AddInt("n", Core.LiveRun());
+	Msg.AddInt("k", k);
+	Msg.AddStr("p", Text);
 	Core.Link.SendLine(Msg.Finish());
 }
 

@@ -209,6 +209,11 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 > damage prevented; counters: close quarters hits and extra damage, hitscan sniper seconds with an instant hit weapon,
 > focus fire focused hits, extra damage and kills).
 
+> Mod 0.25.0: shots on the live map (decision 347) - while the live map is on, a firing player or bot's `pp` line
+> also carries its weapon (`w`) and, with an instant hit weapon or the pulse gun's beam, where its aim hits (`hx hy hz`,
+> traced like the weapons); flying projectiles go out in `pj` lines (at most 16 a sample, the big ones first). Nothing
+> else of the mod changed.
+
 > Mod 0.24.0: live map (experimental, decision 341) - while the website's setting is on, the bridge sends `spec`
 > (`hz` 1-10) with every snapshot and the new `TourneyTracker` sends the position of every player and bot of the game
 > in progress (`pp`: position, view, velocity, flags) that many times a second, in Monster Hunt also up to 24 monsters
@@ -234,7 +239,7 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 | `TourneyGRI` | Tournament state replicated to all clients (phase, match, scores, ready, bracket, standings, vote maps) |
 | `TourneyClient` | One per player, client side a HUD mutator: banner, ready/vote panels, bracket, standings, follow hint; opens the vote window; carries the calls between client and server |
 | `TourneyVoteWindow`, `TourneyVoteClient` | UWindow map vote dialog (click up to 3 maps, then "Vote") |
-| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`) |
+| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`); since 0.25.0 also shots (weapon, aim of instant hits, projectiles) |
 
 **Clients download the package** (it is in `ServerPackages`; the bridge adds it to `Tourney.ini`). Clients
 whose HUD did not register get the old text versions (progress messages, console). The HUD is drawn only while
@@ -421,6 +426,7 @@ the test quicker. "You + bot" against a bot team is enough.
 | 75 | **Traits of wave 1** (mod 0.22.0) | Mod 0.22.0 built, website updated, skill curve on. Dream Team DM (team game, 3on3 or larger) with roster bots carrying the new traits (test mode: put them on bots). 1) Server log: `game trait arsenal: <bot> gets UT_FlakCannon` at the first spawn, `UT_Eightball` at the next; once per life `refills` when a weapon runs dry. 2) Bot log: `quartermaster heads for <ammo or weapon>` when it runs low and sees no enemy. 3) Trait log of the game on the match page: cool head and momentum episodes, clutch episodes while its side is behind by 3+ frags, quick draw windows, spawn guard damage prevented, fast hands switches, trigger discipline weapons kept / unsafe modes skipped, arsenal refills. 4) Server log without `Accessed None` in `Behind`, `ArsenalTick`, `AmmoGoal`, `BotSwitch`. 5) A bot without the new traits and a normal tournament behave as in 0.21.0 |
 | 76 | **Traits of wave 2** (mod 0.23.0) | Mod 0.23.0 built, website updated, skill curve on. Dream Team team DM (3on3 or larger) on a map with shield belt, armour and keg, roster bots carrying the new traits. 1) Bot log: `item timing heads for` lines for a belt runner (also for the keg). 2) Server log: `game trait last stand: <bot>` once per life at most. 3) Trait log of the game: belt runner runs with items, escape artist episodes, close quarters hits, hitscan sniper seconds, power surge episodes after amp/belt/armour/keg, focus fire hits and kills (on the team mates' targets), last stand episodes with damage prevented. 4) Server log without `Accessed None` in `FocusHit`, `FocusThreat`, `ItemControl`, `AimSpread`. 5) A bot without the new traits and a normal tournament behave as in 0.22.0 |
 | 77 | **Live map** (mod 0.24.0, experimental) | Mod 0.24.0 built, bridge and website updated. 1) Administration › Settings › Bots & live: Live map on, 4 per second. 2) Bridge machine: `node dist/cli.js level <UT>/Maps/DM-Deck16][.unr --svg deck.svg` prints polygons, points, actors and the packed size; open the SVG: the floors look like the map from above (starts green, items yellow), no sky box far away. Please try a few maps (Deck16, Morpheus, Phobos, a Monster Hunt map) and send the output if one looks wrong. 3) Run a bot-only game: the match page shows the live map with the map, both teams moving (view cones, names) and the items; no `line too long` or `Accessed None` in the logs, the server's CPU about as before. 4) A game with a human: the positions come 20 s late (the live delay), the hint says so. 5) After the game: the game's tab shows the map with play, speed and time; Monster Hunt: one track per run, monsters in orange. 6) Turn the live map off during a game: the map disappears from the match page, the mod stops sending (no `pp` lines in the bridge log at debug level) |
+| 78 | **Shots on the live map** (mod 0.25.0, experimental) | Mod 0.25.0 built, bridge and website updated, live map on. 1) Bot game on a deathmatch map: in 2D and 3D the beams of shock rifle, sniper, minigun, enforcer and the pulse gun's beam reach from the shooter to where it aims, in its team's colour; rockets, grenades, shock balls, flak and ripper blades fly as dots with a tail. 2) No beam while a sniper only zooms. 3) Shell cases of enforcer and sniper do not appear as dots. 4) Monster Hunt: monster projectiles in orange. 5) Logs without `line too long` or `Accessed None` from TourneyTracker; the server's CPU about as before |
 
 ## SmartStockBots (optional)
 
