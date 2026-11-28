@@ -192,5 +192,31 @@ export const LevelPreviewSchema = z.object({
     min: z.tuple([z.number(), z.number(), z.number()]),
     max: z.tuple([z.number(), z.number(), z.number()]),
   }),
+  /**
+   * Decision 343, the map's light for the 3D view: static lights (position, radius in Unreal
+   * units, brightness 0-1, colour 0-1; spotlights with a direction and the cosine of their cone),
+   * the ambient light of each zone (by zone number) and the zone of each polygon (base64 u8, in
+   * the order of `polys`). Missing in maps read before.
+   */
+  lights: z
+    .array(
+      z.object({
+        x: z.number(),
+        y: z.number(),
+        z: z.number(),
+        r: z.number().positive(),
+        b: z.number().min(0).max(1),
+        c: z.tuple([z.number(), z.number(), z.number()]),
+        dir: z.tuple([z.number(), z.number(), z.number()]).optional(),
+        cone: z.number().min(-1).max(1).optional(),
+      }),
+    )
+    .max(8000)
+    .optional(),
+  zones: z
+    .array(z.tuple([z.number(), z.number(), z.number()]))
+    .max(64)
+    .optional(),
+  polyZones: z.string().max(400_000).optional(),
 });
 export type LevelPreview = z.infer<typeof LevelPreviewSchema>;

@@ -27,6 +27,54 @@ export interface Batch {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
+  /**
+   * Decision 343, light per vertex (rgb, multiplies the texture): `map` from the map's lights and
+   * zone ambient (exposed so the typical floor is well lit), `even` a plain light from above.
+   */
+  light: { map: Float32Array; even: Float32Array };
+}
+
+type Light = NonNullable<LevelPreview['lights']>[number];
+
+/** How bright the middle vertex of a map is after the exposure. */
+const TARGET = 0.8;
+/** No vertex darker than this (a map without lights stays visible). */
+const FLOOR = 0.08;
+
+/**
+ * Light at a point with normal n (Unreal coordinates) like the engine without shadows: the
+ * zone's ambient light plus every light within its radius, falling off with the square of the
+ * distance, Lambert with a little wrap (no shadows: light passes walls here, in UT it does not).
+ */
+export function lightAt(
+  lights: readonly Light[],
+  ambient: readonly number[],
+  p: readonly number[],
+  n: readonly number[],
+): [number, number, number] {
+  let r = ambient[0] ?? 0;
+  let g = ambient[1] ?? 0;
+  let b = ambient[2] ?? 0;
+  for (const l of lights) {
+    const dx = l.x - p[0]!;
+    const dy = l.y - p[1]!;
+    const dz = l.z - p[2]!;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= l.r * l.r) continue;
+    const d = Math.sqrt(d2) || 1;
+    const lam = Math.max(0, ((dx * n[0]! + dy * n[1]! + dz * n[2]!) / d + 0.2) / 1.2);
+    if (!lam) continue;
+    let k = (1 - d2 / (l.r * l.r)) * lam * l.b * 2;
+    if (l.dir && l.cone !== undefined) {
+      const sp = -(dx * l.dir[0] + dy * l.dir[1] + dz * l.dir[2]) / d;
+      if (sp < l.cone) continue;
+      k *= Math.min(1, (sp - l.cone) / Math.max(0.05, 1 - l.cone) + 0.3);
+    }
+    r += l.c[0] * k;
+    g += l.c[1] * k;
+    b += l.c[2] * k;
+  }
+  return [r, g, b];
 }
 
 function bytes(b64: string): Uint8Array {
@@ -52,20 +100,27 @@ export function levelBatches(level: LevelPreview): Batch[] {
   const raw = new Uint32Array(bytes(level.polys).buffer);
   const acc = new Map<
     string,
-    { tex: number; kind: BatchKind; p: number[]; n: number[]; uv: number[] }
+    { tex: number; kind: BatchKind; p: number[]; n: number[]; uv: number[]; l: number[] }
   >();
+  const lights = level.lights ?? [];
+  const zones = level.zones ?? [];
+  const polyZones = level.polyZones ? bytes(level.polyZones) : undefined;
+  const lit = lights.length > 0 || zones.some((z) => z[0] + z[1] + z[2] > 0);
+  let poly = -1;
   for (let k = 0; k + 1 < raw.length;) {
     const s = level.surfs[raw[k]!];
     const n = raw[k + 1]!;
     const start = k + 2;
     k = start + n;
+    poly++;
     if (!s || n < 3) continue;
     const kind = kindOf(s.f);
+    const ambient = zones[polyZones?.[poly] ?? 0] ?? [0, 0, 0];
     if (!kind) continue;
     const tex = kind === 'sky' ? -1 : s.t;
     const key = `${kind}:${tex}`;
     let b = acc.get(key);
-    if (!b) acc.set(key, (b = { tex, kind, p: [], n: [], uv: [] }));
+    if (!b) acc.set(key, (b = { tex, kind, p: [], n: [], uv: [], l: [] }));
     const nn = toThree(s.n[0], s.n[1], s.n[2]);
     const corner = (j: number) => {
       const p = raw[start + j]! * 3;
@@ -108,16 +163,43 @@ export function levelBatches(level: LevelPreview): Batch[] {
         b.n.push(nn[0], nn[1], nn[2]);
         const uv = uvOf(q);
         b.uv.push(uv[0]!, uv[1]!);
+        if (lit) b.l.push(...lightAt(lights, ambient, q, s.n));
       }
     }
   }
-  return [...acc.values()].map((b) => ({
-    tex: b.tex,
-    kind: b.kind,
-    positions: new Float32Array(b.p),
-    normals: new Float32Array(b.n),
-    uvs: new Float32Array(b.uv),
-  }));
+  // exposure: the middle of the lit vertices (sky left out) becomes TARGET
+  let scale = 1;
+  if (lit) {
+    const lum: number[] = [];
+    for (const b of acc.values())
+      if (b.kind !== 'sky')
+        for (let i = 0; i < b.l.length; i += 3 * 7)
+          lum.push((b.l[i]! + b.l[i + 1]! + b.l[i + 2]!) / 3);
+    lum.sort((x, y) => x - y);
+    const mid = lum[Math.floor(lum.length / 2)] ?? 0;
+    scale = mid > 0.001 ? Math.min(10, Math.max(0.6, TARGET / mid)) : 1;
+  }
+  return [...acc.values()].map((b) => {
+    const count = b.p.length / 3;
+    const even = new Float32Array(count * 3);
+    const map = new Float32Array(count * 3);
+    for (let v = 0; v < count; v++) {
+      // even: a soft light from above (normals in three: y up)
+      const e = 0.72 + 0.28 * b.n[v * 3 + 1]!;
+      for (let c = 0; c < 3; c++) {
+        even[v * 3 + c] = e;
+        map[v * 3 + c] = lit ? Math.max(FLOOR, b.l[v * 3 + c]! * scale) : e;
+      }
+    }
+    return {
+      tex: b.tex,
+      kind: b.kind,
+      positions: new Float32Array(b.p),
+      normals: new Float32Array(b.n),
+      uvs: new Float32Array(b.uv),
+      light: { map, even },
+    };
+  });
 }
 
 /** Where to look from at first: above a corner of the play area, at its middle. */

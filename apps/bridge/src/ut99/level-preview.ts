@@ -158,6 +158,7 @@ export function readLevel(file: string): LevelPreview {
     if (cls && /skyzone/i.test(cls)) skyZones.add(i);
   });
 
+  const polyZones: number[] = [];
   const pointMap = new Map<number, number>();
   const surfMap = new Map<number, number>();
   const texMap = new Map<string, number>();
@@ -214,14 +215,16 @@ export function readLevel(file: string): LevelPreview {
     }
     if (idx.length < 3) continue;
     polys.push(si, idx.length, ...idx);
+    polyZones.push(Math.min(63, Math.max(0, n.zone1)));
     polyCount++;
     if (points.length / 3 > MAX_POINTS || polyCount > MAX_POLYS || surfs.length > MAX_SURFS)
       throw new MissingAsset('the map is too large for the live map');
   }
   if (!polyCount) throw new MissingAsset('the map has no polygons');
 
-  const { actors, play } = readActors(pkg);
+  const { actors, play, lights } = readActors(pkg);
   const info = levelInfo(pkg);
+  const zones = zoneAmbients(pkg, m.zoneActors);
   return {
     map: own.slice(0, 64),
     ...(info.title ? { title: info.title.slice(0, 128) } : {}),
@@ -233,6 +236,9 @@ export function readLevel(file: string): LevelPreview {
     actors,
     bounds: { min: round(box.min, 1), max: round(box.max, 1) },
     play: play.min[0] <= play.max[0] ? pad(play, PLAY_MARGIN) : box,
+    lights,
+    zones,
+    polyZones: Buffer.from(Uint8Array.from(polyZones)).toString('base64'),
   };
 }
 
@@ -378,14 +384,19 @@ function i16(r: Reader): number {
 function readActors(pkg: PackageFile): {
   actors: LevelPreview['actors'];
   play: { min: Vec; max: Vec };
+  lights: NonNullable<LevelPreview['lights']>;
 } {
   const actors: LevelPreview['actors'] = [];
+  const lights: NonNullable<LevelPreview['lights']> = [];
   const play = emptyBox();
   for (const o of pkg.objects) {
     const cls = o.className.toLowerCase();
     const kind = KINDS[cls];
     const nav = NAV.has(cls);
-    if ((!kind && !nav) || o.size <= 0) continue;
+    // decision 343: lights (any small actor may carry one; Light and its kin by class)
+    const lightClass = cls.endsWith('light') && !DYNAMIC_LIGHTS.has(cls);
+    const maybeLight = o.size > 0 && o.size < 4096 && !NOT_ACTORS.has(cls);
+    if ((!kind && !nav && !maybeLight) || o.size <= 0) continue;
     let props: Map<string, PropertyValue>;
     try {
       props = pkg.readObject(o).props;
@@ -394,6 +405,11 @@ function readActors(pkg: PackageFile): {
     }
     const loc = vector(props.get('Location'));
     if (!loc) continue;
+    if (lights.length < MAX_LIGHTS) {
+      const l = lightOf(props, lightClass, loc);
+      if (l) lights.push(l);
+    }
+    if (!kind && !nav) continue;
     if (nav || (kind && kind !== 'lift')) grow(play, loc);
     if (!kind || actors.length >= MAX_ACTORS) continue;
     actors.push({
@@ -405,7 +421,129 @@ function readActors(pkg: PackageFile): {
       yaw: yaw(props.get('Rotation')),
     });
   }
-  return { actors, play };
+  return { actors, play, lights };
+}
+
+/** Lights of the engine that only exist in a running game (weapons, effects). */
+const DYNAMIC_LIGHTS = new Set([
+  'flashlight',
+  'overheatlight',
+  'chargelight',
+  'queenteleportlight',
+  'searchlight',
+  'effectlight',
+]);
+/** Classes that are no actors (their objects are never lights). */
+const NOT_ACTORS = new Set([
+  'texture',
+  'palette',
+  'model',
+  'polys',
+  'level',
+  'sound',
+  'music',
+  'firetexture',
+  'wettexture',
+  'icetexture',
+  'wavetexture',
+  'scriptedtexture',
+  'textbuffer',
+  'class',
+  'function',
+  'state',
+  'mesh',
+  'lodmesh',
+]);
+const MAX_LIGHTS = 8000;
+
+/** Unreal's light colour: hue around the circle, saturation 255 = white. */
+function hsv(hue: number, saturation: number): [number, number, number] {
+  const h = ((hue / 256) * 6) % 6;
+  const s = 1 - saturation / 255;
+  const f = h - Math.floor(h);
+  const p = 1 - s;
+  const q = 1 - s * f;
+  const t = 1 - s * (1 - f);
+  const c: [number, number, number][] = [
+    [1, t, p],
+    [q, 1, p],
+    [p, 1, t],
+    [p, q, 1],
+    [t, p, 1],
+    [1, p, q],
+  ];
+  const r = c[Math.floor(h)] ?? [1, 1, 1];
+  return [round3(r[0]), round3(r[1]), round3(r[2])];
+}
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+const num = (v: PropertyValue | undefined, d: number) => (typeof v === 'number' ? v : d);
+
+/**
+ * A static light: Light and its subclasses with the engine's defaults (steady, brightness 64,
+ * radius 64, white), any other actor only when it sets a light type. Backdrop lights (only the
+ * sky) and lights without brightness are left out. Radius as the engine has it: 25 × (r + 1).
+ */
+function lightOf(
+  props: Map<string, PropertyValue>,
+  lightClass: boolean,
+  loc: Vec,
+): NonNullable<LevelPreview['lights']>[number] | undefined {
+  const type = num(props.get('LightType'), lightClass ? 1 : 0);
+  if (type === 0 || type === 6) return undefined;
+  const brightness = num(props.get('LightBrightness'), lightClass ? 64 : 0);
+  if (brightness <= 0) return undefined;
+  const radius = 25 * (num(props.get('LightRadius'), lightClass ? 64 : 0) + 1);
+  const out: NonNullable<LevelPreview['lights']>[number] = {
+    x: Math.round(loc[0]),
+    y: Math.round(loc[1]),
+    z: Math.round(loc[2]),
+    r: radius,
+    b: round3(Math.min(255, brightness) / 255),
+    c: hsv(num(props.get('LightHue'), 0), num(props.get('LightSaturation'), lightClass ? 255 : 0)),
+  };
+  // spotlights (light effect 12) shine along their rotation, within their cone
+  if (num(props.get('LightEffect'), 0) === 12) {
+    const rot = props.get('Rotation');
+    if (Buffer.isBuffer(rot) && rot.length >= 12) {
+      const pitch = (rot.readInt32LE(0) / 65536) * Math.PI * 2;
+      const yw = (rot.readInt32LE(4) / 65536) * Math.PI * 2;
+      out.dir = [
+        round3(Math.cos(pitch) * Math.cos(yw)),
+        round3(Math.cos(pitch) * Math.sin(yw)),
+        round3(Math.sin(pitch)),
+      ];
+    } else out.dir = [1, 0, 0];
+    // LightCone 0-255 = 0-90 degrees off the axis
+    out.cone = round3(Math.cos((num(props.get('LightCone'), 128) / 255) * (Math.PI / 2)));
+  }
+  return out;
+}
+
+/**
+ * Ambient light per zone (by zone number): the zone actor's AmbientBrightness, hue and
+ * saturation; a zone without actor is the level's (LevelInfo).
+ */
+function zoneAmbients(pkg: PackageFile, zoneActors: number[]): [number, number, number][] {
+  const levelInfo = pkg.ofClass('LevelInfo')[0];
+  const out: [number, number, number][] = [];
+  for (let i = 0; i < Math.max(1, zoneActors.length); i++) {
+    const ref = zoneActors[i] ?? 0;
+    const o = ref > 0 ? pkg.objects[ref - 1] : levelInfo;
+    let c: [number, number, number] = [0, 0, 0];
+    try {
+      if (o) {
+        const { props } = pkg.readObject(o);
+        const b = num(props.get('AmbientBrightness'), 0) / 255;
+        const col = hsv(num(props.get('AmbientHue'), 0), num(props.get('AmbientSaturation'), 255));
+        c = [round3(col[0] * b), round3(col[1] * b), round3(col[2] * b)];
+      }
+    } catch {
+      // unreadable: no ambient light
+    }
+    out.push(c);
+  }
+  return out;
 }
 
 /** Title and author of the LevelInfo (string properties: compact length, then the text). */

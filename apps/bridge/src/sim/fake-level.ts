@@ -25,6 +25,8 @@ export interface FakeActor {
   cls: string;
   at: Vec;
   yaw?: number;
+  /** More properties (lights: LightBrightness, LightEffect …). */
+  props?: FakeProp[];
 }
 
 export interface FakeLevelSpec {
@@ -34,6 +36,8 @@ export interface FakeLevelSpec {
   actors: FakeActor[];
   /** Zone numbers whose zone actor is a SkyZoneInfo. */
   skyZones?: number[];
+  /** The level's ambient brightness (LevelInfo, zone 0), 0-255. */
+  ambient?: number;
 }
 
 /** Adds the textures, actors, model and level of `spec`; returns the package bytes. */
@@ -69,12 +73,14 @@ export function fakeLevelPackage(spec: FakeLevelSpec): Buffer {
   const prop = (a: FakeActor): FakeProp[] => [
     { name: 'Location', vector: a.at },
     ...(a.yaw ? [{ name: 'Rotation', rotator: [0, a.yaw, 0] as Vec }] : []),
+    ...(a.props ?? []),
   ];
   actorRefs.push(
     b.add('LevelInfo0', 'LevelInfo', (n) =>
       FakePackageBuilder.props(n, [
         ...(spec.title ? [{ name: 'Title', str: spec.title }] : []),
         ...(spec.author ? [{ name: 'Author', str: spec.author }] : []),
+        ...(spec.ambient ? [{ name: 'AmbientBrightness', byte: spec.ambient }] : []),
       ]),
     ),
   );
@@ -268,6 +274,7 @@ export function fakeArena(): Buffer {
   return fakeLevelPackage({
     title: 'Demo Arena',
     author: 'Tourney',
+    ambient: 24,
     skyZones: [1],
     boxes: [
       { min: [-2048, -2048, 0], max: [2048, 2048, 1024], room: true },
@@ -300,6 +307,32 @@ export function fakeArena(): Buffer {
       { cls: 'MedBox', at: [700, 0, 40] },
       { cls: 'PathNode', at: [0, 0, 40] },
       { cls: 'PathNode', at: [-1500, -1500, 40] },
+      // lights: white ones in the hall, a warm one in the side room, a blue spot on the pit
+      { cls: 'Light', at: [-1200, -1200, 700], props: [{ name: 'LightRadius', byte: 80 }] },
+      { cls: 'Light', at: [1200, 1200, 800], props: [{ name: 'LightRadius', byte: 80 }] },
+      { cls: 'Light', at: [-1200, 1200, 700], props: [{ name: 'LightBrightness', byte: 128 }] },
+      { cls: 'Light', at: [1200, -1200, 700] },
+      {
+        cls: 'Light',
+        at: [-2800, 0, 400],
+        props: [
+          { name: 'LightHue', byte: 24 },
+          { name: 'LightSaturation', byte: 80 },
+          { name: 'LightBrightness', byte: 160 },
+        ],
+      },
+      {
+        cls: 'Spotlight',
+        at: [0, 0, 900],
+        props: [
+          { name: 'Rotation', rotator: [-16384, 0, 0] },
+          { name: 'LightEffect', byte: 12 },
+          { name: 'LightHue', byte: 160 },
+          { name: 'LightSaturation', byte: 60 },
+          { name: 'LightBrightness', byte: 255 },
+          { name: 'LightRadius', byte: 60 },
+        ],
+      },
     ],
   });
 }

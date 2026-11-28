@@ -18,6 +18,7 @@ import { consoleLogger, type Logger } from './log.js';
 import { ModServer } from './mod-server.js';
 import { importBotsIntoInstallation } from './ut99/import-bots.js';
 import { levelSvg, packLevel, readLevel } from './ut99/level-preview.js';
+import { LookAssets } from './ut99/look-preview.js';
 import { scanInventory } from './ut99/inventory.js';
 import { prepareServer } from './ut99/prepare.js';
 import { ServerProcess } from './ut99/server-process.js';
@@ -38,9 +39,11 @@ Commands:
   import-bots <User.ini> --ut <UT folder>
         Copy the bots ([Botpack.ChallengeBotInfo]) from a User.ini, e.g. from your PC, into the
         server's System/User.ini (backup next to it). Then scan the server on the website.
-  level <map.unr> [--svg <file.svg>]
+  level <map.unr> [--svg <file.svg>] [--textures]
         Live map (experimental): read a map's geometry as the website gets it and print what was
-        found; --svg writes a top view (floors by height, starts and items) to check it
+        found; --svg writes a top view (floors by height, starts and items) to check it;
+        --textures reads every texture of the map as the 3D view asks for it and lists the ones
+        that fail (the UT folder is the map's parent folder)
   example
         Print example bridge.json and tournament.json
 `;
@@ -69,6 +72,7 @@ async function main(): Promise<void> {
       fast: { type: 'boolean', default: false },
       ut: { type: 'string' },
       svg: { type: 'string' },
+      textures: { type: 'boolean', default: false },
     },
   });
   const cmd = positionals[0];
@@ -103,9 +107,27 @@ async function main(): Promise<void> {
     const kinds = new Map<string, number>();
     for (const a of level.actors) kinds.set(a.kind, (kinds.get(a.kind) ?? 0) + 1);
     console.log([...kinds].map(([k, n]) => `${k} ${n}`).join(', '));
+    console.log(
+      `lights ${level.lights?.length ?? 0}, zones ${level.zones?.length ?? 0}, ambient ${JSON.stringify(level.zones?.slice(0, 4) ?? [])}`,
+    );
     if (values.svg) {
       fs.writeFileSync(values.svg, levelSvg(level));
       console.log(`wrote ${values.svg}`);
+    }
+    if (values.textures) {
+      const assets = new LookAssets(path.dirname(path.dirname(path.resolve(file))));
+      let ok = 0;
+      for (const name of level.textures) {
+        try {
+          const png = assets.texture(name);
+          ok++;
+          if (png.length > 1_500_000)
+            console.log(`  large ${name}: ${Math.round(png.length / 1024)} KB`);
+        } catch (e) {
+          console.log(`  FAILED ${name}: ${(e as Error).message}`);
+        }
+      }
+      console.log(`textures ${ok}/${level.textures.length} readable`);
     }
     return;
   }

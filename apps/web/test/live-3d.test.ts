@@ -92,6 +92,44 @@ describe('live map in 3D (decision 342)', () => {
   });
 });
 
+describe('light of the map (decision 343)', () => {
+  it('adds zone ambient and lights within their radius, facing them', async () => {
+    const { lightAt } = await import('../src/app/core/live-3d-geometry');
+    const light = {
+      x: 0,
+      y: 0,
+      z: 100,
+      r: 200,
+      b: 0.5,
+      c: [1, 0.5, 0] as [number, number, number],
+    };
+    const up = [0, 0, 1];
+    const lit = lightAt([light], [0.1, 0.1, 0.1], [0, 0, 0], up);
+    expect(lit[0]).toBeGreaterThan(lit[1]);
+    expect(lit[2]).toBeCloseTo(0.1, 5);
+    // out of reach, and facing away: only the ambient light
+    expect(lightAt([light], [0.1, 0.1, 0.1], [0, 0, 400], up)).toEqual([0.1, 0.1, 0.1]);
+    expect(lightAt([light], [0, 0, 0], [0, 0, 0], [0, 0, -1])).toEqual([0, 0, 0]);
+    // a spot only within its cone
+    const spot = { ...light, dir: [0, 0, -1] as [number, number, number], cone: 0.9 };
+    expect(lightAt([spot], [0, 0, 0], [0, 0, 0], up)[0]).toBeGreaterThan(0);
+    expect(lightAt([spot], [0, 0, 0], [150, 0, 0], up)[0]).toBe(0);
+  });
+
+  it('exposes the map so its middle is lit; even light without lights', () => {
+    const dark = {
+      ...level(),
+      lights: [{ x: 50, y: 50, z: 60, r: 400, b: 0.1, c: [1, 1, 1] as [number, number, number] }],
+    };
+    const solid = levelBatches(dark).find((b) => b.kind === 'solid')!;
+    // without the exposure a light of 0.1 would leave it nearly black
+    expect(Math.max(...solid.light.map)).toBeGreaterThan(0.7);
+    expect(Math.min(...solid.light.map)).toBeGreaterThanOrEqual(0.08);
+    const plain = levelBatches(level()).find((b) => b.kind === 'solid')!;
+    expect([...plain.light.map]).toEqual([...plain.light.even]);
+  });
+});
+
 describe('auto camera', () => {
   const dot = (key: string, side: string, x: number, firing = false): Dot => ({
     key,

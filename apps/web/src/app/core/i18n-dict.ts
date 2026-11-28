@@ -1253,7 +1253,10 @@ const en = {
   'lmap.camFree': 'Free',
   'lmap.whom': 'Player',
   'lmap.freeHint': 'Drag to turn, scroll or pinch to zoom, right drag to move',
-  'lmap.simple': 'Simplified: even light, no lifts or doors, no shots',
+  'lmap.simple': 'Simplified: light without shadows, no lifts or doors, no shots',
+  'lmap.light': 'Light',
+  'lmap.lightMap': 'Map',
+  'lmap.lightEven': 'Even',
   'lmapSet.title': 'Live map',
   'lmapSet.hint':
     'Shows the map of a match from above with the players moving on it, live and as a replay of each game. The game servers need mod 0.24.0.',
@@ -5392,7 +5395,10 @@ const de: Record<TKey, string> = {
   'lmap.camFree': 'Frei',
   'lmap.whom': 'Spieler',
   'lmap.freeHint': 'Ziehen dreht, Scrollen oder zwei Finger zoomen, rechte Maustaste verschiebt',
-  'lmap.simple': 'Vereinfacht: gleichmäßiges Licht, keine Lifte und Türen, keine Schüsse',
+  'lmap.simple': 'Vereinfacht: Licht ohne Schatten, keine Lifte und Türen, keine Schüsse',
+  'lmap.light': 'Licht',
+  'lmap.lightMap': 'Map',
+  'lmap.lightEven': 'Gleichmäßig',
   'lmapSet.title': 'Live-Karte',
   'lmapSet.hint':
     'Zeigt die Map eines Matches von oben mit den Spielern darauf, live und als Wiedergabe jedes Spiels. Die Spielserver brauchen Mod 0.24.0.',

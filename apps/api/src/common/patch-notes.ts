@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 343,
+    date: '2026-11-28',
+    en: {
+      title: 'Live map 3D: the light of the map',
+      items: [
+        'The 3D view lights the map with its own lights and the light of its zones (without shadows); the switch Light: Even gives the plain light from before.',
+        'Maps whose textures came slowly or not at all no longer stay black: they show plain surfaces until their textures are there.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte 3D: das Licht der Map',
+      items: [
+        'Die 3D-Ansicht beleuchtet die Map mit ihren eigenen Lichtern und dem Licht ihrer Zonen (ohne Schatten); der Schalter Licht: Gleichmäßig zeigt das schlichte Licht von vorher.',
+        'Maps, deren Texturen langsam oder gar nicht kamen, bleiben nicht mehr schwarz: Sie zeigen einfarbige Flächen, bis die Texturen da sind.',
+      ],
+    },
+  },
+  {
     id: 342,
     date: '2026-11-28',
     en: {

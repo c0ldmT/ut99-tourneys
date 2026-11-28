@@ -30,7 +30,7 @@ import {
   type MapGeometry,
   type StoredTrack,
 } from '../core/live-map';
-import type { CamMode, Live3D } from '../core/live-3d';
+import type { CamMode, Lighting, Live3D } from '../core/live-3d';
 import type { Choice } from './choice';
 import { Segment } from './choice';
 
@@ -52,6 +52,19 @@ const CAMS: Choice<CamMode>[] = [
   { value: 'ego', label: 'lmap.camEgo' },
   { value: 'free', label: 'lmap.camFree' },
 ];
+
+const LIGHTINGS: Choice<Lighting>[] = [
+  { value: 'map', label: 'lmap.lightMap' },
+  { value: 'even', label: 'lmap.lightEven' },
+];
+
+function readLighting(): Lighting {
+  try {
+    return localStorage.getItem('tourney.lmap.light') === 'even' ? 'even' : 'map';
+  } catch {
+    return 'map';
+  }
+}
 
 function readView(): '2d' | '3d' {
   try {
@@ -141,6 +154,12 @@ interface Colors {
                   [value]="cam()"
                   (valueChange)="pickCam($event)"
                   label="lmap.cam"
+                />
+                <na-segment
+                  [options]="lightings"
+                  [value]="lighting()"
+                  (valueChange)="pickLighting($event)"
+                  label="lmap.light"
                 />
                 @if (cam() === 'follow' || cam() === 'ego') {
                   <na-segment
@@ -300,6 +319,9 @@ export class LiveMap {
   /** 2D top view or 3D (decision 342), remembered per browser. */
   protected readonly view = signal<'2d' | '3d'>(readView());
   protected readonly cam = signal<CamMode>('auto');
+  /** The map's light or an even one (decision 343), remembered per browser. */
+  protected readonly lighting = signal<Lighting>(readLighting());
+  protected readonly lightings = LIGHTINGS;
   protected readonly target = signal('');
   /** Players to follow (3D), refreshed twice a second. */
   protected readonly people = signal<Choice<string>[]>([]);
@@ -454,6 +476,16 @@ export class LiveMap {
     this.l3?.setCamera(c, this.target());
   }
 
+  protected pickLighting(l: Lighting): void {
+    this.lighting.set(l);
+    this.l3?.setLighting(l);
+    try {
+      localStorage.setItem('tourney.lmap.light', l);
+    } catch {
+      // private mode: not remembered
+    }
+  }
+
   protected pickTarget(key: string): void {
     this.target.set(key);
     this.l3?.setCamera(this.cam(), key);
@@ -471,18 +503,24 @@ export class LiveMap {
       if (this.l3Canvas !== canvas) return;
       const cs = getComputedStyle(this.host.nativeElement);
       const v = (n: string) => cs.getPropertyValue(n).trim();
-      this.l3 = new Live3D(canvas, level, (name) => this.textureUrl(name), {
-        a: v('--side-a'),
-        b: v('--side-b'),
-        none: v('--text-2'),
-        monster: v('--chall'),
-        boss: v('--danger-strong'),
-        text: v('--text'),
-        ink: v('--bg'),
-        sky: v('--well'),
-        plain: v('--muted'),
-        font: cs.fontFamily,
-      });
+      this.l3 = new Live3D(
+        canvas,
+        level,
+        (name) => this.textureUrl(name),
+        {
+          a: v('--side-a'),
+          b: v('--side-b'),
+          none: v('--text-2'),
+          monster: v('--chall'),
+          boss: v('--danger-strong'),
+          text: v('--text'),
+          ink: v('--bg'),
+          sky: v('--panel-3'),
+          plain: v('--muted'),
+          font: cs.fontFamily,
+        },
+        this.lighting(),
+      );
       this.l3.sideA = this.sides()[0]?.id ?? '';
       this.l3.setCamera(this.cam(), this.target());
     } catch {

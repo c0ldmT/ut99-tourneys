@@ -400,7 +400,8 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
 
   private async loadLevel(map: string, agents: readonly Server[]): Promise<Buffer> {
     const key = map.toLowerCase();
-    const file = this.dir ? path.join(this.dir, 'levels', `${safe(key)}.json.gz`) : undefined;
+    // .v2: with lights (decision 343); maps kept before are read again
+    const file = this.dir ? path.join(this.dir, 'levels', `${safe(key)}.v2.json.gz`) : undefined;
     let gz: Buffer | undefined;
     if (file)
       try {

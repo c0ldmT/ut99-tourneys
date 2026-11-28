@@ -101,6 +101,17 @@ describe('live map: map geometry (decision 341)', () => {
     );
     expect(level.actors.find((a) => a.kind === 'start')).toMatchObject({ x: -1800, yaw: 32 });
     expect(level.play.min[0]).toBeLessThanOrEqual(-3200 - 384);
+    // lights (decision 343): Light with the engine's defaults, colour from hue and saturation,
+    // the spotlight with its direction and cone; the level's ambient light in zone 0
+    expect(level.lights).toHaveLength(6);
+    const plain = level.lights!.find((l) => l.x === 1200 && l.y === -1200)!;
+    expect(plain).toMatchObject({ r: 25 * 65, b: 0.251, c: [1, 1, 1] });
+    expect(level.lights!.find((l) => l.x === -2800)!.c[0]).toBeGreaterThan(0.9);
+    const spot = level.lights!.find((l) => l.dir)!;
+    expect(spot.dir![2]).toBeCloseTo(-1, 2);
+    expect(spot.cone).toBeGreaterThan(0);
+    expect(level.zones![0]).toEqual([0.094, 0.094, 0.094]);
+    expect(Buffer.from(level.polyZones!, 'base64')).toHaveLength(list.length);
     expect(level.play.max[2]).toBeGreaterThanOrEqual(424);
     // packed for the website: deflated JSON
     const back = JSON.parse(zlib.inflateSync(Buffer.from(packLevel(level), 'base64')).toString());

@@ -25,8 +25,6 @@ import {
   TextureLoader,
   Vector3,
   WebGLRenderer,
-  type Material,
-  type Texture,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { levelBatches, overview, toThree } from './live-3d-geometry';
@@ -41,6 +39,10 @@ import type { Dot } from './live-map';
  */
 
 export type CamMode = 'auto' | 'follow' | 'ego' | 'free';
+export type Lighting = 'map' | 'even';
+
+/** Textures loaded at once (the server reads them one after the other). */
+const TEXTURE_LOADS = 4;
 
 export interface Live3dColors {
   a: string;
@@ -94,6 +96,13 @@ export class Live3D {
   private readonly lookGoal = new Vector3();
   private readonly look = new Vector3();
   private first = true;
+  private disposed = false;
+  private lighting: Lighting = 'map';
+  private readonly lightSets: {
+    geo: BufferGeometry;
+    map: BufferAttribute;
+    even: BufferAttribute;
+  }[] = [];
   /** Entrant id of side a (red); the other side is blue. */
   sideA = '';
 
@@ -102,7 +111,9 @@ export class Live3D {
     level: LevelPreview,
     textureUrl: (name: string) => string,
     private readonly colors: Live3dColors,
+    lighting: Lighting = 'map',
   ) {
+    this.lighting = lighting;
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = SRGBColorSpace;
@@ -166,6 +177,7 @@ export class Live3D {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.controls.dispose();
     for (const f of this.figures.values()) {
       f.label?.material.map?.dispose();
@@ -179,54 +191,101 @@ export class Live3D {
   // --- level ------------------------------------------------------------------------------
 
   private buildLevel(level: LevelPreview, textureUrl: (name: string) => string): void {
-    const textures = new Map<number, Texture>();
-    const textureOf = (i: number): Texture | undefined => {
-      const name = level.textures[i];
-      if (i < 0 || !name) return undefined;
-      let t = textures.get(i);
-      if (!t) {
-        t = this.loader.load(textureUrl(name), (tex) => {
+    // A texture is put on its materials only once it is there; one that fails is tried once
+    // more, then the faces keep a plain colour (a missing texture would draw them black).
+    const users = new Map<number, MeshBasicMaterial[]>();
+    const queue: number[] = [];
+    let running = 0;
+    const next = () => {
+      while (running < TEXTURE_LOADS && queue.length) {
+        const i = queue.shift()!;
+        running++;
+        load(i, 0);
+      }
+    };
+    const load = (i: number, attempt: number) => {
+      const done = () => {
+        running--;
+        next();
+      };
+      const t = this.loader.load(
+        textureUrl(level.textures[i]!),
+        (tex) => {
+          if (this.disposed) return tex.dispose();
           const img = tex.image as { width: number; height: number };
           tex.repeat.set(1 / Math.max(1, img.width), 1 / Math.max(1, img.height));
+          tex.wrapS = RepeatWrapping;
+          tex.wrapT = RepeatWrapping;
+          tex.flipY = false;
+          tex.colorSpace = SRGBColorSpace;
+          tex.minFilter = LinearMipmapLinearFilter;
           tex.needsUpdate = true;
-        });
-        t.wrapS = RepeatWrapping;
-        t.wrapT = RepeatWrapping;
-        t.flipY = false;
-        t.colorSpace = SRGBColorSpace;
-        t.minFilter = LinearMipmapLinearFilter;
-        // texels until the image is there (then 1 / size)
-        t.repeat.set(1 / 128, 1 / 128);
-        textures.set(i, t);
-        this.disposables.push(t);
-      }
-      return t;
+          for (const m of users.get(i) ?? []) {
+            m.map = tex;
+            m.color.set(0xffffff);
+            m.needsUpdate = true;
+          }
+          done();
+        },
+        undefined,
+        () => {
+          t.dispose();
+          if (attempt === 0 && !this.disposed)
+            setTimeout(() => {
+              if (!this.disposed) load(i, 1);
+              else done();
+            }, 2000);
+          else done();
+        },
+      );
+      this.disposables.push(t);
     };
     for (const b of levelBatches(level)) {
       const geo = new BufferGeometry();
       geo.setAttribute('position', new BufferAttribute(b.positions, 3));
       geo.setAttribute('normal', new BufferAttribute(b.normals, 3));
       geo.setAttribute('uv', new BufferAttribute(b.uvs, 2));
+      const mapLight = new BufferAttribute(b.light.map, 3);
+      const evenLight = new BufferAttribute(b.light.even, 3);
+      geo.setAttribute('color', this.lighting === 'map' ? mapLight : evenLight);
+      this.lightSets.push({ geo, map: mapLight, even: evenLight });
       this.disposables.push(geo);
-      let mat: Material;
+      let mat: MeshBasicMaterial;
       if (b.kind === 'sky')
         mat = new MeshBasicMaterial({ color: this.colors.sky, side: FrontSide });
       else {
-        const map = textureOf(b.tex);
-        mat = new MeshLambertMaterial({
-          ...(map ? { map } : { color: this.colors.plain }),
+        mat = new MeshBasicMaterial({
+          color: this.colors.plain,
+          vertexColors: true,
           side: FrontSide,
-          ...(b.kind === 'masked' ? { alphaTest: 0.5, transparent: false } : {}),
+          ...(b.kind === 'masked' ? { alphaTest: 0.5 } : {}),
           ...(b.kind === 'translucent'
             ? { transparent: true, opacity: 0.55, depthWrite: false }
             : {}),
         });
+        const name = b.tex >= 0 ? level.textures[b.tex] : undefined;
+        if (name) {
+          let list = users.get(b.tex);
+          if (!list) {
+            users.set(b.tex, (list = []));
+            queue.push(b.tex);
+          }
+          list.push(mat);
+        }
       }
       this.disposables.push(mat);
       const mesh = new Mesh(geo, mat);
       if (b.kind === 'translucent') mesh.renderOrder = 1;
       this.scene.add(mesh);
     }
+    next();
+  }
+
+  /** The map's own light (decision 343) or an even light from above. */
+  setLighting(mode: Lighting): void {
+    if (mode === this.lighting) return;
+    this.lighting = mode;
+    for (const s of this.lightSets) s.geo.setAttribute('color', mode === 'map' ? s.map : s.even);
   }
 
   // --- figures ----------------------------------------------------------------------------
