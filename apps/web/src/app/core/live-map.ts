@@ -1,0 +1,302 @@
+import type { LevelPreview, PosSample } from '@tourney/protocol';
+
+/**
+ * Live map (experimental, decision 341): what the map draws, without the canvas. The level comes
+ * as the bridge read it (BSP polygons in Unreal units), positions a few times a second (live) or
+ * twice a second (a stored track). Unreal's top view: X to the right, Y down, yaw 0 = +X turning
+ * towards +Y, 256 steps a turn.
+ */
+
+/** Poly flags (Engine) the map needs. */
+const PF_FAKE_BACKDROP = 0x80;
+const PF_PORTAL = 0x4000000;
+const PF_TRANSLUCENT = 0x4;
+
+/** A floor of the top view: its outline and mean height. */
+export interface Floor {
+  pts: number[]; // x0, y0, x1, y1, …
+  z: number;
+}
+
+export interface MapGeometry {
+  floors: Floor[];
+  /** Walls (faces standing upright) as outlines seen from above, with their mean height. */
+  walls: Floor[];
+  minZ: number;
+  maxZ: number;
+  /** The box drawn: the area players reach. */
+  box: { x0: number; y0: number; x1: number; y1: number };
+  actors: LevelPreview['actors'];
+  title: string;
+}
+
+/** A player, bot or monster at one moment. */
+export interface Dot {
+  key: string;
+  name: string;
+  side: string | null;
+  bot: boolean;
+  monster: boolean;
+  boss: boolean;
+  x: number;
+  y: number;
+  z: number;
+  /** Radians, 0 = +X, towards +Y. */
+  angle: number;
+  firing: boolean;
+}
+
+function floats(b64: string): Float32Array {
+  const bin = atob(b64);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Float32Array(u8.buffer);
+}
+
+function uints(b64: string): Uint32Array {
+  const bin = atob(b64);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Uint32Array(u8.buffer);
+}
+
+/**
+ * The floors of a level (faces pointing up, no sky or portal faces), lowest first, cut to the
+ * area players reach.
+ */
+export function mapGeometry(level: LevelPreview): MapGeometry {
+  const pts = floats(level.points);
+  const raw = uints(level.polys);
+  const [px0, py0, pz0] = level.play.min;
+  const [px1, py1, pz1] = level.play.max;
+  const floors: Floor[] = [];
+  const walls: Floor[] = [];
+  for (let k = 0; k + 1 < raw.length;) {
+    const s = level.surfs[raw[k]!];
+    const n = raw[k + 1]!;
+    const start = k + 2;
+    k = start + n;
+    if (!s || s.f & (PF_FAKE_BACKDROP | PF_PORTAL | PF_TRANSLUCENT)) continue;
+    const wall = Math.abs(s.n[2]) < 0.3;
+    if (!wall && s.n[2] < 0.7) continue;
+    const out: number[] = [];
+    let z = 0;
+    let inside = false;
+    for (let j = 0; j < n; j++) {
+      const p = raw[start + j]! * 3;
+      const x = pts[p]!;
+      const y = pts[p + 1]!;
+      out.push(x, y);
+      z += pts[p + 2]! / n;
+      if (x >= px0 && x <= px1 && y >= py0 && y <= py1) inside = true;
+    }
+    if (!inside || z < pz0 || z > pz1) continue;
+    (wall ? walls : floors).push({ pts: out, z });
+  }
+  floors.sort((a, b) => a.z - b.z);
+  const zs = floors.map((f) => f.z);
+  walls.sort((a, b) => a.z - b.z);
+  return {
+    floors,
+    walls,
+    minZ: zs.length ? Math.min(...zs) : 0,
+    maxZ: zs.length ? Math.max(...zs) : 1,
+    box: { x0: px0, y0: py0, x1: px1, y1: py1 },
+    actors: level.actors,
+    title: level.title || level.map,
+  };
+}
+
+/** Screen transform: the box fits the canvas (css pixels) with a margin, aspect kept. */
+export function fit(
+  box: MapGeometry['box'],
+  w: number,
+  h: number,
+  margin = 12,
+): { scale: number; ox: number; oy: number } {
+  const bw = Math.max(1, box.x1 - box.x0);
+  const bh = Math.max(1, box.y1 - box.y0);
+  const scale = Math.min((w - 2 * margin) / bw, (h - 2 * margin) / bh);
+  return {
+    scale,
+    ox: (w - bw * scale) / 2 - box.x0 * scale,
+    oy: (h - bh * scale) / 2 - box.y0 * scale,
+  };
+}
+
+/** Height between the lowest (0) and highest floor (1). */
+export function heightOf(g: MapGeometry, z: number): number {
+  return g.maxZ > g.minZ ? Math.min(1, Math.max(0, (z - g.minZ) / (g.maxZ - g.minZ))) : 0.5;
+}
+
+const angleOf = (yaw: number) => (yaw / 256) * Math.PI * 2;
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+}
+
+/** The dots of a live sample. */
+export function dotsOf(s: PosSample): Dot[] {
+  const out: Dot[] = s.pawns.map((p) => ({
+    key: `p${p.i}`,
+    name: p.name,
+    side: p.side,
+    bot: p.bot,
+    monster: false,
+    boss: false,
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    angle: angleOf(p.yaw),
+    firing: (p.flags & 4) !== 0,
+  }));
+  for (const m of s.monsters ?? [])
+    out.push({
+      key: `m${m.id}`,
+      name: m.cls,
+      side: null,
+      bot: true,
+      monster: true,
+      boss: m.boss,
+      x: m.x,
+      y: m.y,
+      z: m.z,
+      angle: angleOf(m.yaw),
+      firing: false,
+    });
+  return out;
+}
+
+/**
+ * Dots between two moments (`t` 0..1): players move from `a` to `b`; those only in `b` appear,
+ * those only in `a` stay where they were (a monster sample comes every second one).
+ */
+export function between(a: Dot[], b: Dot[], t: number): Dot[] {
+  const prev = new Map(a.map((d) => [d.key, d]));
+  const out = b.map((d) => {
+    const p = prev.get(d.key);
+    prev.delete(d.key);
+    if (!p) return d;
+    // a jump (teleporter, respawn): no sliding across the map
+    if (Math.hypot(d.x - p.x, d.y - p.y) > 1500) return t < 0.5 ? p : d;
+    return {
+      ...d,
+      x: p.x + (d.x - p.x) * t,
+      y: p.y + (d.y - p.y) * t,
+      z: p.z + (d.z - p.z) * t,
+      angle: lerpAngle(p.angle, d.angle, t),
+    };
+  });
+  for (const d of prev.values()) if (d.monster) out.push(d);
+  return out;
+}
+
+/** A stored track (`GET …/tracks/:game/:run`). */
+export interface StoredTrack {
+  v: 1;
+  matchId: string;
+  game: number;
+  run: number;
+  map?: string;
+  players: Record<string, { name: string; side: string | null; bot: boolean }>;
+  /** [sec, i, x, y, z, yaw, i, x, …] */
+  samples: number[][];
+  /** [sec, [id, boss, x, y, z], …] */
+  monsters: [number, ...[string, number, number, number, number][]][];
+}
+
+/** Seconds a track covers. */
+export function trackLength(tr: StoredTrack): number {
+  return tr.samples.at(-1)?.[0] ?? 0;
+}
+
+function trackDots(tr: StoredTrack, row: number[]): Dot[] {
+  const out: Dot[] = [];
+  for (let k = 1; k + 4 < row.length; k += 5) {
+    const i = row[k]!;
+    const p = tr.players[String(i)];
+    out.push({
+      key: `p${i}`,
+      name: p?.name ?? `#${i}`,
+      side: p?.side ?? null,
+      bot: p?.bot ?? true,
+      monster: false,
+      boss: false,
+      x: row[k + 1]!,
+      y: row[k + 2]!,
+      z: row[k + 3]!,
+      angle: angleOf(row[k + 4]!),
+      firing: false,
+    });
+  }
+  return out;
+}
+
+/** Index of the last entry whose first value (seconds) is at most `sec`. */
+function indexAt<T extends unknown[]>(rows: T[], sec: number): number {
+  let lo = 0;
+  let hi = rows.length - 1;
+  if (hi < 0 || (rows[0]![0] as number) > sec) return -1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((rows[mid]![0] as number) <= sec) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/** Everybody on the map at second `sec` of a track (players gliding, monsters per second). */
+export function trackAt(tr: StoredTrack, sec: number): Dot[] {
+  // before the first sample (the game's first seconds): where they began
+  const i = Math.max(0, indexAt(tr.samples, sec));
+  let dots: Dot[] = [];
+  if (tr.samples.length) {
+    const a = tr.samples[i]!;
+    const b = tr.samples[i + 1];
+    const da = trackDots(tr, a);
+    // a gap of more than 2 s: nobody alive in between (players are not sent while dead)
+    if (b && b[0]! - a[0]! <= 2) {
+      const t = (sec - a[0]!) / Math.max(0.001, b[0]! - a[0]!);
+      dots = between(da, trackDots(tr, b), Math.min(1, Math.max(0, t)));
+    } else dots = da;
+  }
+  const m = indexAt(tr.monsters, sec);
+  if (m >= 0 && sec - tr.monsters[m]![0] <= 2) {
+    const [, ...list] = tr.monsters[m]!;
+    for (const [id, boss, x, y, z] of list)
+      dots.push({
+        key: `m${id}`,
+        name: id.replace(/\d+$/, ''),
+        side: null,
+        bot: true,
+        monster: true,
+        boss: boss === 1,
+        x,
+        y,
+        z,
+        angle: 0,
+        firing: false,
+      });
+  }
+  return dots;
+}
+
+/** Item kinds drawn on the map (path nodes and lifts are not). */
+export const ITEM_KINDS = new Set([
+  'weapon',
+  'redeemer',
+  'health',
+  'keg',
+  'armor',
+  'pads',
+  'belt',
+  'amp',
+  'boots',
+  'invis',
+]);
+
+/** Power items get a ring (they decide fights). */
+export const POWER_KINDS = new Set(['keg', 'armor', 'belt', 'amp', 'redeemer', 'invis']);

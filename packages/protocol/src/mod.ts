@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ModMonsterPosSchema, ModPawnPosSchema, ModSpectateSchema } from './spectate.js';
 
 /**
  * Bridge <-> UT mod line protocol ("flat JSON lines").
@@ -391,6 +392,9 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
     v: str(64).optional(), // VoiceType (the class's own voice)
     s: str(64).optional(), // DefaultSkinName
   }),
+  // Live map (mod 0.24.0, decision 341): positions, see spectate.ts.
+  ModPawnPosSchema,
+  ModMonsterPosSchema,
 ]);
 export type ModToBridge = z.infer<typeof ModToBridgeSchema>;
 
@@ -672,6 +676,8 @@ export const BridgeToModSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('warn'), pid: int, msg: str(160) }),
   /** Message to everyone (pid = -1) or one player. */
   z.object({ t: z.literal('say'), pid: int, msg: str(160) }),
+  // Live map (decision 341): positions on or off, see spectate.ts.
+  ModSpectateSchema,
 ]);
 export type BridgeToMod = z.infer<typeof BridgeToModSchema>;
 

@@ -8,6 +8,8 @@ import { Loading } from './loading';
 import type { NeuroWallet } from './neuro';
 import { Toasts } from './toast';
 import type { UdtLooks } from '../components/udt-bot-look';
+import type { LevelPreview } from '@tourney/protocol';
+import type { StoredTrack } from './live-map';
 import type {
   AdminOverview,
   UdtChallengeBody,
@@ -333,6 +335,35 @@ export class Api {
     this.call<WebsiteSettings>('PUT', '/settings/rating', body, { ok: 'ok.settings' });
   setLiveSettings = (body: Partial<WebsiteSettings['live']>) =>
     this.call<WebsiteSettings>('PUT', '/settings/live', body, { ok: 'ok.settings' });
+  // --- Live map (experimental, decision 341)
+  setSpectateSettings = (body: Partial<NonNullable<WebsiteSettings['spectate']>>) =>
+    this.call<{ enabled: boolean; hz: number; experimental: boolean }>(
+      'PUT',
+      '/spectate/settings',
+      body,
+      { ok: 'ok.settings' },
+    );
+  spectateLevel = (id: string, match: string, game?: number, run?: number) =>
+    this.call<LevelPreview>(
+      'GET',
+      `/tournaments/${id}/spectate/level?match=${encodeURIComponent(match)}${game !== undefined ? `&game=${game}&run=${run ?? 0}` : ''}`,
+      undefined,
+      { quiet: true, background: true },
+    );
+  spectateTracks = (id: string, match: string) =>
+    this.call<{ game: number; run: number }[]>(
+      'GET',
+      `/tournaments/${id}/matches/${encodeURIComponent(match)}/tracks`,
+      undefined,
+      { quiet: true, background: true },
+    );
+  spectateTrack = (id: string, match: string, game: number, run: number) =>
+    this.call<StoredTrack>(
+      'GET',
+      `/tournaments/${id}/matches/${encodeURIComponent(match)}/tracks/${game}/${run}`,
+      undefined,
+      { quiet: true, background: true },
+    );
   setUdtSettings = (body: Partial<WebsiteSettings['udt']>) =>
     this.call<WebsiteSettings>('PUT', '/settings/udt', body, { ok: 'ok.settings' });
 

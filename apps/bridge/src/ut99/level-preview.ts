@@ -1,0 +1,469 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import type { LevelActorKind, LevelPreview } from '@tourney/protocol';
+import { findDir } from './inventory.js';
+import { MissingAsset } from './look-preview.js';
+import { PackageFile, type PackageObject, type PropertyValue } from './package-file.js';
+import { Reader } from './unreal-package.js';
+
+/**
+ * Live map (experimental, decision 341): a map's geometry for the website, read straight from
+ * the .unr of the installation – nothing of the game is shipped with the project. The level's
+ * BSP (UModel: points, vectors, nodes, surfaces, vertices; the format as SurrealEngine and UE
+ * Viewer read it) gives the polygons; the level's actors give player starts, items, lifts and
+ * the area players reach.
+ */
+
+/** Poly flags (Engine.uc / UnObj.h) the website needs. */
+export const PF_INVISIBLE = 0x1;
+export const PF_FAKE_BACKDROP = 0x80;
+export const PF_PORTAL = 0x4000000;
+
+/** Larger maps are not sent (the website's frame limit). */
+const MAX_POINTS = 200_000;
+const MAX_POLYS = 120_000;
+const MAX_SURFS = 60_000;
+const MAX_ACTORS = 5000;
+/** Margin around the places players reach (Unreal units). */
+const PLAY_MARGIN = 384;
+
+/** Actor classes of the stock game the live map shows (lower case → kind). */
+const KINDS: Record<string, LevelActorKind> = {
+  playerstart: 'start',
+  // weapons (Botpack)
+  shockrifle: 'weapon',
+  supershockrifle: 'weapon',
+  ut_flakcannon: 'weapon',
+  ut_eightball: 'weapon',
+  pulsegun: 'weapon',
+  minigun2: 'weapon',
+  sniperrifle: 'weapon',
+  ripper: 'weapon',
+  ut_biorifle: 'weapon',
+  enforcer: 'weapon',
+  doubleenforcer: 'weapon',
+  chainsaw: 'weapon',
+  impacthammer: 'weapon',
+  translocator: 'weapon',
+  warheadlauncher: 'redeemer',
+  // ammo
+  shockcore: 'ammo',
+  flakammo: 'ammo',
+  flakbox: 'ammo',
+  rocketpack: 'ammo',
+  pammo: 'ammo',
+  miniammo: 'ammo',
+  bulletbox: 'ammo',
+  rifleshell: 'ammo',
+  bladehopper: 'ammo',
+  bioammo: 'ammo',
+  eclip: 'ammo',
+  // pickups
+  healthvial: 'health',
+  medbox: 'health',
+  healthpack: 'keg',
+  armor2: 'armor',
+  thighpads: 'pads',
+  ut_shieldbelt: 'belt',
+  udamage: 'amp',
+  ut_jumpboots: 'boots',
+  ut_invisibility: 'invis',
+  teleporter: 'teleporter',
+  visibleteleporter: 'teleporter',
+  mover: 'lift',
+  elevatormover: 'lift',
+  assertmover: 'lift',
+  attachmover: 'lift',
+  gradualmover: 'lift',
+  loopmover: 'lift',
+  mixmover: 'lift',
+  rotatingmover: 'lift',
+};
+
+/** Navigation points: only for the area players reach (not sent). */
+const NAV = new Set([
+  'pathnode',
+  'inventoryspot',
+  'playerstart',
+  'ambushpoint',
+  'defensepoint',
+  'alternatepath',
+  'liftcenter',
+  'liftexit',
+  'jumpspot',
+  'translocdest',
+  'teleporter',
+  'visibleteleporter',
+]);
+
+type Vec = [number, number, number];
+
+interface Node {
+  vertPool: number;
+  surf: number;
+  zone1: number;
+  numVerts: number;
+}
+
+interface Surf {
+  material: number;
+  flags: number;
+  base: number;
+  normal: number;
+  u: number;
+  v: number;
+  panU: number;
+  panV: number;
+}
+
+/** The map file `<map>.unr` in Maps (case-insensitive), or throws MissingAsset. */
+export function mapFile(installDir: string, map: string): string {
+  if (!/^[\w\-[\]().!~@#$%^&+=' ]{1,64}$/.test(map) || map.includes('..'))
+    throw new MissingAsset('bad map name');
+  const dir = findDir(installDir, 'Maps');
+  if (!dir) throw new MissingAsset('no Maps folder');
+  const want = `${map}.unr`.toLowerCase();
+  const hit = fs.readdirSync(dir).find((f) => f.toLowerCase() === want);
+  if (!hit) throw new MissingAsset(`no map ${map}`);
+  return path.join(dir, hit);
+}
+
+/** Size and time of the map file, hashed: the website keeps a map per stamp. */
+export function mapStamp(file: string): string {
+  const st = fs.statSync(file);
+  return crypto
+    .createHash('sha1')
+    .update(`${path.basename(file).toLowerCase()}:${st.size}:${Math.round(st.mtimeMs)}`)
+    .digest('hex')
+    .slice(0, 16);
+}
+
+/** The level's geometry and actors (throws MissingAsset when the file holds no usable level). */
+export function readLevel(file: string): LevelPreview {
+  const pkg = PackageFile.open(file);
+  const own = path.basename(file).replace(/\.unr$/i, '');
+  const levelObj = pkg.ofClass('Level')[0];
+  if (!levelObj) throw new MissingAsset('no level in the map');
+  const modelRef = levelModel(pkg, levelObj);
+  const modelObj = modelRef > 0 ? pkg.objects[modelRef - 1] : undefined;
+  if (!modelObj || modelObj.className !== 'Model') throw new MissingAsset('no level model');
+  const m = readModel(pkg, modelObj);
+
+  // Zones whose actor is a sky zone: their polygons are the sky box.
+  const skyZones = new Set<number>();
+  m.zoneActors.forEach((ref, i) => {
+    const cls = ref > 0 ? pkg.objects[ref - 1]?.className : undefined;
+    if (cls && /skyzone/i.test(cls)) skyZones.add(i);
+  });
+
+  const pointMap = new Map<number, number>();
+  const surfMap = new Map<number, number>();
+  const texMap = new Map<string, number>();
+  const points: number[] = [];
+  const polys: number[] = [];
+  const surfs: LevelPreview['surfs'] = [];
+  const textures: string[] = [];
+  const box = emptyBox();
+  let polyCount = 0;
+
+  for (const n of m.nodes) {
+    if (n.numVerts < 3 || n.surf < 0 || n.surf >= m.surfs.length) continue;
+    if (skyZones.has(n.zone1)) continue;
+    const s = m.surfs[n.surf]!;
+    if (s.flags & PF_INVISIBLE) continue;
+    let si = surfMap.get(n.surf);
+    if (si === undefined) {
+      const texName = s.material ? pkg.refPath(s.material, own) : undefined;
+      let ti = -1;
+      if (texName) {
+        ti = texMap.get(texName) ?? -1;
+        if (ti < 0) {
+          ti = textures.length;
+          textures.push(texName.slice(0, 128));
+          texMap.set(texName, ti);
+        }
+      }
+      si = surfs.length;
+      surfs.push({
+        t: ti,
+        f: s.flags | 0,
+        n: round(m.vectors[s.normal] ?? [0, 0, 1], 1e4),
+        u: round(m.vectors[s.u] ?? [1, 0, 0], 1e4),
+        v: round(m.vectors[s.v] ?? [0, 1, 0], 1e4),
+        b: round(m.points[s.base] ?? [0, 0, 0], 100),
+        pu: s.panU,
+        pv: s.panV,
+      });
+      surfMap.set(n.surf, si);
+    }
+    const idx: number[] = [];
+    for (let k = 0; k < n.numVerts; k++) {
+      const vert = m.verts[n.vertPool + k];
+      if (vert === undefined || vert < 0 || vert >= m.points.length) continue;
+      let pi = pointMap.get(vert);
+      if (pi === undefined) {
+        const p = m.points[vert]!;
+        pi = points.length / 3;
+        points.push(p[0], p[1], p[2]);
+        grow(box, p);
+        pointMap.set(vert, pi);
+      }
+      idx.push(pi);
+    }
+    if (idx.length < 3) continue;
+    polys.push(si, idx.length, ...idx);
+    polyCount++;
+    if (points.length / 3 > MAX_POINTS || polyCount > MAX_POLYS || surfs.length > MAX_SURFS)
+      throw new MissingAsset('the map is too large for the live map');
+  }
+  if (!polyCount) throw new MissingAsset('the map has no polygons');
+
+  const { actors, play } = readActors(pkg);
+  const info = levelInfo(pkg);
+  return {
+    map: own.slice(0, 64),
+    ...(info.title ? { title: info.title.slice(0, 128) } : {}),
+    ...(info.author ? { author: info.author.slice(0, 128) } : {}),
+    points: Buffer.from(new Float32Array(points).buffer).toString('base64'),
+    polys: Buffer.from(new Uint32Array(polys).buffer).toString('base64'),
+    surfs,
+    textures,
+    actors,
+    bounds: { min: round(box.min, 1), max: round(box.max, 1) },
+    play: play.min[0] <= play.max[0] ? pad(play, PLAY_MARGIN) : box,
+  };
+}
+
+/** The level as `asset.data` carries it: JSON, deflated, base64. */
+export function packLevel(level: LevelPreview): string {
+  return zlib.deflateSync(JSON.stringify(level), { level: 9 }).toString('base64');
+}
+
+/**
+ * A top view of the level as SVG (the `level` command, to check a map by eye): floors (faces
+ * pointing up) from low and dark to high and light, walls left out; starts green, items yellow.
+ */
+export function levelSvg(level: LevelPreview): string {
+  const pts = new Float32Array(new Uint8Array(Buffer.from(level.points, 'base64')).buffer);
+  const raw = new Uint32Array(new Uint8Array(Buffer.from(level.polys, 'base64')).buffer);
+  const { min, max } = level.play;
+  const w = max[0] - min[0];
+  const h = max[1] - min[1];
+  const zSpan = Math.max(1, max[2] - min[2]);
+  const floors: { z: number; d: string }[] = [];
+  for (let k = 0; k < raw.length; k += 2 + raw[k + 1]!) {
+    const s = level.surfs[raw[k]!];
+    if (!s || s.n[2] < 0.7 || s.f & (PF_FAKE_BACKDROP | PF_PORTAL)) continue;
+    let z = 0;
+    const d: string[] = [];
+    const n = raw[k + 1]!;
+    for (let j = 0; j < n; j++) {
+      const p = raw[k + 2 + j]! * 3;
+      d.push(`${Math.round(pts[p]! - min[0])},${Math.round(pts[p + 1]! - min[1])}`);
+      z += pts[p + 2]! / n;
+    }
+    floors.push({ z, d: d.join(' ') });
+  }
+  floors.sort((a, b) => a.z - b.z);
+  const shade = (z: number) =>
+    Math.round(40 + 160 * Math.min(1, Math.max(0, (z - min[2]) / zSpan)));
+  const body = floors
+    .map(
+      (f) =>
+        `<polygon points="${f.d}" fill="rgb(${shade(f.z)},${shade(f.z)},${shade(f.z) + 30})"/>`,
+    )
+    .join('');
+  const dots = level.actors
+    .filter((a) => a.kind !== 'nav')
+    .map(
+      (a) =>
+        `<circle cx="${a.x - min[0]}" cy="${a.y - min[1]}" r="${Math.max(16, w / 200)}" fill="${a.kind === 'start' ? '#3c3' : '#fc3'}"><title>${a.cls}</title></circle>`,
+    )
+    .join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="background:#111">${body}${dots}</svg>\n`;
+}
+
+// --- model --------------------------------------------------------------------------------
+
+/** ULevel: actor list, URL, then the model (ULevelBase::Load, ULevel::Load). */
+function levelModel(pkg: PackageFile, o: PackageObject): number {
+  const { r } = pkg.readObject(o);
+  const count = r.i32();
+  r.i32(); // max
+  if (count < 0 || count > 1_000_000) throw new MissingAsset('bad level');
+  for (let i = 0; i < count; i++) r.index();
+  for (let i = 0; i < 4; i++) r.fstring(); // protocol, host, map, portal
+  const opts = r.index();
+  for (let i = 0; i < opts; i++) r.fstring();
+  r.i32(); // port
+  r.u32();
+  return r.index();
+}
+
+function readModel(pkg: PackageFile, o: PackageObject) {
+  if (pkg.version <= 61) throw new MissingAsset('map format too old');
+  const { r } = pkg.readObject(o);
+  // UPrimitive: bounding box and sphere
+  r.skip(24);
+  r.u8();
+  r.skip(16);
+  const vec = (): Vec => [r.f32(), r.f32(), r.f32()];
+  const vectors = array(r, vec);
+  const points = array(r, vec);
+  const nodes = array(r, (): Node => {
+    r.skip(16); // plane
+    r.skip(8); // zone mask
+    r.u8(); // node flags
+    const vertPool = r.index();
+    const surf = r.index();
+    r.index(); // back
+    r.index(); // front
+    r.index(); // plane
+    r.index(); // collision bound
+    r.index(); // render bound
+    r.index(); // zone 0 (back)
+    const zone1 = r.index(); // zone 1 (front)
+    const numVerts = r.u8();
+    r.skip(8); // leaves
+    return { vertPool, surf, zone1, numVerts };
+  });
+  const surfs = array(r, (): Surf => {
+    const material = r.index();
+    const flags = r.u32();
+    const base = r.index();
+    const normal = r.index();
+    const u = r.index();
+    const v = r.index();
+    r.index(); // light map
+    r.index(); // brush poly
+    const panU = i16(r);
+    const panV = i16(r);
+    r.index(); // brush actor
+    return { material, flags, base, normal, u, v, panU, panV };
+  });
+  const verts = array(r, () => {
+    const vertex = r.index();
+    r.index(); // side
+    return vertex;
+  });
+  r.i32(); // shared sides
+  const zoneCount = r.i32();
+  if (zoneCount < 0 || zoneCount > 64) throw new MissingAsset('bad zones');
+  const zoneActors: number[] = [];
+  for (let i = 0; i < zoneCount; i++) {
+    zoneActors.push(r.index());
+    r.skip(16); // connectivity, visibility
+  }
+  return { vectors, points, nodes, surfs, verts, zoneActors };
+}
+
+function array<T>(r: Reader, item: () => T, max = 2_000_000): T[] {
+  const n = r.index();
+  if (n < 0 || n > max) throw new MissingAsset('bad array in the map');
+  const out: T[] = [];
+  for (let i = 0; i < n; i++) out.push(item());
+  return out;
+}
+
+function i16(r: Reader): number {
+  const v = r.buf.readInt16LE(r.pos);
+  r.skip(2);
+  return v;
+}
+
+// --- actors -------------------------------------------------------------------------------
+
+function readActors(pkg: PackageFile): {
+  actors: LevelPreview['actors'];
+  play: { min: Vec; max: Vec };
+} {
+  const actors: LevelPreview['actors'] = [];
+  const play = emptyBox();
+  for (const o of pkg.objects) {
+    const cls = o.className.toLowerCase();
+    const kind = KINDS[cls];
+    const nav = NAV.has(cls);
+    if ((!kind && !nav) || o.size <= 0) continue;
+    let props: Map<string, PropertyValue>;
+    try {
+      props = pkg.readObject(o).props;
+    } catch {
+      continue;
+    }
+    const loc = vector(props.get('Location'));
+    if (!loc) continue;
+    if (nav || (kind && kind !== 'lift')) grow(play, loc);
+    if (!kind || actors.length >= MAX_ACTORS) continue;
+    actors.push({
+      kind,
+      cls: o.className.slice(0, 64),
+      x: Math.round(loc[0]),
+      y: Math.round(loc[1]),
+      z: Math.round(loc[2]),
+      yaw: yaw(props.get('Rotation')),
+    });
+  }
+  return { actors, play };
+}
+
+/** Title and author of the LevelInfo (string properties: compact length, then the text). */
+function levelInfo(pkg: PackageFile): { title?: string; author?: string } {
+  const o = pkg.ofClass('LevelInfo')[0];
+  if (!o) return {};
+  try {
+    const { props } = pkg.readObject(o);
+    return { title: text(props.get('Title')), author: text(props.get('Author')) };
+  } catch {
+    return {};
+  }
+}
+
+function text(v: PropertyValue | undefined): string | undefined {
+  if (!Buffer.isBuffer(v) || !v.length) return undefined;
+  try {
+    // StrProperty: an FString (compact length, latin1 bytes, zero)
+    return new Reader(v).fstring().trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function vector(v: PropertyValue | undefined): Vec | undefined {
+  if (!Buffer.isBuffer(v) || v.length < 12) return undefined;
+  const p: Vec = [v.readFloatLE(0), v.readFloatLE(4), v.readFloatLE(8)];
+  return p.every(Number.isFinite) ? p : undefined;
+}
+
+/** Yaw of a Rotation struct (pitch, yaw, roll as int) as 0-255. */
+function yaw(v: PropertyValue | undefined): number {
+  if (!Buffer.isBuffer(v) || v.length < 8) return 0;
+  return ((v.readInt32LE(4) & 0xffff) >> 8) & 0xff;
+}
+
+// --- helpers ------------------------------------------------------------------------------
+
+function emptyBox(): { min: Vec; max: Vec } {
+  return { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+}
+
+function grow(b: { min: Vec; max: Vec }, p: Vec): void {
+  for (let k = 0; k < 3; k++) {
+    if (p[k]! < b.min[k]!) b.min[k] = p[k]!;
+    if (p[k]! > b.max[k]!) b.max[k] = p[k]!;
+  }
+}
+
+function pad(b: { min: Vec; max: Vec }, m: number): { min: Vec; max: Vec } {
+  return {
+    min: [Math.round(b.min[0] - m), Math.round(b.min[1] - m), Math.round(b.min[2] - m)],
+    max: [Math.round(b.max[0] + m), Math.round(b.max[1] + m), Math.round(b.max[2] + m)],
+  };
+}
+
+function round(v: readonly number[], f: number): Vec {
+  // `|| 0`: no negative zero (JSON writes it as 0)
+  const r = (x: number) => Math.round(x * f) / f || 0;
+  return [r(v[0]!), r(v[1]!), r(v[2]!)];
+}

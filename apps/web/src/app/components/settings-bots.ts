@@ -10,11 +10,12 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../core/api';
 import { TPipe } from '../core/i18n';
 import { SETTINGS_STYLES, type SettingsForm } from './settings-shared';
+import { SettingsSpectate } from './settings-spectate';
 
 /** Settings tab "Bots & live": the bot AI (skill curve, SmartStockBots) and the live data of games. */
 @Component({
   selector: 'app-settings-bots',
-  imports: [FormsModule, TPipe],
+  imports: [FormsModule, TPipe, SettingsSpectate],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="card" data-form="botAi" (ngSubmit)="saveBotAi()">
@@ -85,6 +86,8 @@ import { SETTINGS_STYLES, type SettingsForm } from './settings-shared';
         <button type="submit" class="primary" [disabled]="busy()">{{ 'common.save' | t }}</button>
       </div>
     </form>
+
+    <app-settings-spectate />
   `,
   styles: [SETTINGS_STYLES],
 })

@@ -9,6 +9,8 @@ import {
   type BridgeToMod,
   type MapInfo,
   MAX_NAME_CHARS,
+  SPECTATE_HZ_MAX,
+  SPECTATE_HZ_MIN,
   type BotPersonality,
   type Dedication,
   type MapRecords,
@@ -42,6 +44,7 @@ import {
 } from '@tourney/adapter-ut99';
 import { botEntrant } from './bootstrap.js';
 import { blankFeed, LiveBoard, type LiveContext } from './live-board.js';
+import { PosBoard } from './spectate.js';
 import type { Clock, TimerHandle } from './clock.js';
 import type { EventStore } from './event-store.js';
 import type { Logger } from './log.js';
@@ -134,6 +137,8 @@ export interface DirectorOptions {
   antiIdle?: number;
   /** Bot skill curve (mod 0.13.0, all game types), sent with each match; default on. */
   skillCurve?: boolean;
+  /** Live map (experimental, decision 341): position samples per second, 0/missing = off. */
+  spectateHz?: number;
   /**
    * Parallel matches (decision 291): this server is an extra server (lane) of the tournament. It
    * opens no check-in and plays matches without players (`match.called` with `server`) while the
@@ -333,6 +338,8 @@ export class MatchDirector extends EventEmitter {
       (entry) => this.emit('feed', entry),
       (thought) => this.emit('thought', thought),
     );
+    this.spectateHz = clampHz(o.spectateHz);
+    this.posBoard = new PosBoard(o.clock, (sample) => this.emit('pos', sample));
   }
 
   // -------------------------------------------------------------------------------------------
@@ -350,6 +357,9 @@ export class MatchDirector extends EventEmitter {
   private liveSince?: number;
   /** Live data of the game in progress (mod 0.16.0): `state`, items and thoughts in the feed. */
   private readonly board: LiveBoard;
+  /** Live map (decision 341): positions of the game in progress, `match.pos` (event `pos`). */
+  private readonly posBoard: PosBoard;
+  private spectateHz = 0;
 
   start(): Promise<void> {
     this.o.mod.on('hello', this.onHelloListener);
@@ -546,6 +556,17 @@ export class MatchDirector extends EventEmitter {
   setSkillCurve(on: boolean): Promise<void> {
     return this.enqueue(() => {
       this.skillCurve = on;
+    });
+  }
+
+  /** Live map on (samples per second) or off (0), website setting: the mod gets it at once. */
+  setSpectateHz(hz: number | undefined): Promise<void> {
+    return this.enqueue(() => {
+      const next = clampHz(hz);
+      if (next === this.spectateHz) return;
+      this.spectateHz = next;
+      if (!next) this.posBoard.reset();
+      this.send([{ t: 'spec', hz: next }]);
     });
   }
 
@@ -1021,6 +1042,7 @@ export class MatchDirector extends EventEmitter {
     if (this.captainTimer) this.o.clock.clearTimeout(this.captainTimer);
     this.captainTimer = undefined;
     this.board.reset();
+    this.posBoard.reset();
     this.liveSince = undefined;
   }
 
@@ -1046,6 +1068,7 @@ export class MatchDirector extends EventEmitter {
         since === undefined
           ? undefined
           : Math.max(0, Math.floor((this.o.clock.now() - since) / 1000)),
+      ms: () => (since === undefined ? undefined : Math.max(0, this.o.clock.now() - since)),
     };
   }
 
@@ -1206,6 +1229,8 @@ export class MatchDirector extends EventEmitter {
     if (this.stage.kind === 'readyCheck' || this.stage.kind === 'countdown') {
       lines.push(...this.treadyLines(this.stage));
     }
+    // Live map (decision 341): only while it is on; a snapshot without the line turns it off.
+    if (this.spectateHz) lines.push({ t: 'spec', hz: this.spectateHz });
     lines.push(this.phase(), { t: 'sync', st: 'end', rev: this.rev });
     return lines;
   }
@@ -2066,6 +2091,7 @@ export class MatchDirector extends EventEmitter {
         if (s.kind !== 'countdown' || s.matchId !== msg.mid) return;
         this.stage = { kind: 'live', matchId: s.matchId, game: s.game, map: s.map, scores: [0, 0] };
         this.board.reset();
+        this.posBoard.reset();
         this.liveSince = this.o.clock.now();
         const lineups = this.startLineups;
         const runner = this.raceMode ? this.runner() : undefined;
@@ -2152,6 +2178,15 @@ export class MatchDirector extends EventEmitter {
         if (!this.isLiveGame(msg.mid, msg.g, msg.n)) return;
         const s = this.stage;
         if (s.kind === 'live') this.board.handle(msg, this.liveCtx(s));
+        return;
+      }
+      case 'pp':
+      case 'mp': {
+        // Live map (decision 341): only the game (run) on the server, only while it is on.
+        if (!this.spectateHz || !this.isLiveGame(msg.mid, msg.g, msg.n)) return;
+        const s = this.stage;
+        if (s.kind === 'live')
+          this.posBoard.handle(msg, this.liveCtx(s), (i) => this.board.who(i), this.board.humans);
         return;
       }
       case 'lost': {
@@ -2808,6 +2843,12 @@ export class MatchDirector extends EventEmitter {
     this.say(`${this.name(winnerId)} wins game ${s.game} (${how})`);
     await this.afterGame(s.matchId, s.game, winnerId);
   }
+}
+
+/** Live map: samples per second within the protocol's range, 0 = off. */
+function clampHz(hz: number | undefined): number {
+  if (!hz || hz <= 0) return 0;
+  return Math.min(SPECTATE_HZ_MAX, Math.max(SPECTATE_HZ_MIN, Math.round(hz)));
 }
 
 function clampAi(level: number | undefined): number {

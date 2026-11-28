@@ -35,6 +35,7 @@ import {
 import { ModerationService } from '../moderation/moderation.service.js';
 import { SESSION_COOKIE, SessionsService } from './sessions.service.js';
 import { publicUser, UsersService, type User } from './users.service.js';
+import { spectateConfig } from '../spectate/spectate.js';
 
 const STATE_COOKIE = 'toauth';
 
@@ -87,6 +88,8 @@ export class AuthController {
       udtLeague: this.settings.get().udt.enabled && this.league.visible(),
       /** Dream Team challenges show (their area, decision 337). */
       udtChallenges: this.settings.get().udt.enabled && this.settings.get().udt.challenge.enabled,
+      /** Live map (decision 341): on, and still marked experimental. */
+      spectate: spectateConfig(this.settings.get()),
       testMode: this.config.testMode,
       /** The newest patch note (decision 243): above what the visitor saw, the modal shows. */
       patchLatest: LATEST_PATCH,

@@ -2285,6 +2285,12 @@ a.badge.udt:hover {
   color: #fff;
 }
 
+/* Experimental features (live map, decision 341): their mark. */
+.badge.exp {
+  color: var(--neuro-text);
+  border-color: color-mix(in srgb, var(--neuro) 40%, transparent);
+  background: color-mix(in srgb, var(--neuro) 8%, transparent);
+}
 /* Dream Team challenges (decision 340): their badge and the strip on a challenge's page. */
 .badge.chall {
   color: var(--chall);

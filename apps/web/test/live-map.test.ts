@@ -1,0 +1,133 @@
+import type { LevelPreview, PosSample } from '@tourney/protocol';
+import { describe, expect, it } from 'vitest';
+import {
+  between,
+  dotsOf,
+  fit,
+  heightOf,
+  mapGeometry,
+  trackAt,
+  trackLength,
+  type StoredTrack,
+} from '../src/app/core/live-map';
+
+const b64 = (a: Float32Array | Uint32Array) =>
+  Buffer.from(new Uint8Array(a.buffer)).toString('base64');
+
+/** Two floors (one high), one wall, one sky face; the play area covers the floors. */
+function level(): LevelPreview {
+  const points = new Float32Array([
+    // floor low (z 0)
+    0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100, 0,
+    // floor high (z 200)
+    200, 0, 200, 300, 0, 200, 300, 100, 200,
+    // wall
+    0, 0, 0, 0, 0, 100, 0, 100, 100,
+  ]);
+  const polys = new Uint32Array([0, 4, 0, 1, 2, 3, 1, 3, 4, 5, 6, 2, 3, 7, 8, 9, 3, 3, 0, 1, 2]);
+  const surf = (n: [number, number, number], f = 0) => ({
+    t: -1,
+    f,
+    n,
+    u: [1, 0, 0] as [number, number, number],
+    v: [0, 1, 0] as [number, number, number],
+    b: [0, 0, 0] as [number, number, number],
+    pu: 0,
+    pv: 0,
+  });
+  return {
+    map: 'DM-Test',
+    points: b64(points),
+    polys: b64(polys),
+    surfs: [surf([0, 0, 1]), surf([0, 0, 1]), surf([1, 0, 0]), surf([0, 0, 1], 0x80)],
+    textures: [],
+    actors: [{ kind: 'amp', cls: 'UDamage', x: 50, y: 50, z: 10, yaw: 0 }],
+    bounds: { min: [0, 0, 0], max: [300, 100, 200] },
+    play: { min: [-50, -50, -100], max: [350, 150, 300] },
+  };
+}
+
+describe('live map (decision 341)', () => {
+  it('keeps the floors (no walls, no sky), lowest first, with their height', () => {
+    const g = mapGeometry(level());
+    expect(g.floors.map((f) => f.z)).toEqual([0, 200]);
+    expect(g.floors[0]!.pts).toEqual([0, 0, 100, 0, 100, 100, 0, 100]);
+    expect(g.title).toBe('DM-Test');
+    expect(heightOf(g, 0)).toBe(0);
+    expect(heightOf(g, 200)).toBe(1);
+    expect(heightOf(g, 100)).toBe(0.5);
+  });
+
+  it('fits the play area into the canvas, aspect kept', () => {
+    const tf = fit({ x0: 0, y0: 0, x1: 400, y1: 200 }, 420, 420, 10);
+    expect(tf.scale).toBe(1);
+    expect(tf.ox).toBe(10);
+    expect(tf.oy).toBe(110);
+  });
+
+  it('turns samples into dots and glides between two', () => {
+    const s = (x: number, yaw: number): PosSample => ({
+      tournamentId: 't',
+      matchId: 'm',
+      game: 1,
+      at: 0,
+      sec: 0,
+      humans: false,
+      pawns: [
+        {
+          i: 0,
+          name: 'Xan',
+          side: 'a',
+          bot: true,
+          x,
+          y: 0,
+          z: 0,
+          yaw,
+          pitch: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          flags: 4,
+        },
+      ],
+      monsters: [{ id: 'Krall1', cls: 'Krall', x: 5, y: 5, z: 0, yaw: 0, boss: false, health: 9 }],
+    });
+    const a = dotsOf(s(0, 250));
+    expect(a[0]).toMatchObject({ key: 'p0', firing: true, side: 'a' });
+    expect(a[1]).toMatchObject({ monster: true, name: 'Krall' });
+    const b = dotsOf({ ...s(100, 6), monsters: [] });
+    const mid = between(a, b, 0.5);
+    expect(mid[0]!.x).toBe(50);
+    // the short way round: 250 → 6 passes 0
+    const turn = ((mid[0]!.angle / (2 * Math.PI)) * 256 + 256) % 256;
+    expect(Math.round(turn)).toBe(0);
+    // a monster missing in the next sample stays
+    expect(mid.some((d) => d.monster)).toBe(true);
+    // a jump (teleporter) does not slide
+    expect(between(a, dotsOf(s(5000, 0)), 0.4)[0]!.x).toBe(0);
+  });
+
+  it('plays a stored track', () => {
+    const tr: StoredTrack = {
+      v: 1,
+      matchId: 'm',
+      game: 1,
+      run: 0,
+      players: { '0': { name: 'Xan', side: 'a', bot: true } },
+      samples: [
+        [0, 0, 0, 0, 0, 64],
+        [0.5, 0, 100, 0, 0, 64],
+        [10, 0, 900, 0, 0, 64],
+      ],
+      monsters: [[1, ['Krall3', 0, 7, 7, 0]]],
+    };
+    expect(trackLength(tr)).toBe(10);
+    expect(trackAt(tr, 0.25)[0]!.x).toBe(50);
+    // after a gap (dead), no gliding: it stands at the last place
+    expect(trackAt(tr, 5)[0]!.x).toBe(100);
+    expect(trackAt(tr, 1.5).find((d) => d.monster)).toMatchObject({ name: 'Krall', x: 7 });
+    expect(trackAt(tr, 4).some((d) => d.monster)).toBe(false);
+    expect(trackAt(tr, -1)[0]!.x).toBe(0);
+    expect(trackAt({ ...tr, samples: [], monsters: [] }, 3)).toEqual([]);
+  });
+});

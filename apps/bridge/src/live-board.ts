@@ -17,6 +17,8 @@ export interface LiveContext {
   player(token: string): { userId?: string; name: string } | undefined;
   /** Seconds since the game (run) went live; undefined when not known. */
   sec(): number | undefined;
+  /** Milliseconds since the game (run) went live (live map, decision 341). */
+  ms?(): number | undefined;
 }
 
 /** What a bot was doing, for the bridge's bot log (calibration of the skill curve). */
@@ -112,6 +114,12 @@ export class LiveBoard {
   get humans(): boolean {
     for (const p of this.slots.values()) if (!p.bot) return true;
     return false;
+  }
+
+  /** A slot's name, side and kind as the live state shows them (live map, decision 341). */
+  who(i: number): Pick<LivePlayer, 'name' | 'side' | 'bot'> | undefined {
+    const p = this.slots.get(i);
+    return p ? { name: p.name, side: p.side, bot: p.bot } : undefined;
   }
 
   handle(msg: LiveLine, ctx: LiveContext): void {

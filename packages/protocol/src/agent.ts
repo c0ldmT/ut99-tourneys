@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BotSpecSchema, Id, ServerOsSchema } from './domain.js';
 import { TournamentEventSchema } from './events.js';
+import { PosSampleSchema, SPECTATE_HZ_MAX } from './spectate.js';
 
 /**
  * Website <-> Bridge agent protocol.
@@ -299,6 +300,8 @@ export const AssetRequest = envelope(
       pkg: z.string().max(64).optional(),
     }),
     z.object({ kind: z.literal('texture'), profileId: Id, name: z.string().min(1).max(128) }),
+    /** Live map (decision 341): a map's geometry (`LevelPreview`), `map` without extension. */
+    z.object({ kind: z.literal('level'), profileId: Id, map: z.string().min(1).max(64) }),
   ]),
 );
 
@@ -317,6 +320,8 @@ export const AssetData = envelope(
       .optional(),
     mesh: MeshPreviewSchema.optional(),
     png: z.string().max(3_000_000).optional(),
+    /** Live map (decision 341): the `LevelPreview` as JSON, deflated, base64. */
+    level: z.string().max(3_500_000).optional(),
   }),
 );
 
@@ -445,6 +450,11 @@ export const TournamentSync = envelope(
      * (the main server then leaves bot matches to them first).
      */
     lanes: z.number().int().min(0).max(16).optional(),
+    /**
+     * Live map (experimental, decision 341): samples of the positions per second the mod sends
+     * (mod 0.24.0); missing or 0 = off.
+     */
+    spectateHz: z.number().int().min(0).max(SPECTATE_HZ_MAX).optional(),
     /**
      * Only the new events (and `lanes`): another server of the tournament wrote them; access,
      * records, bots and settings are unchanged (decision 291).
@@ -667,6 +677,8 @@ export const LiveStateSchema = z.object({
 });
 export type LiveState = z.infer<typeof LiveStateSchema>;
 export const MatchState = envelope('match.state', LiveStateSchema);
+/** Live map (experimental, decision 341): positions of the game in progress, a few a second. */
+export const MatchPos = envelope('match.pos', PosSampleSchema);
 
 export const BridgeToWebsiteSchema = z.discriminatedUnion('type', [
   AgentHello,
@@ -678,6 +690,7 @@ export const BridgeToWebsiteSchema = z.discriminatedUnion('type', [
   MatchLive,
   MatchFeed,
   MatchState,
+  MatchPos,
   AgentLog,
   AssetData,
 ]);

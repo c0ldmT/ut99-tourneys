@@ -1,0 +1,64 @@
+# Live map (experimental, decision 341)
+
+A top view of the map a match is played on, with every player, bot and (Monster Hunt) monster
+moving on it: live a few times a second and after each game as a replay. Off by default; an admin
+turns it on under Settings › Bots & live (`spectate.enabled`, samples per second `spectate.hz`).
+
+## How it works
+
+```
+UT mod (TourneyTracker)  --pp/mp lines-->  bridge (PosBoard)  --match.pos-->  website (SpectateService)
+        ^ spec hz (snapshot)                      ^ tournament.sync spectateHz        |  SSE /tournaments/:id/spectate/stream
+                                                                                     |  tracks: <DATA_DIR>/spectate/tracks/
+website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --> <DATA_DIR>/spectate/levels/
+```
+
+- The mod sends positions only while the bridge puts `spec` with `hz > 0` into its snapshot; the
+  bridge does that only while the website's setting is on. Older mods ignore the line.
+- While a human plays, the website holds the positions back by `live.delaySec` (like the live
+  state): positions are what a player could use on a second screen.
+- Tracks (two samples a second per game or run) and the maps' geometry are gzip files in the data
+  folder. Nothing is in the database (no migration). Tracks go with the tournament and after
+  `live.replayDays`.
+- Check a real map by eye on the bridge machine: `tourney-bridge level <UT>/Maps/<map>.unr --svg out.svg`.
+
+## Removing the experimental mark
+
+Set `SPECTATE_EXPERIMENTAL` in `apps/api/src/spectate/spectate.ts` to `false`. The website config
+then says `experimental: false`; the badges go, the switch in the settings stays.
+
+## Removing the feature
+
+Everything lives in its own files; the other files only have small hooks, each marked with
+"decision 341" or "live map".
+
+Own files (delete):
+
+- `packages/protocol/src/spectate.ts`
+- `apps/bridge/src/spectate.ts`, `apps/bridge/src/ut99/level-preview.ts`, `apps/bridge/src/sim/fake-level.ts`,
+  `apps/bridge/test/spectate.test.ts`
+- `apps/api/src/spectate/` (settings schema, service, controller), `apps/api/test/spectate.test.ts`
+- `apps/web/src/app/core/live-map.ts`, `apps/web/src/app/components/live-map.ts`,
+  `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`
+- `mods/ut99-tournament/Classes/TourneyTracker.uc`
+- this file
+
+Hooks (remove the lines):
+
+- protocol: `index.ts` (export), `mod.ts` (three schemas in the unions), `agent.ts` (`spectateHz`,
+  asset kind `level`, `level` in `asset.data`, `MatchPos`)
+- bridge: `director.ts` (`spectateHz` option, `posBoard`, `setSpectateHz`, `spec` in the snapshot,
+  `pp`/`mp` case, `clampHz`, `ms` in the live context), `live-board.ts` (`who`, `ms?`),
+  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset), `cli.ts` (`level`),
+  `index.ts` (export), `sim/mod-simulator.ts` (positions), `sim/fake-packages.ts` (struct and string
+  properties may stay), `test/harness.ts` (`spectateHz`)
+- api: `app.ts` (controller, service), `agents/gateway.ts` (`match.pos`), `settings/settings.service.ts`
+  (`spectate` block, `setSpectate`), `tournaments/tournaments.service.ts` (`spectateHz` in the sync,
+  `resyncActive`), `auth/auth.controller.ts` (`spectate` in the config)
+- web: `pages/match-page.ts` (`na-live-map` block, `spectate`), `components/settings-bots.ts`
+  (`app-settings-spectate`), `core/api.ts` (four methods), `core/types.ts` (`spectate`),
+  `core/i18n-dict.ts` (`lmap.*`, `lmapSet.*`), `core/i18n-errors.ts` (`live map of {name} not found`),
+  `styles.css` (`.badge.exp`)
+- mod: `TourneyCore.uc` (`Tracker`, `bSpecSeen`, `spec` case, the check at `sync end`, `SetSpectate`)
+  and a new mod version; README, protocol.md
+- data: `<DATA_DIR>/spectate/` can be deleted; the setting `spectate` in the settings table is ignored

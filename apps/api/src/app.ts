@@ -43,6 +43,8 @@ import { SeasonsService } from './seasons/seasons.service.js';
 import { BotsController } from './bots/bots.controller.js';
 import { LooksController } from './bots/looks.controller.js';
 import { LookPreviewService } from './bots/look-preview.service.js';
+import { SpectateController } from './spectate/spectate.controller.js';
+import { SpectateService } from './spectate/spectate.service.js';
 import { BotsService } from './bots/bots.service.js';
 import { SeriesController, SeriesOverviewController } from './series/series.controller.js';
 import { CalendarController } from './calendar/calendar.controller.js';
@@ -110,6 +112,7 @@ class AppModule {
         SeasonsController,
         BotsController,
         LooksController,
+        SpectateController,
         BetsController,
         SeriesOverviewController,
         CalendarController,
@@ -166,6 +169,7 @@ class AppModule {
         SeasonsService,
         BotsService,
         LookPreviewService,
+        SpectateService,
         BetsService,
         SeriesService,
         AutoStartService,

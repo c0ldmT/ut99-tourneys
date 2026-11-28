@@ -77,6 +77,7 @@ import {
 import { assignBots, fits, formTeams, joinRole, type TeamShape } from './teams.js';
 import { shapeOf, TeamsService, type TeamView } from './teams.service.js';
 import { pickTeamNames } from '../common/names.js';
+import { spectateHz } from '../spectate/spectate.js';
 
 export type TournamentRow = typeof tournaments.$inferSelect;
 
@@ -1923,9 +1924,26 @@ export class TournamentsService {
             antiIdle: this.settingsSvc.get().botAi.level,
             skillCurve: this.settingsSvc.get().botAi.skillCurve,
             lanes,
+            spectateHz: spectateHz(this.settingsSvc.get()),
           },
     });
     this.synced.set(key, log.length);
+  }
+
+  /**
+   * Sends every server of the running tournaments its settings again (a setting they apply at
+   * once changed, e.g. the live map, decision 341); no new events.
+   */
+  resyncActive(): void {
+    const active = this.db
+      .select()
+      .from(tournaments)
+      .where(inArray(tournaments.phase, ACTIVE_PHASES))
+      .all();
+    for (const t of active) {
+      const head = this.log.load(t.id).length;
+      for (const agentId of this.serversOf(t)) this.syncToAgent(t, head, agentId);
+    }
   }
 
   /** How far each server's copy of a log is known to reach (`tournamentId agentId`). */

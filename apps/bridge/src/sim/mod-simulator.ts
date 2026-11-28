@@ -106,6 +106,12 @@ export class ModSimulator {
   private matchBots: { name: string; s: 'a' | 'b' }[] = [];
   /** Live data ticks of the game (run) on this level (mod 0.16.0 lines). */
   private liveTicks = 0;
+  /** Live map (decision 341): samples per second the bridge asked for (`spec`), 0 = off. */
+  private specHz = 0;
+  private specSeen = false;
+  private posTimer?: TimerHandle;
+  /** Position lines sent so far (tests look at them). */
+  posSent = 0;
   /** Statistics lines sent so far (tests look at them). */
   readonly statsSent: ModToBridge[] = [];
   /** Every line received from the bridge (tests inspect it). */
@@ -225,8 +231,15 @@ export class ModSimulator {
       case 'botdel':
         this.botsRemoved.push(msg.name);
         return;
+      case 'spec':
+        this.specSeen = true;
+        this.specHz = msg.hz;
+        return;
       case 'sync':
         this.inSync = msg.st === 'begin';
+        if (msg.st === 'begin') this.specSeen = false;
+        // a snapshot without the line turns the live map off (as the mod does)
+        if (msg.st === 'end' && !this.specSeen) this.specHz = 0;
         if (msg.st === 'end') {
           this.joinPlayers();
           this.onPhase();
@@ -399,6 +412,68 @@ export class ModSimulator {
       });
   }
 
+  /**
+   * Live map (mod 0.24.0 lines): while the bridge asks for it, everybody of the game (run) whose
+   * roster line went out walks a circle in the demo arena (`fakeArena`); a race: a few monsters.
+   */
+  private schedulePositions(m: { mid: string; g: number }): void {
+    const step = () => {
+      this.posTimer = undefined;
+      if (!this.inGame || this.stopped) return;
+      if (this.specHz > 0 && !this.paused && this.liveTicks > 0) this.sendPositions(m);
+      this.posTimer = this.later(Math.round(1000 / Math.max(1, this.specHz || 1)), step);
+    };
+    if (this.posTimer) this.o.clock.clearTimeout(this.posTimer);
+    this.posTimer = this.later(250, step);
+  }
+
+  private sendPositions(m: { mid: string; g: number }): void {
+    const n = this.race?.n ?? 0;
+    const who = this.gamePlayers(this.race?.rs);
+    const t = this.o.clock.now() / 1000;
+    who.forEach((p, i) => {
+      const r = 700 + 250 * (i % 4);
+      const a = t * (0.4 + 0.05 * i) + i * 1.3;
+      const upper = i % 3 === 2; // some run on the balcony
+      const x = Math.round((upper ? 1500 : 0) + Math.cos(a) * (upper ? 300 : r));
+      const y = Math.round((upper ? 1500 : 0) + Math.sin(a) * (upper ? 300 : r));
+      const yaw = Math.round(((((a + Math.PI / 2) / (2 * Math.PI)) * 256) % 256) + 256) % 256;
+      this.send({
+        t: 'pp',
+        mid: m.mid,
+        g: m.g,
+        n,
+        i,
+        x,
+        y,
+        z: upper ? 424 : 40,
+        yw: yaw,
+        pi: 0,
+        vx: Math.round(-Math.sin(a) * 300),
+        vy: Math.round(Math.cos(a) * 300),
+        vz: 0,
+        f: i === 0 && Math.floor(t) % 3 === 0 ? 4 : 0,
+      });
+      this.posSent++;
+    });
+    if (this.race)
+      for (let k = 0; k < 3; k++)
+        this.send({
+          t: 'mp',
+          mid: m.mid,
+          g: m.g,
+          n,
+          id: `SkaarjWarrior${k}`,
+          c: 'SkaarjWarrior',
+          x: -2800 + k * 200,
+          y: Math.round(Math.sin(t + k) * 400),
+          z: 40,
+          yw: 64,
+          b: k === 2,
+          h: k === 2 ? 1500 : 200,
+        });
+  }
+
   private matchPlayers(): Joined[] {
     return [...this.joined.values()].filter((j) => j.role !== 's');
   }
@@ -440,6 +515,7 @@ export class ModSimulator {
     this.inGame = true;
     this.liveTicks = 0;
     this.send({ t: 'live', mid: m.mid, g: m.g });
+    this.schedulePositions(m);
     if (this.race) return this.startRun(m, this.race);
     let sa = 0;
     let sb = 0;
@@ -699,6 +775,8 @@ export class ModSimulator {
   }
 
   private clearGame(): void {
+    if (this.posTimer) this.o.clock.clearTimeout(this.posTimer);
+    this.posTimer = undefined;
     for (const t of this.gameTimers) this.o.clock.clearTimeout(t);
     this.gameTimers = [];
     if (this.endTimer) this.o.clock.clearTimeout(this.endTimer.handle);

@@ -19,8 +19,10 @@ import type {
   KillFeedEntry,
   LiveState,
   MapInfo,
+  PosSample,
   WebsiteToBridge,
 } from '@tourney/protocol';
+import { mapFile, mapStamp, packLevel, readLevel } from '../ut99/level-preview.js';
 import { BotLog } from '../bot-log.js';
 import type { Clock, TimerHandle } from '../clock.js';
 import type { BridgeConfig } from '../config.js';
@@ -77,6 +79,8 @@ export class WebsiteAgent {
   private antiIdle = new Map<string, number>();
   /** Bot skill curve per tournament (tournament.sync `skillCurve`, missing = on). */
   private skillCurve = new Map<string, boolean>();
+  /** Live map per tournament (tournament.sync `spectateHz`, missing = off), decision 341. */
+  private spectateHz = new Map<string, number>();
   /** Parallel matches: extra servers per tournament (tournament.sync `lanes`). */
   private lanes = new Map<string, number>();
   private runtime?: Runtime;
@@ -219,6 +223,8 @@ export class WebsiteAgent {
         this.skillCurve.set(p.tournamentId, p.skillCurve ?? true);
         const lanesBefore = this.lanes.get(p.tournamentId) ?? 0;
         this.lanes.set(p.tournamentId, p.lanes ?? 0);
+        const specBefore = this.spectateHz.get(p.tournamentId) ?? 0;
+        this.spectateHz.set(p.tournamentId, p.spectateHz ?? 0);
         const rt = this.runtime;
         if (rt && rt.tournamentId === p.tournamentId) {
           if (JSON.stringify(p.access) !== before) await rt.director.setAccess(p.access);
@@ -232,6 +238,7 @@ export class WebsiteAgent {
           if ((p.skillCurve ?? true) !== curveBefore)
             await rt.director.setSkillCurve(p.skillCurve ?? true);
           if ((p.lanes ?? 0) !== lanesBefore) await rt.director.setLanes(p.lanes);
+          if ((p.spectateHz ?? 0) !== specBefore) await rt.director.setSpectateHz(p.spectateHz);
           if (changed) await rt.director.refresh();
         }
         return;
@@ -282,10 +289,19 @@ export class WebsiteAgent {
       const assets = this.lookAssets;
       if (!assets || this.o.config.server?.id !== req.profileId)
         throw new Error(`no server profile ${req.profileId} on this bridge`);
-      payload =
-        req.kind === 'mesh'
-          ? { ok: true, stamp: assets.stamp(), mesh: assets.mesh(req.mesh, req.pkg) }
-          : { ok: true, stamp: assets.stamp(), png: assets.texture(req.name).toString('base64') };
+      if (req.kind === 'level') {
+        // Live map (decision 341): the map's geometry, stamped by the map file.
+        const file = mapFile(this.o.config.server!.installDir, req.map);
+        payload = { ok: true, stamp: mapStamp(file), level: packLevel(readLevel(file)) };
+      } else
+        payload =
+          req.kind === 'mesh'
+            ? { ok: true, stamp: assets.stamp(), mesh: assets.mesh(req.mesh, req.pkg) }
+            : {
+                ok: true,
+                stamp: assets.stamp(),
+                png: assets.texture(req.name).toString('base64'),
+              };
     } catch (e) {
       // Missing or broken in the files (not a passing file system error): worth remembering.
       const missing = !(e as NodeJS.ErrnoException).code;
@@ -506,6 +522,7 @@ export class WebsiteAgent {
       betWindowSec: this.betWindows.get(tournamentId) ?? 0,
       antiIdle: this.antiIdle.get(tournamentId) ?? 0,
       skillCurve: this.skillCurve.get(tournamentId) ?? true,
+      spectateHz: this.spectateHz.get(tournamentId) ?? 0,
       ...(lane ? { lane: true } : { lanes: this.lanes.get(tournamentId) ?? 0 }),
       ...(this.o.timing ? { timing: this.o.timing } : {}),
     });
@@ -528,6 +545,13 @@ export class WebsiteAgent {
         this.link.send('match.state', state);
       } catch {
         // live data is best effort
+      }
+    });
+    director.on('pos', (sample: PosSample) => {
+      try {
+        this.link.send('match.pos', sample);
+      } catch {
+        // the live map is best effort
       }
     });
     director.on('thought', (t: BotThought) => this.botLog?.add(t));

@@ -38,6 +38,8 @@ export interface SiteConfig {
   udtChallenges?: boolean;
   /** The newest patch note's id (decision 243). */
   patchLatest?: number;
+  /** Live map (decision 341): on, and still marked experimental. */
+  spectate?: { enabled: boolean; experimental: boolean };
 }
 
 /** A patch note (`GET /patch-notes`, decision 243), newest first. */
@@ -948,6 +950,8 @@ export interface WebsiteSettings {
   udt: UdtSettings;
   /** Live data: replay retention (days, 0 = for good) and the delay while humans play. */
   live: { replayDays: number; delaySec: number };
+  /** Live map (decision 341). */
+  spectate?: { enabled: boolean; hz: number };
 }
 
 // --- Bot control center ---------------------------------------------------------------------

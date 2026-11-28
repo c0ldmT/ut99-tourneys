@@ -1,0 +1,203 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import {
+  BridgeConfigSchema,
+  fakeArena,
+  FakeClock,
+  memoryLogger,
+  ModServer,
+  ModSimulator,
+  WebsiteAgent,
+} from '@tourney/bridge';
+import type { LevelPreview, PosSample } from '@tourney/protocol';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SettingsService } from '../src/settings/settings.service.js';
+import { SpectateService } from '../src/spectate/spectate.service.js';
+import { Client, RULES, startApi, startSeason, tournamentBody } from './helpers.js';
+
+const KEY = 'test-shared-key';
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
+});
+
+async function until(cond: () => boolean | Promise<boolean>, ms = 10_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await cond()) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('timeout');
+}
+
+/** A UT installation with the pool's maps (the fake arena under each name). */
+function install(): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'spectate-'));
+  cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'Maps'));
+  for (const m of RULES.mapPool) fs.writeFileSync(path.join(root, 'Maps', `${m}.unr`), fakeArena());
+  return root;
+}
+
+async function setup(env: Record<string, string> = {}) {
+  const clock = new FakeClock();
+  const { api } = await startApi(env, { clock });
+  cleanups.push(() => api.close());
+  const admin = await Client.login(api, 'Boss', true);
+  const { token } = (await admin.post('/agents', { id: 'pi', name: 'Raspberry' })).body;
+  const blog = memoryLogger();
+  const mod = new ModServer({
+    host: '127.0.0.1',
+    port: 0,
+    sharedKey: KEY,
+    log: blog,
+    idleTimeoutMs: 600_000,
+  });
+  await mod.listen();
+  cleanups.push(() => mod.close());
+  const config = BridgeConfigSchema.parse({
+    agentId: 'pi',
+    mod: { host: '127.0.0.1', port: 7790, sharedKey: KEY },
+    server: {
+      id: 'local',
+      name: 'Test server',
+      os: 'linux',
+      installDir: install(),
+      lobbyMap: 'DM-Deck16][',
+      publicAddress: 'ut.test:7777',
+      manage: false,
+    },
+    website: { url: `${api.url.replace('http', 'ws')}/api/agent`, token },
+  });
+  const agent = new WebsiteAgent({
+    config: { ...config, website: config.website! },
+    baseDir: '.',
+    mod,
+    clock,
+    log: blog,
+    memoryOnly: true,
+    timing: { postGameDelayMs: 2_000, simulateDelayMs: 1_000, loadingTimeoutMs: 30_000 },
+  });
+  agent.start();
+  cleanups.push(() => agent.stop());
+  await until(async () => (await admin.get('/agents')).body[0]?.online === true);
+  const players = await Promise.all(['Mario', 'Anna'].map((n) => Client.login(api, n)));
+  await startSeason(admin);
+  const created = await admin.post(
+    '/tournaments',
+    tournamentBody({}, { size: 4, format: 'single' }),
+  );
+  const id: string = created.body.id;
+  for (const p of players) await p.post(`/tournaments/${id}/registration`);
+  const tokens = await Promise.all(players.map(async (p) => (await p.get('/me')).body));
+  const sim = new ModSimulator({
+    host: '127.0.0.1',
+    port: mod.address!.port,
+    sharedKey: KEY,
+    players: tokens.map((t) => ({ token: t.joinToken, name: t.displayName })),
+    clock,
+    log: blog,
+    behaviour: { gameDurationMs: 20_000, scoreIntervalMs: 2_000 },
+  });
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setTimeout(r, 2));
+    await agent.director?.idle();
+  };
+  const run = async (cond: () => Promise<boolean> | boolean, maxSteps = 8_000, step = 250) => {
+    for (let i = 0; i < maxSteps; i++) {
+      await settle();
+      if (i % 4 === 0 && (await cond())) return;
+      clock.advance(step);
+    }
+    throw new Error(`condition not reached\n${blog.lines.slice(-40).join('\n')}`);
+  };
+  return { api, clock, admin, players, agent, id, sim, run, blog };
+}
+
+describe('live map (experimental, decision 341)', () => {
+  it('is off by default: config, endpoints and the bridge know nothing of it', async () => {
+    const env = await setup();
+    const cfg = (await env.players[0]!.get('/config')).body;
+    expect(cfg.spectate).toEqual({ enabled: false, experimental: true });
+    expect((await env.players[0]!.get(`/tournaments/${env.id}/matches/W1-1/tracks`)).status).toBe(
+      404,
+    );
+    expect((await env.players[0]!.req('PUT', '/spectate/settings', { enabled: true })).status).toBe(
+      403,
+    );
+  });
+
+  it('streams positions, serves the map and stores a track per game', async () => {
+    const env = await setup();
+    const { admin, id, api } = env;
+    const set = await admin.req('PUT', '/spectate/settings', { enabled: true, hz: 4 });
+    expect(set.status).toBe(200);
+    expect(set.body).toMatchObject({ enabled: true, hz: 4, experimental: true });
+    expect((await admin.get('/config')).body.spectate.enabled).toBe(true);
+    const svc = api.app.get(SpectateService);
+    const seen: PosSample[] = [];
+    svc.subscribe(id, (s) => seen.push(s));
+
+    await admin.post(`/tournaments/${id}/seed`, { mode: 'auto', rngSeed: 's' });
+    await admin.post(`/tournaments/${id}/run`);
+    env.sim.start();
+    cleanups.push(() => env.sim.stop());
+    // samples of games with a human come 20 s late (like the live state)
+    await env.run(() => seen.length > 3, 4000);
+    const s = seen[0]!;
+    expect(s.tournamentId).toBe(id);
+    expect(s.pawns.length).toBeGreaterThanOrEqual(1);
+    expect(s.humans).toBe(s.pawns.some((p) => !p.bot));
+    expect(s.pawns[0]!.name).toBeTruthy();
+    expect(svc.latestOf(id, s.matchId)).toBeTruthy();
+
+    // the map of the live match, read by the bridge from the installation
+    const lv = await admin.get(`/tournaments/${id}/spectate/level?match=${s.matchId}`);
+    expect(lv.status).toBe(200);
+    const level = lv.body as LevelPreview;
+    expect(level.title).toBe('Demo Arena');
+    expect(level.actors.length).toBeGreaterThan(5);
+
+    // turned off: the bridges are told, the endpoints answer 404
+    await admin.req('PUT', '/spectate/settings', { enabled: false });
+    await until(() => env.sim.received.some((l) => l.t === 'spec' && l.hz === 0));
+    expect((await admin.get(`/tournaments/${id}/spectate/level?match=${s.matchId}`)).status).toBe(
+      404,
+    );
+    await admin.req('PUT', '/spectate/settings', { enabled: true });
+    await until(() => env.sim.received.filter((l) => l.t === 'spec').at(-1)?.hz === 4);
+
+    // a track per game, stored once the game is over (or asked for after it)
+    await env.run(
+      async () => (await admin.get(`/tournaments/${id}`)).body.phase === 'finished',
+      8000,
+      500,
+    );
+    env.clock.advance(60_000);
+    svc.sweep();
+    const list = (await admin.get(`/tournaments/${id}/matches/${s.matchId}/tracks`)).body as {
+      game: number;
+      run: number;
+    }[];
+    expect(list.length).toBeGreaterThanOrEqual(1);
+    const tr = await admin.get(`/tournaments/${id}/matches/${s.matchId}/tracks/${list[0]!.game}/0`);
+    expect(tr.status).toBe(200);
+    expect(tr.body.samples.length).toBeGreaterThan(2);
+    expect(Object.keys(tr.body.players).length).toBeGreaterThanOrEqual(1);
+    expect(RULES.mapPool).toContain(tr.body.map);
+    // the stored track knows its map
+    const again = await admin.get(
+      `/tournaments/${id}/spectate/level?match=${s.matchId}&game=${list[0]!.game}&run=0`,
+    );
+    expect(again.status).toBe(200);
+    // two samples a second at most
+    const secs = (tr.body.samples as number[][]).map((r) => r[0]!);
+    for (let i = 1; i < secs.length; i++)
+      expect(secs[i]! - secs[i - 1]!).toBeGreaterThanOrEqual(0.5);
+    expect(zlib).toBeTruthy();
+    expect(api.app.get(SettingsService).get().spectate.hz).toBe(4);
+  });
+});

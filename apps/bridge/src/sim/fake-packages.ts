@@ -20,7 +20,8 @@ function compactIndex(v: number): Buffer {
   return Buffer.from(out);
 }
 
-class Bytes {
+/** Little-endian byte writer (also used by the fake maps of the live map, fake-level.ts). */
+export class Bytes {
   private parts: Buffer[] = [];
   u8(v: number) {
     this.parts.push(Buffer.from([v & 0xff]));
@@ -71,7 +72,10 @@ export type FakeProp =
   | { name: string; byte: number }
   | { name: string; int: number }
   | { name: string; bool: boolean }
-  | { name: string; object: number };
+  | { name: string; object: number }
+  | { name: string; vector: [number, number, number] }
+  | { name: string; rotator: [number, number, number] }
+  | { name: string; str: string };
 
 interface FakeObject {
   name: string;
@@ -104,7 +108,27 @@ export class FakePackageBuilder {
       if ('bool' in p) b.u8(3 | (p.bool ? 0x80 : 0));
       else if ('byte' in p) b.u8(1).u8(p.byte);
       else if ('int' in p) b.u8(2 | (2 << 4)).i32(p.int);
-      else {
+      else if ('vector' in p)
+        b.u8(10 | (3 << 4))
+          .ci(n('Vector'))
+          .f32(p.vector[0])
+          .f32(p.vector[1])
+          .f32(p.vector[2]);
+      else if ('rotator' in p)
+        b.u8(10 | (3 << 4))
+          .ci(n('Rotator'))
+          .i32(p.rotator[0])
+          .i32(p.rotator[1])
+          .i32(p.rotator[2]);
+      else if ('str' in p) {
+        const text = Buffer.concat([
+          compactIndex(p.str.length + 1),
+          Buffer.from(`${p.str}\0`, 'latin1'),
+        ]);
+        b.u8(13 | (5 << 4))
+          .u8(text.length)
+          .raw(text);
+      } else {
         const ref = compactIndex(p.object);
         b.u8(5 | (5 << 4))
           .u8(ref.length)

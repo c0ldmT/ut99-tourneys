@@ -1,0 +1,463 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { LevelPreviewSchema, type PosSample } from '@tourney/protocol';
+import { AgentConnections } from '../agents/connections.js';
+import { LOGGER, type ApiLogger } from '../common/logger.js';
+import { notFound } from '../common/http.js';
+import { CLOCK, CONFIG, type ApiClock, type ApiConfig } from '../config.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { EventLogService } from '../tournaments/event-log.service.js';
+import { TournamentsService } from '../tournaments/tournaments.service.js';
+
+/** A track keeps two samples a second of the players and one of the monsters. */
+const TRACK_STEP_SEC = 0.5;
+const TRACK_MONSTER_STEP_SEC = 1;
+/** A game (run) without samples for this long is over: its track is stored. */
+const TRACK_IDLE_MS = 45_000;
+/** Asked for a match's tracks: a game without samples this long is over. */
+const TRACK_GAME_OVER_MS = 5_000;
+/** At most this many samples per track (2 a second: 2 hours). */
+const TRACK_MAX = 14_400;
+/** Maps kept in memory (packed). */
+const LEVELS_IN_MEMORY = 8;
+/** A map the server could not read is not asked for again this long. */
+const LEVEL_MISS_MS = 10 * 60_000;
+
+type Listener = (sample: PosSample) => void;
+/** A server and its profile (the map is read from that installation). */
+type Server = { agentId: string; profileId: string };
+
+interface Track {
+  tournamentId: string;
+  matchId: string;
+  game: number;
+  run: number;
+  map?: string;
+  agentId: string;
+  lastAt: number;
+  lastSec: number;
+  lastMonSec: number;
+  players: Record<number, { name: string; side: string | null; bot: boolean }>;
+  /** [sec, i, x, y, z, yaw, i, x, …] */
+  samples: number[][];
+  /** [sec, [id, boss, x, y, z], …] */
+  monsters: [number, ...[string, number, number, number, number][]][];
+}
+
+/** A stored track as the replay endpoint gives it. */
+export interface StoredTrack {
+  v: 1;
+  matchId: string;
+  game: number;
+  run: number;
+  map?: string;
+  agentId: string;
+  players: Track['players'];
+  samples: number[][];
+  monsters: Track['monsters'];
+}
+
+const safe = (s: string) => s.replace(/[^\w.-]/g, '_').slice(0, 96);
+
+/**
+ * Live map (experimental, decision 341): the positions the bridges send (`match.pos`) go to the
+ * browsers that show the map (their own event stream, held back like the live state while a
+ * human plays) and into a track per game (run), stored next to the replays (files in the data
+ * folder: nothing of it is in the database). The maps' geometry comes from the server that
+ * plays them and is kept in the data folder too. With the setting off nothing of this runs.
+ */
+@Injectable()
+export class SpectateService implements OnModuleInit, OnModuleDestroy {
+  private listeners = new Map<string, Set<Listener>>();
+  private latest = new Map<string, PosSample>();
+  private tracks = new Map<string, Track>();
+  /** Stored tracks without a data folder (tests). */
+  private memoryTracks = new Map<string, StoredTrack>();
+  private pending = new Set<NodeJS.Timeout>();
+  private levels = new Map<string, Buffer>();
+  private levelMiss = new Map<string, number>();
+  private levelInflight = new Map<string, Promise<Buffer>>();
+  private timer?: NodeJS.Timeout;
+  private readonly dir?: string;
+
+  constructor(
+    @Inject(CONFIG) config: ApiConfig,
+    @Inject(CLOCK) private readonly clock: ApiClock,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(TournamentsService) private readonly tournaments: TournamentsService,
+    @Inject(EventLogService) private readonly log: EventLogService,
+    @Inject(AgentConnections) private readonly connections: AgentConnections,
+    @Inject(LOGGER) private readonly logger: ApiLogger,
+  ) {
+    if (config.dataDir !== ':memory:') this.dir = path.join(config.dataDir, 'spectate');
+  }
+
+  onModuleInit(): void {
+    this.tournaments.onRemove((t) => this.removeTournament(t.id));
+    this.timer = setInterval(() => this.sweep(), 15_000);
+    this.timer.unref();
+    this.cleanup();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+    for (const t of this.pending) clearTimeout(t);
+    this.pending.clear();
+    for (const k of [...this.tracks.keys()]) this.store(k);
+  }
+
+  enabled(): boolean {
+    return this.settings.get().spectate.enabled;
+  }
+
+  // --- live -------------------------------------------------------------------------------
+
+  /** A sample from a bridge (`match.pos`); ignored while the live map is off. */
+  onPos(agentId: string, sample: PosSample): void {
+    if (!this.enabled()) return;
+    const t = this.tournaments.get(sample.tournamentId);
+    if (!t || !this.tournaments.servesTournament(t, agentId)) return;
+    this.record(sample, agentId);
+    const delay = sample.humans ? this.settings.get().live.delaySec * 1000 : 0;
+    if (delay <= 0) return this.deliver(sample);
+    const timer = setTimeout(() => {
+      this.pending.delete(timer);
+      this.deliver(sample);
+    }, delay);
+    timer.unref?.();
+    this.pending.add(timer);
+  }
+
+  subscribe(tournamentId: string, fn: Listener): () => void {
+    let set = this.listeners.get(tournamentId);
+    if (!set) this.listeners.set(tournamentId, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (!set.size) this.listeners.delete(tournamentId);
+    };
+  }
+
+  /** The newest sample published of a match (or of the tournament's newest match). */
+  latestOf(tournamentId: string, matchId?: string): PosSample | undefined {
+    if (matchId) return this.latest.get(`${tournamentId}|${matchId}`);
+    let last: PosSample | undefined;
+    for (const [k, s] of this.latest)
+      if (k.startsWith(`${tournamentId}|`) && (!last || s.at > last.at)) last = s;
+    return last;
+  }
+
+  private deliver(sample: PosSample): void {
+    if (!this.enabled()) return;
+    this.latest.set(`${sample.tournamentId}|${sample.matchId}`, sample);
+    for (const fn of this.listeners.get(sample.tournamentId) ?? []) {
+      try {
+        fn(sample);
+      } catch {
+        // a broken stream must not affect the others
+      }
+    }
+  }
+
+  // --- tracks -----------------------------------------------------------------------------
+
+  private record(s: PosSample, agentId: string): void {
+    const run = s.run ?? 0;
+    const key = `${s.tournamentId}|${s.matchId}|${s.game}|${run}`;
+    let tr = this.tracks.get(key);
+    if (!tr) {
+      // another game (run) of the match began: the one before is over
+      for (const k of [...this.tracks.keys()])
+        if (k.startsWith(`${s.tournamentId}|${s.matchId}|`)) this.store(k);
+      const cm = this.log.projection(s.tournamentId)?.liveMatches[s.matchId];
+      tr = {
+        tournamentId: s.tournamentId,
+        matchId: s.matchId,
+        game: s.game,
+        run,
+        ...(cm?.map && cm.game === s.game ? { map: cm.map } : {}),
+        agentId,
+        lastAt: 0,
+        lastSec: -Infinity,
+        lastMonSec: -Infinity,
+        players: {},
+        samples: [],
+        monsters: [],
+      };
+      this.tracks.set(key, tr);
+    }
+    tr.lastAt = this.clock.now();
+    if (s.pawns.length && s.sec >= tr.lastSec + TRACK_STEP_SEC && tr.samples.length < TRACK_MAX) {
+      tr.lastSec = s.sec;
+      const row = [s.sec];
+      for (const p of s.pawns) {
+        tr.players[p.i] = { name: p.name, side: p.side, bot: p.bot };
+        row.push(p.i, p.x, p.y, p.z, p.yaw);
+      }
+      tr.samples.push(row);
+    }
+    if (s.monsters?.length && s.sec >= tr.lastMonSec + TRACK_MONSTER_STEP_SEC) {
+      tr.lastMonSec = s.sec;
+      if (tr.monsters.length < TRACK_MAX / 2)
+        tr.monsters.push([
+          s.sec,
+          ...s.monsters.map(
+            (m) =>
+              [m.id, m.boss ? 1 : 0, m.x, m.y, m.z] as [string, number, number, number, number],
+          ),
+        ]);
+    }
+  }
+
+  /** Stores the tracks of games (runs) that got no samples for a while. */
+  sweep(): void {
+    const now = this.clock.now();
+    for (const [k, tr] of [...this.tracks]) if (now - tr.lastAt > TRACK_IDLE_MS) this.store(k);
+  }
+
+  /** Tracks of a match without samples for a few seconds (the game is over): stored now. */
+  private flushIdle(prefix: string): void {
+    const now = this.clock.now();
+    for (const [k, tr] of [...this.tracks])
+      if (k.startsWith(prefix) && now - tr.lastAt > TRACK_GAME_OVER_MS) this.store(k);
+  }
+
+  private store(key: string): void {
+    const tr = this.tracks.get(key);
+    this.tracks.delete(key);
+    if (!tr || !tr.samples.length) return;
+    const out: StoredTrack = {
+      v: 1,
+      matchId: tr.matchId,
+      game: tr.game,
+      run: tr.run,
+      ...(tr.map ? { map: tr.map } : {}),
+      agentId: tr.agentId,
+      players: tr.players,
+      samples: tr.samples,
+      monsters: tr.monsters,
+    };
+    const file = this.trackFile(tr.tournamentId, tr.matchId, tr.game, tr.run);
+    if (!file) {
+      this.memoryTracks.set(key, out);
+      return;
+    }
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(out)));
+    } catch (e) {
+      this.logger.warn(`cannot store a live map track: ${(e as Error).message}`);
+    }
+  }
+
+  /** A stored track (gzip JSON), or undefined. The track of a game still running is stored first. */
+  track(tournamentId: string, matchId: string, game: number, run: number): Buffer | undefined {
+    const key = `${tournamentId}|${matchId}|${game}|${run}`;
+    this.flushIdle(`${tournamentId}|${matchId}|`);
+    const file = this.trackFile(tournamentId, matchId, game, run);
+    if (!file) {
+      const t = this.memoryTracks.get(key);
+      return t ? zlib.gzipSync(JSON.stringify(t)) : undefined;
+    }
+    try {
+      return fs.readFileSync(file);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Which games (runs) of a match have a track. */
+  tracksOf(tournamentId: string, matchId: string): { game: number; run: number }[] {
+    this.flushIdle(`${tournamentId}|${matchId}|`);
+    const out: { game: number; run: number }[] = [];
+    if (!this.dir) {
+      for (const k of this.memoryTracks.keys()) {
+        const [t, m, g, r] = k.split('|');
+        if (t === tournamentId && m === matchId) out.push({ game: Number(g), run: Number(r) });
+      }
+      return out;
+    }
+    const dir = path.join(this.dir, 'tracks', safe(tournamentId));
+    const prefix = `${safe(matchId)}-`;
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        if (!f.startsWith(prefix) || !f.endsWith('.json.gz')) continue;
+        const m = /-(\d+)-(\d+)\.json\.gz$/.exec(f);
+        if (m) out.push({ game: Number(m[1]), run: Number(m[2]) });
+      }
+    } catch {
+      // none yet
+    }
+    return out.sort((a, b) => a.game - b.game || a.run - b.run);
+  }
+
+  private trackFile(tournamentId: string, matchId: string, game: number, run: number) {
+    if (!this.dir) return undefined;
+    return path.join(
+      this.dir,
+      'tracks',
+      safe(tournamentId),
+      `${safe(matchId)}-${game}-${run}.json.gz`,
+    );
+  }
+
+  private removeTournament(tournamentId: string): void {
+    for (const k of [...this.tracks.keys()])
+      if (k.startsWith(`${tournamentId}|`)) this.tracks.delete(k);
+    for (const k of [...this.memoryTracks.keys()])
+      if (k.startsWith(`${tournamentId}|`)) this.memoryTracks.delete(k);
+    for (const k of [...this.latest.keys()])
+      if (k.startsWith(`${tournamentId}|`)) this.latest.delete(k);
+    if (this.dir)
+      fs.rmSync(path.join(this.dir, 'tracks', safe(tournamentId)), {
+        recursive: true,
+        force: true,
+      });
+  }
+
+  /** Deletes tracks older than the replays (setting `live.replayDays`, 0 = keep them). */
+  cleanup(): number {
+    const days = this.settings.get().live.replayDays;
+    if (!days || !this.dir) return 0;
+    const before = this.clock.now() - days * 86_400_000;
+    const root = path.join(this.dir, 'tracks');
+    let n = 0;
+    try {
+      for (const t of fs.readdirSync(root)) {
+        const dir = path.join(root, t);
+        for (const f of fs.readdirSync(dir)) {
+          const file = path.join(dir, f);
+          if (fs.statSync(file).mtimeMs < before) {
+            fs.rmSync(file, { force: true });
+            n++;
+          }
+        }
+        if (!fs.readdirSync(dir).length) fs.rmSync(dir, { recursive: true, force: true });
+      }
+    } catch {
+      // nothing stored yet
+    }
+    return n;
+  }
+
+  // --- maps -------------------------------------------------------------------------------
+
+  /** The map of a live match or a stored track and the servers to ask for it. */
+  mapOf(
+    tournamentId: string,
+    matchId: string,
+    game?: number,
+    run?: number,
+  ): { map: string; agents: Server[] } {
+    const t = this.tournaments.require(tournamentId);
+    const own: Server[] = [
+      { agentId: t.agentId, profileId: t.profileId },
+      ...this.tournaments.lanesOf(t),
+    ];
+    const first = (agentId: string) => [
+      ...own.filter((x) => x.agentId === agentId),
+      ...own.filter((x) => x.agentId !== agentId),
+    ];
+    const cm = this.log.projection(tournamentId)?.liveMatches[matchId];
+    if (cm?.map && (game === undefined || cm.game === game))
+      return { map: cm.map, agents: first(cm.server ?? t.agentId) };
+    if (game !== undefined) {
+      const raw = this.track(tournamentId, matchId, game, run ?? 0);
+      if (raw) {
+        const tr = JSON.parse(zlib.gunzipSync(raw).toString('utf8')) as StoredTrack;
+        if (tr.map) return { map: tr.map, agents: first(tr.agentId) };
+      }
+    }
+    // from the log: the map selected for the game
+    for (const e of [...this.log.load(tournamentId)].reverse())
+      if (
+        e.type === 'match.mapSelected' &&
+        e.data.matchId === matchId &&
+        (game === undefined || e.data.game === game)
+      )
+        return { map: e.data.map, agents: own };
+    throw notFound('live map of {name}', { name: matchId });
+  }
+
+  /** A map's geometry as gzip JSON (`LevelPreview`): memory, data folder or a server. */
+  level(map: string, agents: readonly Server[]): Promise<Buffer> {
+    const key = map.toLowerCase();
+    const mem = this.levels.get(key);
+    if (mem) {
+      this.levels.delete(key);
+      this.levels.set(key, mem);
+      return Promise.resolve(mem);
+    }
+    const running = this.levelInflight.get(key);
+    if (running) return running;
+    const p = this.loadLevel(map, agents).finally(() => this.levelInflight.delete(key));
+    this.levelInflight.set(key, p);
+    return p;
+  }
+
+  private async loadLevel(map: string, agents: readonly Server[]): Promise<Buffer> {
+    const key = map.toLowerCase();
+    const file = this.dir ? path.join(this.dir, 'levels', `${safe(key)}.json.gz`) : undefined;
+    let gz: Buffer | undefined;
+    if (file)
+      try {
+        gz = fs.readFileSync(file);
+      } catch {
+        gz = undefined;
+      }
+    if (!gz) {
+      if ((this.levelMiss.get(key) ?? 0) > this.clock.now())
+        throw notFound('live map of {name}', { name: map });
+      gz = await this.askLevel(map, agents);
+      if (file)
+        try {
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, gz);
+        } catch (e) {
+          this.logger.warn(`cannot keep a live map: ${(e as Error).message}`);
+        }
+    }
+    this.levels.set(key, gz);
+    for (const k of this.levels.keys()) {
+      if (this.levels.size <= LEVELS_IN_MEMORY) break;
+      this.levels.delete(k);
+    }
+    return gz;
+  }
+
+  private async askLevel(map: string, agents: readonly Server[]): Promise<Buffer> {
+    const asked = new Set<string>();
+    for (const { agentId, profileId } of agents) {
+      if (asked.has(agentId) || !this.connections.isOnline(agentId)) continue;
+      asked.add(agentId);
+      let msg;
+      try {
+        msg = await this.connections.request(
+          agentId,
+          { type: 'asset.request', payload: { kind: 'level', profileId, map } },
+          30_000,
+        );
+      } catch (e) {
+        this.logger.debug(`live map ${map}: ${(e as Error).message}`);
+        continue;
+      }
+      if (msg.type !== 'asset.data') continue;
+      const d = msg.payload;
+      if (!d.ok || !d.level) {
+        this.logger.info(`live map ${map}: ${d.error ?? 'not available'}`);
+        if (d.missing) this.levelMiss.set(map.toLowerCase(), this.clock.now() + LEVEL_MISS_MS);
+        continue;
+      }
+      try {
+        const json = zlib.inflateSync(Buffer.from(d.level, 'base64')).toString('utf8');
+        const level = LevelPreviewSchema.parse(JSON.parse(json));
+        return zlib.gzipSync(JSON.stringify(level));
+      } catch (e) {
+        this.logger.warn(`live map ${map}: bad answer (${(e as Error).message.slice(0, 200)})`);
+      }
+    }
+    throw notFound('live map of {name}', { name: map });
+  }
+}

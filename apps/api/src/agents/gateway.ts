@@ -16,6 +16,7 @@ import { ACTIVE_PHASES, TournamentsService } from '../tournaments/tournaments.se
 import { ServerProblems } from '../admin/problems.js';
 import { AgentsService } from './agents.service.js';
 import { AgentConnections } from './connections.js';
+import { SpectateService } from '../spectate/spectate.service.js';
 
 export const AGENT_PATH = '/api/agent';
 
@@ -37,6 +38,7 @@ export class AgentGateway {
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(LOGGER) private readonly logger: ApiLogger,
     @Inject(ServerProblems) private readonly problems: ServerProblems,
+    @Inject(SpectateService) private readonly spectate: SpectateService,
   ) {
     this.connections.onChange((agentId, online) => {
       for (const t of this.tournaments.byAgent(agentId)) {
@@ -251,6 +253,10 @@ export class AgentGateway {
         this.hub.publish(t.id, { type: 'state', data: state }, delay);
         return;
       }
+      case 'match.pos':
+        // Live map (experimental, decision 341).
+        this.spectate.onPos(agentId, msg.payload);
+        return;
       case 'agent.log': {
         const line = `agent ${agentId}: ${msg.payload.message}`;
         if (msg.payload.level === 'error') this.logger.error(line);

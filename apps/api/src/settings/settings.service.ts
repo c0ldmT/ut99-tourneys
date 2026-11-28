@@ -6,6 +6,7 @@ import { invalidInput } from '../common/http.js';
 import { CLOCK, type ApiClock } from '../config.js';
 import { DB, type Db } from '../db/database.js';
 import { settings } from '../db/schema.js';
+import { SpectateSettingsSchema, type SpectateSettings } from '../spectate/spectate.js';
 
 /**
  * Website settings (admin page "Settings"), one JSON value per key. Unknown or broken values fall
@@ -276,6 +277,8 @@ export const WebsiteSettingsSchema = z.object({
   udt: UdtSettingsSchema.default(UdtSettingsSchema.parse({})),
   live: LiveSettingsSchema.default(LiveSettingsSchema.parse({})),
   moderation: ModerationSettingsSchema.default(ModerationSettingsSchema.parse({})),
+  /** Live map (experimental, decision 341). */
+  spectate: SpectateSettingsSchema.default(SpectateSettingsSchema.parse({})),
 });
 export type WebsiteSettings = z.infer<typeof WebsiteSettingsSchema>;
 
@@ -317,7 +320,9 @@ export class SettingsService {
     const udt = UdtSettingsSchema.safeParse(raw['udt'] ?? {});
     const live = LiveSettingsSchema.safeParse(raw['live'] ?? {});
     const moderation = ModerationSettingsSchema.safeParse(raw['moderation'] ?? {});
+    const spectate = SpectateSettingsSchema.safeParse(raw['spectate'] ?? {});
     return {
+      spectate: spectate.success ? spectate.data : SpectateSettingsSchema.parse({}),
       moderation: moderation.success ? moderation.data : ModerationSettingsSchema.parse({}),
       live: live.success ? live.data : LiveSettingsSchema.parse({}),
       udt: udt.success ? udt.data : UdtSettingsSchema.parse({}),
@@ -385,6 +390,14 @@ export class SettingsService {
     const next = LiveSettingsSchema.safeParse({ ...this.get().live, ...value });
     if (!next.success) throw invalidInput(next.error);
     this.put('live', next.data);
+    return this.get();
+  }
+
+  /** Live map (decision 341); the spectate controller tells the running servers. */
+  setSpectate(value: Partial<SpectateSettings>): WebsiteSettings {
+    const next = SpectateSettingsSchema.safeParse({ ...this.get().spectate, ...value });
+    if (!next.success) throw invalidInput(next.error);
+    this.put('spectate', next.data);
     return this.get();
   }
 

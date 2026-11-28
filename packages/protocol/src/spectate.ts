@@ -1,0 +1,196 @@
+import { z } from 'zod';
+import { Id } from './domain.js';
+
+/**
+ * Live map (experimental, decision 341): where the players, bots and monsters of a game are, a
+ * few times a second, and the map's geometry for the website's live map. Everything of the
+ * feature's protocol lives here; the unions in mod.ts and agent.ts only list these parts.
+ */
+
+const str = (max = 64) => z.string().max(max);
+const int = z.number().int();
+
+/** Samples per second the bridge asks the mod for (website setting). */
+export const SPECTATE_HZ_MIN = 1;
+export const SPECTATE_HZ_MAX = 10;
+
+// --- Mod -> Bridge ----------------------------------------------------------------------------
+
+/**
+ * Mod 0.24.0: a player or bot of the live data (`i` = its statistics slot, after its `lr` line):
+ * position in Unreal units, view yaw and pitch (0-255 for a full turn), velocity, flags (1
+ * falling, 2 swimming, 4 firing, 8 ducking). Only while alive.
+ */
+export const ModPawnPosSchema = z.object({
+  t: z.literal('pp'),
+  mid: str(16),
+  g: int.positive(),
+  n: int.min(0).max(2),
+  i: int.nonnegative().max(63),
+  x: int,
+  y: int,
+  z: int,
+  yw: int.min(0).max(255),
+  pi: int.min(0).max(255),
+  vx: int,
+  vy: int,
+  vz: int,
+  f: int.nonnegative(),
+});
+
+/**
+ * Mod 0.24.0, Monster Hunt: a monster (at most 24 per sample, those with an enemy and bosses
+ * first): its actor name (unique in the level), class, position, yaw, boss, health.
+ */
+export const ModMonsterPosSchema = z.object({
+  t: z.literal('mp'),
+  mid: str(16),
+  g: int.positive(),
+  n: int.min(0).max(2),
+  id: str(32),
+  c: str(24),
+  x: int,
+  y: int,
+  z: int,
+  yw: int.min(0).max(255),
+  b: z.boolean(),
+  h: int,
+});
+
+// --- Bridge -> Mod ----------------------------------------------------------------------------
+
+/**
+ * Part of the snapshot while the live map is on: `hz` samples a second. Without the line in a
+ * snapshot the mod sends no positions (also mods before 0.24.0, which ignore it).
+ */
+export const ModSpectateSchema = z.object({
+  t: z.literal('spec'),
+  hz: int.min(0).max(SPECTATE_HZ_MAX),
+});
+
+// --- Bridge -> Website ------------------------------------------------------------------------
+
+/**
+ * One sample of a game (run): players and bots by statistics slot (`i`, as in `match.state`
+ * once the roster names it), monsters by id. Positions in Unreal units, yaw/pitch 0-255.
+ */
+export const PosSampleSchema = z.object({
+  tournamentId: Id,
+  matchId: Id,
+  game: z.number().int().positive(),
+  run: z.number().int().min(1).max(2).optional(),
+  /** Unix ms and seconds since the game (run) went live (tenths). */
+  at: z.number().int(),
+  sec: z.number().nonnegative(),
+  /** A human plays: the website holds the positions back like the live state. */
+  humans: z.boolean(),
+  pawns: z
+    .array(
+      z.object({
+        i: z.number().int().nonnegative().max(63),
+        /** Name and side (entrant id) as in the live state. */
+        name: z.string().max(64),
+        side: Id.nullable(),
+        bot: z.boolean(),
+        x: z.number().int(),
+        y: z.number().int(),
+        z: z.number().int(),
+        yaw: z.number().int().min(0).max(255),
+        pitch: z.number().int().min(0).max(255),
+        vx: z.number().int(),
+        vy: z.number().int(),
+        vz: z.number().int(),
+        flags: z.number().int().nonnegative(),
+      }),
+    )
+    .max(64),
+  monsters: z
+    .array(
+      z.object({
+        id: z.string().max(32),
+        cls: z.string().max(24),
+        x: z.number().int(),
+        y: z.number().int(),
+        z: z.number().int(),
+        yaw: z.number().int().min(0).max(255),
+        boss: z.boolean(),
+        health: z.number().int(),
+      }),
+    )
+    .max(64)
+    .optional(),
+});
+export type PosSample = z.infer<typeof PosSampleSchema>;
+
+/** Kinds of the map's actors the live map shows. */
+export const LevelActorKindSchema = z.enum([
+  'start',
+  'weapon',
+  'ammo',
+  'health',
+  'keg',
+  'armor',
+  'pads',
+  'belt',
+  'amp',
+  'boots',
+  'invis',
+  'redeemer',
+  'teleporter',
+  'lift',
+  'nav',
+]);
+export type LevelActorKind = z.infer<typeof LevelActorKindSchema>;
+
+/**
+ * A map's geometry (read by the bridge from the .unr, decision 341). Binary parts are base64
+ * (little endian): `points` f32 x, y, z per point; `polys` u32 per polygon: surface index, vertex
+ * count n, then n point indices (a convex fan, the order UT draws it). `surfs`: per BSP surface
+ * the texture (index into `textures`, -1 none), UT's poly flags, normal, texture axes, base point
+ * and pan (texture coordinates: u = (p - base) · tu + panU, divided by the texture's width). The
+ * sky box and polygons in sky zones are left out. `play`: the box of the places players reach
+ * (player starts, items, paths), with a margin.
+ */
+export const LevelPreviewSchema = z.object({
+  map: z.string().max(64),
+  title: z.string().max(128).optional(),
+  author: z.string().max(128).optional(),
+  points: z.string().max(4_000_000),
+  polys: z.string().max(4_000_000),
+  surfs: z
+    .array(
+      z.object({
+        t: z.number().int().min(-1),
+        f: z.number().int(),
+        n: z.tuple([z.number(), z.number(), z.number()]),
+        u: z.tuple([z.number(), z.number(), z.number()]),
+        v: z.tuple([z.number(), z.number(), z.number()]),
+        b: z.tuple([z.number(), z.number(), z.number()]),
+        pu: z.number().int(),
+        pv: z.number().int(),
+      }),
+    )
+    .max(60_000),
+  textures: z.array(z.string().max(128)).max(4000),
+  actors: z
+    .array(
+      z.object({
+        kind: LevelActorKindSchema,
+        cls: z.string().max(64),
+        x: z.number().int(),
+        y: z.number().int(),
+        z: z.number().int(),
+        yaw: z.number().int().min(0).max(255),
+      }),
+    )
+    .max(5000),
+  bounds: z.object({
+    min: z.tuple([z.number(), z.number(), z.number()]),
+    max: z.tuple([z.number(), z.number(), z.number()]),
+  }),
+  play: z.object({
+    min: z.tuple([z.number(), z.number(), z.number()]),
+    max: z.tuple([z.number(), z.number(), z.number()]),
+  }),
+});
+export type LevelPreview = z.infer<typeof LevelPreviewSchema>;

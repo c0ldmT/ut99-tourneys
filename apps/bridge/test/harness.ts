@@ -65,6 +65,7 @@ export async function setup(opts: {
   betWindowSec?: number;
   antiIdle?: number;
   skillCurve?: boolean;
+  spectateHz?: number;
 }) {
   const clock = new FakeClock();
   const log = memoryLogger();
@@ -93,6 +94,7 @@ export async function setup(opts: {
       ...(opts.betWindowSec ? { betWindowSec: opts.betWindowSec } : {}),
       ...(opts.antiIdle !== undefined ? { antiIdle: opts.antiIdle } : {}),
       ...(opts.skillCurve !== undefined ? { skillCurve: opts.skillCurve } : {}),
+      ...(opts.spectateHz ? { spectateHz: opts.spectateHz } : {}),
       timing: {
         postGameDelayMs: 2_000,
         simulateDelayMs: 1_000,

@@ -17,6 +17,8 @@ import { LiveBoard, type LiveSide } from '../components/live-board';
 import { MomentumChart, type RaceLine } from '../components/momentum-chart';
 import { DamageItems, type CompareRow, type SideTotals } from '../components/damage-items';
 import { RacePanel } from '../components/race-panel';
+import { LiveMap } from '../components/live-map';
+import { Auth } from '../core/auth';
 import { mmss, sideSum, withKills } from '../core/live';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -91,6 +93,7 @@ const SUM_KEYS = [
     RacePanel,
     TraitLog,
     NgTemplateOutlet,
+    LiveMap,
   ],
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -210,6 +213,22 @@ const SUM_KEYS = [
               <app-live-board [players]="st.players" [sides]="liveSides()" [race]="race()" />
             }
           }
+          @if (v.game && spectate() && t(); as tt) {
+            <!-- Live map (experimental, decision 341): live, or the stored track of the game. -->
+            @defer (on viewport) {
+              <na-live-map
+                [tournamentId]="tt.id"
+                [matchId]="d.matchId"
+                [game]="v.game.game"
+                [live]="!!v.game.live"
+                [sides]="d.entrants"
+                [delaySec]="snapshot()?.delaySec ?? 0"
+              />
+            } @placeholder {
+              <div class="lmap-ph"></div>
+            }
+          }
+
           @if (v.game?.live) {
             <ng-container *ngTemplateOutlet="extras; context: { $implicit: v, d: d }" />
           }
@@ -404,6 +423,9 @@ const SUM_KEYS = [
     </ng-template>
   `,
   styles: `
+    .lmap-ph {
+      min-height: 240px;
+    }
     .mhead {
       display: flex;
       align-items: center;
@@ -663,6 +685,9 @@ export class MatchPage {
   readonly id = input.required<string>();
   readonly matchId = input.required<string>();
   protected readonly t = signal<TournamentDetail | null>(null);
+  /** Live map (decision 341) switched on. */
+  protected readonly spectate = computed(() => !!this.auth.config().spectate?.enabled);
+  private readonly auth = inject(Auth);
   protected readonly d = signal<MatchDetailView | null>(null);
   protected readonly bets = signal<BetMatchView | null>(null);
   protected readonly tab = signal<string>('');

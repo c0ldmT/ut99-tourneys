@@ -43,6 +43,7 @@ export const ERRORS_DE: Record<string, string> = {
   'agent {id} is not connected': 'Server {id} ist nicht verbunden.',
   'agent {id} did not answer {command}': 'Server {id} hat auf {command} nicht geantwortet.',
   '3D preview of {name} not found': '3D-Vorschau für {name} nicht gefunden.',
+  'live map of {name} not found': 'Keine Live-Karte für {name}.',
   'agent {agentId} is offline': 'Server {agentId} ist offline.',
   'agent {agentId} is busy with {name}': 'Server {agentId} ist mit {name} beschäftigt.',
   'no free server in the pool': 'Kein freier Server im Pool.',

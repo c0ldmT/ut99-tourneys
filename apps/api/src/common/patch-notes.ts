@@ -22,6 +22,27 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 341,
+    date: '2026-11-28',
+    mod: '0.24.0',
+    en: {
+      title: 'Live map (experimental)',
+      items: [
+        'Once switched on in the settings, the match page shows the map from above with everybody moving on it: team colours, where they look, who fires; in Monster Hunt also the monsters.',
+        'Live a few times a second (20 s late while a human plays, like the live state) and after each game as a replay with play, speed and time.',
+        'It is new and marked experimental: positions can lag or be missing on some maps.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte (experimentell)',
+      items: [
+        'Sobald sie in den Einstellungen eingeschaltet ist, zeigt die Matchseite die Map von oben mit allen Spielern darauf: Teamfarben, Blickrichtung, wer schießt; im Monster Hunt auch die Monster.',
+        'Live mehrmals pro Sekunde (20 s verzögert, solange ein Mensch spielt, wie die Live-Daten) und nach jedem Spiel als Wiedergabe mit Abspielen, Tempo und Zeit.',
+        'Sie ist neu und als experimentell markiert: Auf manchen Maps können Positionen hängen oder fehlen.',
+      ],
+    },
+  },
+  {
     id: 340,
     date: '2026-11-27',
     en: {

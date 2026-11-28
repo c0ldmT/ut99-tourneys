@@ -8,6 +8,7 @@ export * from './mod-server.js';
 export * from './director.js';
 export * from './sim/mod-simulator.js';
 export * from './sim/fake-packages.js';
+export * from './sim/fake-level.js';
 export * from './ut99/ini.js';
 export * from './ut99/inventory.js';
 export * from './ut99/look-preview.js';
