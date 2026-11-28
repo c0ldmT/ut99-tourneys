@@ -6,18 +6,34 @@
 // line nothing of this runs and nothing is sent.
 // Mod 0.25.0: shots. A firing pawn sends its weapon and, with an instant hit weapon, where its
 // aim hits (traced from the eyes); flying projectiles go out in pj lines.
+// Mod 0.26.0: movers (lifts, doors) that moved since they were last sent go out in mv lines,
+// and every 5 s those away from their first key again (for viewers who just came).
 //=============================================================================
 class TourneyTracker extends Info;
 
 const MAXMON = 24;   // monster lines per sample
 const MAXPROJ = 16;  // projectiles per sample
 const PULSEBEAM = 810; // reach of the pulse gun's beam (10 bolts of 81 units)
+const MAXMOVERS = 128; // movers followed in a level
+const MAXMV = 24;      // mover entries per sample
 const PROJTEXT = 180; // characters of projectiles per pj line (the line stays below 255 bytes)
 
 var TourneyCore Core;
 var TourneyMsg Msg;   // own line builder (the core's is not touched)
 var int Samples;
 var int SampleHz;     // samples a second (the timer restarts only when it changes)
+var Mover MvActor[128];
+var int MvX[128];     // each mover's pose as it was last sent (rounded as on the line)
+var int MvY[128];
+var int MvZ[128];
+var int MvP[128];
+var int MvW[128];
+var int MvR[128];
+var int MvCount;
+var int MvTick;
+var int MvNext;       // where the next sample goes on (more than MAXMV movers moving)
+var bool bMvRefresh;
+var bool bMoversListed;
 
 function Init(TourneyCore C, int Hz)
 {
@@ -54,6 +70,7 @@ event Timer()
 	if (Core.LiveRun() > 0 && (Samples & 1) == 0)
 		SendMonsters();
 	SendProjectiles();
+	SendMovers();
 }
 
 // Position (Unreal units), view (yaw and pitch, 0-255 for a full turn), velocity and flags:
@@ -254,6 +271,146 @@ function SendProjectiles()
 	}
 	if (Text != "")
 		SendProjLine(k, Text);
+}
+
+// The level's movers, once: hidden ones left out (the server moved them out of the way), and
+// those whose name does not fit the line. As sent: their first key, which is where the website
+// draws them (the game starts most there; the others go out with the first sample).
+function ListMovers()
+{
+	local Mover M;
+	local vector L;
+	local rotator R;
+
+	bMoversListed = True;
+	MvCount = 0;
+	foreach AllActors(class'Mover', M)
+	{
+		if (MvCount >= MAXMOVERS)
+			break;
+		if ((M.bHidden && !M.bCollideActors) || !NameOk(string(M.Name)))
+			continue;
+		MvActor[MvCount] = M;
+		L = M.BasePos + M.KeyPos[0];
+		R = M.BaseRot + M.KeyRot[0];
+		MvX[MvCount] = int(L.X);
+		MvY[MvCount] = int(L.Y);
+		MvZ[MvCount] = int(L.Z);
+		MvP[MvCount] = R.Pitch & 65535;
+		MvW[MvCount] = R.Yaw & 65535;
+		MvR[MvCount] = R.Roll & 65535;
+		MvCount++;
+	}
+}
+
+// Letters, digits, "_", "." and "-" only, at most 32 (the line's format, one byte each).
+function bool NameOk(string S)
+{
+	local int i, A;
+
+	if (S == "" || Len(S) > 32)
+		return false;
+	for (i = 0; i < Len(S); i++)
+	{
+		A = Asc(Mid(S, i, 1));
+		if ((A >= 48 && A <= 57) || (A >= 65 && A <= 90) || (A >= 97 && A <= 122))
+			continue;
+		if (A != 95 && A != 46 && A != 45)
+			return false;
+	}
+	return true;
+}
+
+// Movers whose pose (rounded as sent) changed since they were last sent, at most MAXMV a
+// sample, taking turns from where the last sample stopped; every 5 s (until a sample got
+// round all of them) also those away from their first key. Each: actor name, location,
+// rotation 0-65535; several mv lines per sample (k counts them). Nothing while the link is
+// down (a line lost there would never be repaired).
+function SendMovers()
+{
+	local Mover M;
+	local int i, j, Sent, k, Px, Py, Pz, Rp, Ry, Rr;
+	local string Text, One;
+	local vector L;
+	local rotator B;
+
+	if (!bMoversListed)
+		ListMovers();
+	if (MvCount == 0 || !Core.Link.bOpen)
+		return;
+	MvTick++;
+	if (MvTick >= Max(1, 5 * SampleHz))
+	{
+		MvTick = 0;
+		bMvRefresh = True;
+	}
+	for (j = 0; j < MvCount; j++)
+	{
+		if (Sent >= MAXMV)
+			break;
+		i = MvNext + j;
+		if (i >= MvCount)
+			i -= MvCount;
+		M = MvActor[i];
+		if (M == None || M.bDeleteMe)
+			continue;
+		Px = int(M.Location.X);
+		Py = int(M.Location.Y);
+		Pz = int(M.Location.Z);
+		Rp = M.Rotation.Pitch & 65535;
+		Ry = M.Rotation.Yaw & 65535;
+		Rr = M.Rotation.Roll & 65535;
+		if (Px == MvX[i] && Py == MvY[i] && Pz == MvZ[i] && Rp == MvP[i] && Ry == MvW[i] && Rr == MvR[i])
+		{
+			if (!bMvRefresh)
+				continue;
+			L = M.BasePos + M.KeyPos[0];
+			B = M.BaseRot + M.KeyRot[0];
+			if (Px == int(L.X) && Py == int(L.Y) && Pz == int(L.Z) && Rp == (B.Pitch & 65535)
+				&& Ry == (B.Yaw & 65535) && Rr == (B.Roll & 65535))
+				continue;
+		}
+		One = string(M.Name) @ Px @ Py @ Pz @ Rp @ Ry @ Rr;
+		if (Text != "" && Len(Text) + Len(One) + 1 > PROJTEXT)
+		{
+			SendMoverLine(k, Text);
+			k++;
+			Text = "";
+		}
+		if (Text == "")
+			Text = One;
+		else
+			Text = Text $ ";" $ One;
+		MvX[i] = Px;
+		MvY[i] = Py;
+		MvZ[i] = Pz;
+		MvP[i] = Rp;
+		MvW[i] = Ry;
+		MvR[i] = Rr;
+		Sent++;
+	}
+	if (j < MvCount)
+	{
+		// the next sample goes on from here
+		MvNext = MvNext + j;
+		if (MvNext >= MvCount)
+			MvNext -= MvCount;
+	}
+	else
+		bMvRefresh = False;
+	if (Text != "")
+		SendMoverLine(k, Text);
+}
+
+function SendMoverLine(int k, string Text)
+{
+	Msg.Begin("mv");
+	Msg.AddStr("mid", Core.MatchId);
+	Msg.AddInt("g", Core.GameNo);
+	Msg.AddInt("n", Core.LiveRun());
+	Msg.AddInt("k", k);
+	Msg.AddStr("m", Text);
+	Core.Link.SendLine(Msg.Finish());
 }
 
 function SendProjLine(int k, string Text)
