@@ -13,10 +13,12 @@ import {
   DirectionalLight,
   FrontSide,
   Group,
+  InstancedMesh,
   LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  Object3D,
   PerspectiveCamera,
   RepeatWrapping,
   Scene,
@@ -34,13 +36,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { levelBatches, overview, toThree } from './live-3d-geometry';
 import { Model } from './look-render';
 import type { MeshPreview } from './types';
-import type { Dot } from './live-map';
+import { SHOT_SIZE, type Dot, type Shot } from './live-map';
 
 /**
  * Live map in 3D (experimental, decision 342): the level's BSP with its textures, everybody as a
  * figure in team colours (view, firing, name), monsters as balls. Cameras: auto (the liveliest
- * player), follow one, through one's eyes, free (orbit). Simplified: no light of the map (an even
- * light from above), no lifts and doors (they are brushes outside the BSP), no shots or effects.
+ * player), follow one, through one's eyes, free (orbit). Since 343 the map's own light, since 344
+ * the UT models, since 347 shots (beams of instant hit weapons, projectiles). Simplified: no lifts
+ * and doors (they are brushes outside the BSP), no effects.
  * Loaded on demand (three.js is a separate chunk).
  */
 
@@ -78,6 +81,8 @@ interface Figure {
   body: Mesh;
   visor: Mesh;
   flash: Mesh;
+  /** The aim of an instant hit weapon while firing (mod 0.25.0), in the scene, not the group. */
+  beam: Mesh;
   label?: Sprite;
   colour: string;
   name: string;
@@ -125,6 +130,14 @@ export class Live3D {
   private readonly visorGeo = new ConeGeometry(7, 22, 10);
   private readonly flashGeo = new CylinderGeometry(1.5, 1.5, 160, 6);
   private readonly ballGeo = new SphereGeometry(1, 12, 10);
+  /** A beam of length 1 along +y from its base (scaled to the hit). */
+  private readonly beamGeo = new CylinderGeometry(1.6, 1.6, 1, 6).translate(0, 0.5, 0);
+  private readonly shots: InstancedMesh;
+  private readonly up = new Vector3(0, 1, 0);
+  private readonly from = new Vector3();
+  private readonly to = new Vector3();
+  private readonly dummy = new Object3D();
+  private readonly shotColour = new Color();
   private mode: CamMode = 'auto';
   private target = '';
   private autoSince = 0;
@@ -164,6 +177,14 @@ export class Live3D {
     const sun = new DirectionalLight(0xffffff, 1.4);
     sun.position.set(0.35, 1, 0.2);
     this.scene.add(sun);
+    const shotMat = new MeshBasicMaterial({ color: colors.text });
+    this.disposables.push(shotMat);
+    this.shots = new InstancedMesh(this.ballGeo, shotMat, 32);
+    this.shots.frustumCulled = false;
+    // colours per ball from the start (the shader is built with them), all hidden
+    this.placeShots([]);
+    for (let i = 0; i < this.shots.count; i++) this.shots.setColorAt(i, this.shotColour);
+    this.scene.add(this.shots);
     this.buildLevel(level, textureUrl);
     const view = overview(level);
     this.camera.position.set(...view.eye);
@@ -201,15 +222,19 @@ export class Live3D {
   }
 
   /** Moves the figures to `dots` and draws a frame. */
-  render(dots: readonly Dot[], now: number, dt: number): void {
+  render(dots: readonly Dot[], now: number, dt: number, shots: readonly Shot[] = []): void {
     const seen = new Set<string>();
     for (const d of dots) {
       seen.add(d.key);
-      this.place(this.figure(d), d, dt);
+      const f = this.figure(d);
+      this.place(f, d, dt);
+      this.aimBeam(f, d, now);
     }
+    this.placeShots(shots);
     for (const [k, f] of this.figures)
       if (!seen.has(k)) {
         this.scene.remove(f.group);
+        this.scene.remove(f.beam);
         f.label?.material.map?.dispose();
         f.label?.material.dispose();
         this.figures.delete(k);
@@ -233,7 +258,9 @@ export class Live3D {
       f.label?.material.dispose();
     }
     for (const d of this.disposables) d.dispose();
-    for (const g of [this.bodyGeo, this.visorGeo, this.flashGeo, this.ballGeo]) g.dispose();
+    for (const g of [this.bodyGeo, this.visorGeo, this.flashGeo, this.ballGeo, this.beamGeo])
+      g.dispose();
+    this.shots.dispose();
     this.renderer.dispose();
   }
 
@@ -349,7 +376,10 @@ export class Live3D {
     const f = this.figures.get(d.key);
     const colour = this.colourOf(d);
     if (f && f.colour === colour && f.name === d.name) return f;
-    if (f) this.scene.remove(f.group);
+    if (f) {
+      this.scene.remove(f.group);
+      this.scene.remove(f.beam);
+    }
     const mat = new MeshLambertMaterial({ color: colour });
     const flashMat = new MeshBasicMaterial({
       color: this.colors.text,
@@ -374,7 +404,17 @@ export class Live3D {
     flash.position.set(RADIUS + 90, EYE - 12, 0);
     flash.visible = false;
     group.add(flash);
-    const fig: Figure = { group, body, visor, flash, colour, name: d.name };
+    const beamMat = new MeshBasicMaterial({
+      color: colour,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    });
+    this.disposables.push(beamMat);
+    const beam = new Mesh(this.beamGeo, beamMat);
+    beam.visible = false;
+    this.scene.add(beam);
+    const fig: Figure = { group, body, visor, flash, beam, colour, name: d.name };
     if (!d.monster) {
       fig.label = this.label(d.name, colour);
       fig.label.position.set(0, HALF_HEIGHT + 34, 0);
@@ -383,6 +423,48 @@ export class Live3D {
     this.scene.add(group);
     this.figures.set(d.key, fig);
     return fig;
+  }
+
+  /** The beam from the eyes to where an instant hit weapon aims (mod 0.25.0). */
+  private aimBeam(f: Figure, d: Dot, now: number): void {
+    const hit = d.firing && !d.monster ? d.hit : undefined;
+    if (!hit) {
+      f.beam.visible = false;
+      return;
+    }
+    this.from.set(...toThree(d.x, d.y, d.z + EYE - 6));
+    this.to.set(...toThree(hit.x, hit.y, hit.z));
+    const len = this.from.distanceTo(this.to);
+    if (len < 1) {
+      f.beam.visible = false;
+      return;
+    }
+    f.beam.position.copy(this.from);
+    f.beam.quaternion.setFromUnitVectors(this.up, this.to.sub(this.from).divideScalar(len));
+    const w = d.weapon === 's' ? 2 : 1;
+    f.beam.scale.set(w, len, w);
+    (f.beam.material as MeshBasicMaterial).opacity = 0.45 + 0.4 * Math.abs(Math.sin(now / 45));
+    f.beam.visible = true;
+  }
+
+  /** Projectiles in flight as glowing balls in the shooter's colour (mod 0.25.0). */
+  private placeShots(shots: readonly Shot[]): void {
+    const n = Math.min(shots.length, this.shots.count);
+    for (let i = 0; i < n; i++) {
+      const p = shots[i]!;
+      this.dummy.position.set(...toThree(p.x, p.y, p.z));
+      this.dummy.scale.setScalar(7 * (SHOT_SIZE[p.k] ?? 0.8));
+      this.dummy.updateMatrix();
+      this.shots.setMatrixAt(i, this.dummy.matrix);
+      this.shotColour.set(p.owner ? this.colourOf(p.owner) : this.colors.monster);
+      this.shots.setColorAt(i, this.shotColour);
+    }
+    // hide the rest
+    this.dummy.scale.setScalar(0);
+    this.dummy.updateMatrix();
+    for (let i = n; i < this.shots.count; i++) this.shots.setMatrixAt(i, this.dummy.matrix);
+    this.shots.instanceMatrix.needsUpdate = true;
+    if (this.shots.instanceColor) this.shots.instanceColor.needsUpdate = true;
   }
 
   private label(text: string, colour: string): Sprite {

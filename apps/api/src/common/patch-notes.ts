@@ -22,6 +22,23 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 347,
+    date: '2026-11-28',
+    mod: '0.25.0',
+    en: {
+      title: 'Live map: shots',
+      items: [
+        "The live map shows shots in 2D and 3D: beams of shock rifle, sniper, minigun, enforcer and pulse gun in the shooter's colour, and rockets, grenades, flak and other projectiles in flight.",
+      ],
+    },
+    de: {
+      title: 'Live-Karte: Schüsse',
+      items: [
+        'Die Live-Karte zeigt Schüsse in 2D und 3D: Strahlen von Shock Rifle, Sniper, Minigun, Enforcer und Pulse Gun in der Farbe des Schützen sowie fliegende Raketen, Granaten, Flak und andere Geschosse.',
+      ],
+    },
+  },
+  {
     id: 346,
     date: '2026-11-28',
     en: {

@@ -431,6 +431,7 @@ export class ModSimulator {
     const n = this.race?.n ?? 0;
     const who = this.gamePlayers(this.race?.rs);
     const t = this.o.clock.now() / 1000;
+    const shots: string[] = [];
     who.forEach((p, i) => {
       const r = 700 + 250 * (i % 4);
       const a = t * (0.4 + 0.05 * i) + i * 1.3;
@@ -438,6 +439,8 @@ export class ModSimulator {
       const x = Math.round((upper ? 1500 : 0) + Math.cos(a) * (upper ? 300 : r));
       const y = Math.round((upper ? 1500 : 0) + Math.sin(a) * (upper ? 300 : r));
       const yaw = Math.round(((((a + Math.PI / 2) / (2 * Math.PI)) * 256) % 256) + 256) % 256;
+      const dir = a + Math.PI / 2;
+      const firing = i < 2 && Math.floor(t) % 3 === i;
       this.send({
         t: 'pp',
         mid: m.mid,
@@ -452,10 +455,28 @@ export class ModSimulator {
         vx: Math.round(-Math.sin(a) * 300),
         vy: Math.round(Math.cos(a) * 300),
         vz: 0,
-        f: i === 0 && Math.floor(t) % 3 === 0 ? 4 : 0,
+        f: firing ? 4 : 0,
+        // shots (mod 0.25.0): the first one shocks along its view, the second fires rockets
+        ...(firing && i === 0
+          ? {
+              w: 's',
+              hx: Math.round(x + Math.cos(dir) * 900),
+              hy: Math.round(y + Math.sin(dir) * 900),
+              hz: upper ? 424 : 40,
+            }
+          : firing
+            ? { w: 'r' }
+            : {}),
       });
+      if (firing && i === 1) {
+        const fly = (t % 1) * 900;
+        shots.push(
+          `r ${i} ${Math.round(x + Math.cos(dir) * fly)} ${Math.round(y + Math.sin(dir) * fly)} ${upper ? 424 : 40} ${Math.round(Math.cos(dir) * 90)} ${Math.round(Math.sin(dir) * 90)} 0`,
+        );
+      }
       this.posSent++;
     });
+    if (shots.length) this.send({ t: 'pj', mid: m.mid, g: m.g, n, k: 0, p: shots.join(';') });
     if (this.race)
       for (let k = 0; k < 3; k++)
         this.send({

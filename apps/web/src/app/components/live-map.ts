@@ -24,10 +24,13 @@ import {
   ITEM_KINDS,
   mapGeometry,
   POWER_KINDS,
+  SHOT_SIZE,
+  shotsAt,
   trackAt,
   trackLength,
   type Dot,
   type MapGeometry,
+  type Shot,
   type StoredTrack,
 } from '../core/live-map';
 import type { CamMode, Lighting, Live3D, ModelParts } from '../core/live-3d';
@@ -359,7 +362,7 @@ export class LiveMap {
   private l3Canvas?: HTMLCanvasElement;
   private peopleAt = 0;
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
-  private samples: { at: number; dots: Dot[] }[] = [];
+  private samples: { at: number; dots: Dot[]; shots?: PosSample['shots'] }[] = [];
   private source?: EventSource;
   private frame = 0;
   private lastFrame = 0;
@@ -451,7 +454,7 @@ export class LiveMap {
         const s = JSON.parse((ev as MessageEvent<string>).data) as PosSample;
         if (s.matchId !== this.matchId()) return;
         const now = performance.now();
-        this.samples.push({ at: now, dots: dotsOf(s) });
+        this.samples.push({ at: now, dots: dotsOf(s), ...(s.shots ? { shots: s.shots } : {}) });
         if (this.samples.length > 40) this.samples.splice(0, this.samples.length - 40);
         if (!this.hasDots()) this.hasDots.set(true);
         if (s.humans !== this.delayed()) this.delayed.set(s.humans);
@@ -629,20 +632,33 @@ export class LiveMap {
     this.frame = requestAnimationFrame(tick);
   }
 
+  /** The live sample drawn at `now` and the one after it. */
+  private pairAt(now: number) {
+    const list = this.samples;
+    if (!list.length) return undefined;
+    const at = now - LIVE_LAG_MS;
+    let i = list.length - 1;
+    while (i > 0 && list[i]!.at > at) i--;
+    return { at, a: list[i]!, b: list[i + 1] };
+  }
+
   private dotsNow(now: number): Dot[] {
     if (!this.live()) {
       const tr = this.track();
       return tr ? trackAt(tr, this.sec()) : [];
     }
-    const list = this.samples;
-    if (!list.length) return [];
-    const at = now - LIVE_LAG_MS;
-    let i = list.length - 1;
-    while (i > 0 && list[i]!.at > at) i--;
-    const a = list[i]!;
-    const b = list[i + 1];
+    const p = this.pairAt(now);
+    if (!p) return [];
+    const { at, a, b } = p;
     if (!b) return a.dots;
     return between(a.dots, b.dots, Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at))));
+  }
+
+  /** Projectiles in flight (mod 0.25.0, live only): those of the sample, flown on. */
+  private shotsNow(now: number, dots: readonly Dot[]): Shot[] {
+    if (!this.live()) return [];
+    const p = this.pairAt(now);
+    return p ? shotsAt(p.a.shots, dots, (p.at - p.a.at) / 1000) : [];
   }
 
   private draw(now: number, dt = 0): void {
@@ -674,6 +690,7 @@ export class LiveMap {
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
     // lower ones first: the one on the upper floor is drawn on top
     dots.sort((a, b) => a.z - b.z);
+    this.drawShots(ctx, dots, this.shotsNow(now, dots), X, Y, r, now, c);
     ctx.font = `600 11px ${getComputedStyle(this.host.nativeElement).fontFamily}`;
     ctx.textAlign = 'center';
     const sideA = this.sides()[0]?.id;
@@ -723,13 +740,68 @@ export class LiveMap {
     }
   }
 
+  /** Shots (mod 0.25.0): the aim of instant hit weapons as a beam, projectiles with a tail. */
+  private drawShots(
+    ctx: CanvasRenderingContext2D,
+    dots: readonly Dot[],
+    shots: readonly Shot[],
+    X: (x: number) => number,
+    Y: (y: number) => number,
+    r: number,
+    now: number,
+    c: Colors,
+  ): void {
+    const sideA = this.sides()[0]?.id;
+    const colourOf = (d: Dot | undefined) =>
+      !d ? c.monster : d.side === null ? c.none : d.side === sideA ? c.a : c.b;
+    ctx.lineCap = 'round';
+    for (const d of dots) {
+      if (!d.firing || !d.hit) continue;
+      ctx.beginPath();
+      ctx.moveTo(X(d.x), Y(d.y));
+      ctx.lineTo(X(d.hit.x), Y(d.hit.y));
+      // a flicker: the beam of a shot, not a laser pointer
+      ctx.globalAlpha = 0.45 + 0.35 * Math.abs(Math.sin(now / 45));
+      ctx.strokeStyle = colourOf(d);
+      ctx.lineWidth = d.weapon === 's' ? 3 : 1.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(X(d.hit.x), Y(d.hit.y), r * 0.35, 0, Math.PI * 2);
+      ctx.fillStyle = c.text;
+      ctx.fill();
+    }
+    for (const p of shots) {
+      const x = X(p.x);
+      const y = Y(p.y);
+      const size = r * 0.4 * (SHOT_SIZE[p.k] ?? 0.8);
+      const col = colourOf(p.owner);
+      // the tail: where it was a tenth of a second ago
+      ctx.beginPath();
+      ctx.moveTo(X(p.x - p.vx * 0.1), Y(p.y - p.vy * 0.1));
+      ctx.lineTo(x, y);
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = size;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = c.text;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private draw3d(now: number, dt: number): void {
     const box = this.stage()?.nativeElement;
     if (!this.l3 || !box) return;
     this.l3.resize(box.clientWidth, box.clientHeight);
     const dots = this.dotsNow(now);
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
-    this.l3.render(dots, now, dt);
+    this.l3.render(dots, now, dt, this.shotsNow(now, dots));
     if (now - this.peopleAt > 500) {
       this.peopleAt = now;
       const list = dots

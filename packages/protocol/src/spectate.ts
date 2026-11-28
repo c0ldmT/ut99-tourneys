@@ -36,6 +36,37 @@ export const ModPawnPosSchema = z.object({
   vy: int,
   vz: int,
   f: int.nonnegative(),
+  /** Mod 0.25.0, while firing: the weapon (one letter, `WEAPON_CODES`). */
+  w: str(2).optional(),
+  /**
+   * Mod 0.25.0, firing an instant hit weapon (or the pulse gun's beam, at most 810 units): where
+   * the aim hits, traced from the eyes as the weapons do.
+   */
+  hx: int.optional(),
+  hy: int.optional(),
+  hz: int.optional(),
+});
+
+/**
+ * Weapons and projectiles by their letter (mod 0.25.0): s shock, n sniper, m minigun,
+ * e enforcer, p pulse/plasma, d ripper, f flak (chunk), k flak slug, r rockets, g grenade,
+ * b bio, x redeemer, h impact hammer, c chainsaw, t translocator, o other. The pulse gun's
+ * beam is a hit point of its shooter, like an instant hit.
+ */
+export const SHOT_CODES = 'snmepdfkrgbxhcto';
+
+/**
+ * Mod 0.25.0: flying projectiles of a sample (at most 16, the big ones first), `k` counts the
+ * lines of the sample. `p`: entries separated by ";", each "code slot x y z vx vy vz" (slot -1
+ * = no player, e.g. a monster's; velocity / 10).
+ */
+export const ModProjectilesSchema = z.object({
+  t: z.literal('pj'),
+  mid: str(16),
+  g: int.positive(),
+  n: int.min(0).max(2),
+  k: int.min(0).max(15),
+  p: str(240),
 });
 
 /**
@@ -101,9 +132,29 @@ export const PosSampleSchema = z.object({
         vy: z.number().int(),
         vz: z.number().int(),
         flags: z.number().int().nonnegative(),
+        /** Mod 0.25.0, while firing: the weapon's letter and where an instant hit aims. */
+        weapon: z.string().max(2).optional(),
+        hit: z.tuple([z.number().int(), z.number().int(), z.number().int()]).optional(),
       }),
     )
     .max(64),
+  /** Mod 0.25.0: projectiles in flight (velocity in Unreal units a second). */
+  shots: z
+    .array(
+      z.object({
+        k: z.string().max(1),
+        /** The shooter's slot, -1 for none (a monster's). */
+        i: z.number().int().min(-1).max(63),
+        x: z.number().int(),
+        y: z.number().int(),
+        z: z.number().int(),
+        vx: z.number().int(),
+        vy: z.number().int(),
+        vz: z.number().int(),
+      }),
+    )
+    .max(32)
+    .optional(),
   monsters: z
     .array(
       z.object({

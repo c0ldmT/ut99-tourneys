@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { ModMonsterPosSchema, ModPawnPosSchema, ModSpectateSchema } from './spectate.js';
+import {
+  ModMonsterPosSchema,
+  ModPawnPosSchema,
+  ModProjectilesSchema,
+  ModSpectateSchema,
+} from './spectate.js';
 
 /**
  * Bridge <-> UT mod line protocol ("flat JSON lines").
@@ -395,6 +400,7 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
   // Live map (mod 0.24.0, decision 341): positions, see spectate.ts.
   ModPawnPosSchema,
   ModMonsterPosSchema,
+  ModProjectilesSchema,
 ]);
 export type ModToBridge = z.infer<typeof ModToBridgeSchema>;
 

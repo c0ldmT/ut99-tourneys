@@ -2181,7 +2181,8 @@ export class MatchDirector extends EventEmitter {
         return;
       }
       case 'pp':
-      case 'mp': {
+      case 'mp':
+      case 'pj': {
         // Live map (decision 341): only the game (run) on the server, only while it is on.
         if (!this.spectateHz || !this.isLiveGame(msg.mid, msg.g, msg.n)) return;
         const s = this.stage;

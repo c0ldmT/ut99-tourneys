@@ -48,6 +48,44 @@ export interface Dot {
   /** Speed over the ground in Unreal units a second (3D: running or standing). */
   speed?: number;
   firing: boolean;
+  /** Mod 0.25.0, while firing: the weapon's letter, where an instant hit aims. */
+  weapon?: string;
+  hit?: { x: number; y: number; z: number };
+}
+
+/** A projectile in flight (mod 0.25.0); `owner` is the shooter's dot if it is known. */
+export interface Shot {
+  k: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  owner?: Dot;
+}
+
+/** Projectiles shown bigger (redeemer, rockets, shock balls, grenades, plasma, flak slugs). */
+export const SHOT_SIZE: Record<string, number> = { x: 2.2, r: 1.3, s: 1.4, g: 1.1, p: 1, k: 1.1 };
+
+/**
+ * The projectiles of a sample `dt` seconds after it (straight on with their velocity, at most
+ * half a second: a sample comes before that), with the shooters among `dots`.
+ */
+export function shotsAt(s: PosSample['shots'], dots: readonly Dot[], dt: number): Shot[] {
+  if (!s?.length) return [];
+  const t = Math.min(0.5, Math.max(0, dt));
+  const byKey = new Map(dots.map((d) => [d.key, d]));
+  return s.map((p) => ({
+    k: p.k,
+    x: p.x + p.vx * t,
+    y: p.y + p.vy * t,
+    z: p.z + p.vz * t,
+    vx: p.vx,
+    vy: p.vy,
+    vz: p.vz,
+    ...(p.i >= 0 && byKey.has(`p${p.i}`) ? { owner: byKey.get(`p${p.i}`)! } : {}),
+  }));
 }
 
 function floats(b64: string): Float32Array {
@@ -158,6 +196,8 @@ export function dotsOf(s: PosSample): Dot[] {
     pitch: p.pitch,
     speed: Math.hypot(p.vx, p.vy),
     firing: (p.flags & 4) !== 0,
+    ...(p.weapon ? { weapon: p.weapon } : {}),
+    ...(p.hit ? { hit: { x: p.hit[0], y: p.hit[1], z: p.hit[2] } } : {}),
   }));
   for (const m of s.monsters ?? [])
     out.push({

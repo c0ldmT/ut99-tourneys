@@ -28,6 +28,10 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
 - Models (decision 344): the bots wear their UT model and skin (`/tournaments/:id/spectate/looks`
   gives every bot's look; the mesh and skins come from the look preview, `/looks/mesh?anim=run`
   for the running animation); players get the standard model. Monsters stay balls.
+- Shots (decision 347, mod 0.25.0): a firing pawn's `pp` line carries its weapon and, with an instant hit weapon or
+  the pulse beam, where the aim hits; projectiles fly in `pj` lines. The bridge adds them to the sample (`weapon`,
+  `hit`, `shots`); the website passes them on live (tracks keep no shots). 2D and 3D draw beams in the shooter's
+  colour and projectiles as dots with a tail, flown on with their velocity between two samples.
 
 ## Removing the experimental mark
 
@@ -54,11 +58,11 @@ Own files (delete):
 
 Hooks (remove the lines):
 
-- protocol: `index.ts` (export), `mod.ts` (three schemas in the unions), `agent.ts` (`spectateHz`,
+- protocol: `index.ts` (export), `mod.ts` (four schemas in the unions), `agent.ts` (`spectateHz`,
   asset kind `level`, `level` in `asset.data`, `MatchPos`, `anim` of a mesh request; may stay)
 - bridge: `director.ts` (`spectateHz` option, `posBoard`, `setSpectateHz`, `spec` in the snapshot,
   `pp`/`mp` case, `clampHz`, `ms` in the live context), `live-board.ts` (`who`, `ms?`),
-  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh), `cli.ts` (`level`),
+  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh), `cli.ts` (`level`), `director.ts` also the `pj` case,
   `index.ts` (export), `sim/mod-simulator.ts` (positions), `ut99/look-preview.ts` (textures
   also from Maps, the running animation `pickRun`; may stay), `sim/fake-packages.ts` (struct and string
   properties may stay), `test/harness.ts` (`spectateHz`)

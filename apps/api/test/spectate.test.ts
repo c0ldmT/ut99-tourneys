@@ -153,6 +153,12 @@ describe('live map (experimental, decision 341)', () => {
     expect(s.humans).toBe(s.pawns.some((p) => !p.bot));
     expect(s.pawns[0]!.name).toBeTruthy();
     expect(svc.latestOf(id, s.matchId)).toBeTruthy();
+    // shots (mod 0.25.0): the aim of an instant hit and projectiles come along
+    await env.run(
+      () => seen.some((x) => x.shots?.length) && seen.some((x) => x.pawns.some((p) => p.hit)),
+      2000,
+    );
+    expect(seen.find((x) => x.shots?.length)!.shots![0]).toMatchObject({ k: 'r', vz: 0 });
 
     // the map of the live match, read by the bridge from the installation
     const lv = await admin.get(`/tournaments/${id}/spectate/level?match=${s.matchId}`);

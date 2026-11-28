@@ -209,6 +209,50 @@ describe('live map: positions (decision 341)', () => {
     expect(out.at(-1)!.pawns[0]!.x).toBe(1);
   });
 
+  it('adds the weapon, the aim of an instant hit and the projectiles (mod 0.25.0)', () => {
+    const clock = new FakeClock();
+    const out: PosSample[] = [];
+    const board = new PosBoard(clock, (s) => out.push(s));
+    const who = (i: number) => ({ name: `P${i}`, side: 'a', bot: true });
+    const base = {
+      t: 'pp',
+      mid: 'W1-1',
+      g: 1,
+      n: 0,
+      x: 0,
+      y: 0,
+      z: 0,
+      yw: 0,
+      pi: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      f: 4,
+    } as const;
+    board.handle({ ...base, i: 0, w: 's', hx: 900, hy: -20, hz: 40 }, ctx(clock), who, false);
+    board.handle({ ...base, i: 1, w: 'r' }, ctx(clock), who, false);
+    const pj = (k: number, p: string) => ({ t: 'pj', mid: 'W1-1', g: 1, n: 0, k, p }) as const;
+    board.handle(pj(0, 'r 1 100 -200 40 90 0 -5;x -1 0 0 0 60 0 0'), ctx(clock), who, false);
+    board.handle(pj(1, 'f 0 1 2 3 250 0 0;bad;q 0 1 2'), ctx(clock), who, false);
+    clock.advance(100);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.pawns.map((p) => [p.weapon, p.hit])).toEqual([
+      ['s', [900, -20, 40]],
+      ['r', undefined],
+    ]);
+    expect(out[0]!.shots).toEqual([
+      { k: 'r', i: 1, x: 100, y: -200, z: 40, vx: 900, vy: 0, vz: -50 },
+      { k: 'x', i: -1, x: 0, y: 0, z: 0, vx: 600, vy: 0, vz: 0 },
+      { k: 'f', i: 0, x: 1, y: 2, z: 3, vx: 2500, vy: 0, vz: 0 },
+    ]);
+    // a sample whose pawns did not come again: its first pj line again starts the next one
+    board.handle({ ...base, i: 0 }, ctx(clock), who, false);
+    board.handle(pj(0, 'g 0 5 5 5 0 0 0'), ctx(clock), who, false);
+    board.handle(pj(0, 'g 0 6 6 6 0 0 0'), ctx(clock), who, false);
+    expect(out).toHaveLength(2);
+    expect(out[1]!.shots?.map((x) => x.x)).toEqual([5]);
+  });
+
   it('every line fits the mod protocol', () => {
     const big = {
       t: 'mp',
@@ -242,6 +286,20 @@ describe('live map: positions (decision 341)', () => {
       f: 15,
     } as const;
     expect(encodeModLine(pp).length).toBeLessThanOrEqual(255);
+    // mod 0.25.0: firing with an instant hit weapon
+    expect(
+      encodeModLine({ ...pp, w: 's', hx: -1234567, hy: -1234567, hz: -1234567 }).length,
+    ).toBeLessThanOrEqual(255);
+    // a pj line holds at most 180 characters of projectiles
+    const pj = {
+      t: 'pj',
+      mid: 'W12-345678901234',
+      g: 99,
+      n: 2,
+      k: 15,
+      p: 'x'.repeat(180),
+    } as const;
+    expect(encodeModLine(pj).length).toBeLessThanOrEqual(255);
   });
 
   it('asks the mod for positions only while on and sends them as pos samples', async () => {

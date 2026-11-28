@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   between,
   dotsOf,
+  shotsAt,
   fit,
   heightOf,
   mapGeometry,
@@ -109,6 +110,22 @@ describe('live map (decision 341)', () => {
     const fast = s(0, 0);
     fast.pawns[0] = { ...fast.pawns[0]!, vx: 300, vy: -400, vz: 900 };
     expect(dotsOf(fast)[0]!.speed).toBe(500);
+    // shots (mod 0.25.0): weapon and aim of the shooter, projectiles flown on with their owner
+    const shooting = s(0, 0);
+    shooting.pawns[0] = { ...shooting.pawns[0]!, weapon: 's', hit: [900, 10, 20] };
+    shooting.shots = [
+      { k: 'r', i: 0, x: 100, y: 0, z: 0, vx: 900, vy: 0, vz: 0 },
+      { k: 'o', i: -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+    ];
+    const ds = dotsOf(shooting);
+    expect(ds[0]).toMatchObject({ weapon: 's', hit: { x: 900, y: 10, z: 20 } });
+    const flown = shotsAt(shooting.shots, ds, 0.25);
+    expect(flown[0]).toMatchObject({ k: 'r', x: 325 });
+    expect(flown[0]!.owner?.key).toBe('p0');
+    expect(flown[1]!.owner).toBeUndefined();
+    // never further than half a second
+    expect(shotsAt(shooting.shots, ds, 9)[0]!.x).toBe(550);
+    expect(shotsAt(undefined, ds, 0)).toEqual([]);
   });
 
   it('plays a stored track', () => {

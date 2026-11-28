@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Live map: shots (mod 0.25.0) - beams of instant hit weapons and the pulse gun from the shooter to where it aims, projectiles in flight as dots with a tail, in 2D and 3D, live (decision 347).
 - Live map in 3D with real UT models: bots wear their model and skin (team skins in team games), players the standard model, running or standing by their speed; `asset.request` `mesh` takes `anim: run`, `GET /looks/mesh?anim=run`, `GET /tournaments/:id/spectate/looks` (decision 344).
 - Live map in 3D with the map's own light (static lights and zone ambient light per vertex, exposed so dark maps show; switch Map or Even light) and robust textures (four at a time, one retry, a plain colour instead of black when one fails); `tourney-bridge level --textures` lists the textures of a map the server cannot read (decision 343).
 - Live map in 3D (experimental, decision 342): a 2D/3D switch on the live map; 3D shows the map with its textures and everybody as a figure in team colours, cameras Auto, Follow, Eyes and Free, live and in the replay. Textures come from the server of the match (also a map's own textures from its .unr) and are kept in the data folder. Simplified: even light, no lifts and doors, no shots.
