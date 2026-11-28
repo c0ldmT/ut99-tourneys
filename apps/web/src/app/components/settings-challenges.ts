@@ -286,6 +286,19 @@ const minutesOf = (hhmm: string) => {
               <small class="muted">{{ 'chs.lockHint' | t }}</small>
             </label>
             <label
+              >{{ 'chs.spontaneous' | t }}
+              <input
+                type="number"
+                name="chSpontaneous"
+                min="0"
+                max="60"
+                step="5"
+                [(ngModel)]="f.spontaneousMin"
+                class="narrow"
+              />
+              <small class="muted">{{ 'chs.spontaneousHint' | t }}</small>
+            </label>
+            <label
               >{{ 'chs.betBots' | t }}
               <input
                 type="number"
@@ -700,6 +713,8 @@ export class SettingsChallenges {
           maxOpen: int(f.maxOpen, 1, 20),
           expiryHours: int(f.expiryHours, 1, 336),
           lockMin: int(f.lockMin, 15, 240),
+          // 0 = off, else 5-60 minutes (decision 348)
+          spontaneousMin: int(f.spontaneousMin, 0, 60) && Math.max(5, int(f.spontaneousMin, 0, 60)),
           betBots: int(f.betBots, 0, 50),
           mh: {
             ...f.mh,

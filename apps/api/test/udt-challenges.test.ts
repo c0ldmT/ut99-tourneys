@@ -566,6 +566,49 @@ describe('challenge matches (decision 335)', () => {
     expect(free(timId)).toBe(0);
   });
 
+  it('books spontaneous challenges shortly before the start, answered and locked then (decision 348)', async () => {
+    const { admin, mario, tim, timId, row, svc, clock } = await played();
+    // 20:40 in Berlin: every start of the evening is inside the usual lock of 60 minutes.
+    clock.advance(Date.parse(at('19:40')) - clock.now());
+    const slots = (await mario.get(`/udt/challenges/slots?opponent=${timId}`)).body;
+    expect(slots.spontaneousMin).toBe(10);
+    const starts = slots.days[0].starts as { time: string; state: string; quick?: boolean }[];
+    // 20:45 is too close (10 minutes), 21:00 and later are spontaneous
+    expect(starts.find((x) => x.time === '20:45')).toMatchObject({ state: 'closed' });
+    expect(starts.find((x) => x.time === '21:00')).toMatchObject({ state: 'free', quick: true });
+    expect(
+      (await mario.post('/udt/challenges', body({ to: timId, teamSize: 1, at: at('19:45') })))
+        .status,
+    ).toBe(409);
+    const sent = await mario.post(
+      '/udt/challenges',
+      body({ to: timId, teamSize: 1, at: at('20:00') }),
+    );
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    const id = sent.body.id as string;
+    // answers until 10 minutes before the start, then the lock
+    expect(row(id).expiresAt).toBe(at('19:50'));
+    expect((await tim.post(`/udt/challenges/${id}/accept`)).status).toBe(200);
+    clock.advance(9 * 60_000);
+    svc.tick();
+    expect(row(id).status).toBe('accepted');
+    clock.advance(60_000);
+    svc.tick();
+    expect(row(id).status).toBe('locked');
+    // Switched off (0): the usual lock again.
+    const put = await admin.put('/settings/udt', {
+      enabled: true,
+      challenge: { enabled: true, spontaneousMin: 0 },
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const off = await mario.post(
+      '/udt/challenges',
+      body({ to: timId, teamSize: 1, at: at('20:45') }),
+    );
+    expect(off.status).toBe(409);
+    expect(off.body.params).toMatchObject({ min: 60 });
+  });
+
   it('offers a rematch: the other way round, same stake, once', async () => {
     const { admin, mario, tim, marioId, timId, row, book, toLock } = await played();
     const id = await book({ teamSize: 1, stake: 200 });
@@ -830,6 +873,20 @@ describe('AI managers in challenges (decision 336)', () => {
     clock.advance(121 * 60_000);
     svc.tick();
     expect(row(two.body.id).status).toBe('declined');
+  });
+
+  it('answers a spontaneous challenge within minutes (decision 348)', async () => {
+    const { mario, svc, row, gambler, clock } = await withAi();
+    vi.spyOn(svc, 'chance').mockReturnValue(0.55);
+    clock.advance(Date.parse(at('19:40')) - clock.now());
+    const one = await mario.post(
+      '/udt/challenges',
+      body({ to: gambler, teamSize: 1, stake: 0, at: at('20:15') }),
+    );
+    expect(one.status, JSON.stringify(one.body)).toBe(201);
+    clock.advance(3 * 60_000 + 1000);
+    svc.tick();
+    expect(row(one.body.id).status).toBe('accepted');
   });
 
   it('a stake above its share of the free Neuro is a no; tacticians may offer half', async () => {

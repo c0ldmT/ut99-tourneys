@@ -177,6 +177,11 @@ export const ChallengeSettingsSchema = z.object({
   expiryHours: z.number().int().min(1).max(336).default(48),
   /** Minutes before the start: lineups are fixed and the bets open; answers close. */
   lockMin: z.number().int().min(15).max(240).default(60),
+  /**
+   * Spontaneous challenges (decision 348): a start closer than `lockMin` can still be booked
+   * until this many minutes before it; such a challenge is answered and locks then (0 = off).
+   */
+  spontaneousMin: z.union([z.literal(0), z.number().int().min(5).max(60)]).default(10),
   betBots: z.number().int().min(0).max(50).default(10),
   /** AI managers answer challenges and challenge humans. */
   ai: z.boolean().default(true),

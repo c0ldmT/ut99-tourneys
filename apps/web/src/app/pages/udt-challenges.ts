@@ -72,6 +72,7 @@ import { UdtNav } from '../core/udt';
             cap: d.rules.stakeCap,
             h: d.rules.expiryHours,
             lock: d.rules.lockMin,
+            quick: d.rules.spontaneousMin,
             n: d.rules.pairPerWeek,
             bonus: d.rules.mh.recordBonus,
           }"

@@ -209,9 +209,15 @@ const clock = (ms: number) => {
                     type="button"
                     class="t"
                     [class.mine]="s.state === 'mine'"
+                    [class.quick]="s.quick && s.state === 'free'"
                     [attr.aria-pressed]="at() === s.at"
                     [disabled]="s.state !== 'free'"
-                    [title]="'udt.ch.slot.' + s.state | t"
+                    [title]="
+                      (s.quick && s.state === 'free'
+                        ? 'udt.ch.slot.quick'
+                        : 'udt.ch.slot.' + s.state
+                      ) | t
+                    "
                     (click)="at.set(s.at)"
                   >
                     {{ s.time }}
@@ -221,6 +227,11 @@ const clock = (ms: number) => {
               <p class="muted small">
                 {{ 'udt.ch.dlg.slotHint' | t: { min: slots()!.minutes, lock: slots()!.lockMin } }}
               </p>
+              @if (quickPicked()) {
+                <p class="small quick-hint">
+                  {{ 'udt.ch.dlg.quickHint' | t: { min: slots()!.spontaneousMin } }}
+                </p>
+              }
             }
           </section>
 
@@ -305,7 +316,14 @@ const clock = (ms: number) => {
             <dd>{{ stake() ? (stake() | neuro) : ('udt.ch.friendly' | t) }}</dd>
           </dl>
           <p class="note small">
-            {{ 'udt.ch.dlg.rules' | t: { h: rules().expiryHours, lock: rules().lockMin } }}
+            {{
+              'udt.ch.dlg.rules'
+                | t
+                  : {
+                      h: rules().expiryHours,
+                      lock: quickPicked() ? rules().spontaneousMin : rules().lockMin,
+                    }
+            }}
           </p>
           <button
             type="button"
@@ -489,6 +507,14 @@ const clock = (ms: number) => {
     .t.mine:disabled {
       color: var(--hot);
     }
+    /* spontaneous (decision 348): answered and locked shortly before the start */
+    .t.quick {
+      border-style: dashed;
+      border-color: var(--chall);
+    }
+    .quick-hint {
+      color: var(--chall);
+    }
     .step {
       display: inline-flex;
       border: 1px solid var(--line);
@@ -620,6 +646,10 @@ export class UdtChallengeDialog {
   protected readonly dayIndex = signal(0);
   protected readonly opps = signal<UdtChallengeOpponents | null>(null);
   protected readonly slots = signal<UdtChallengeSlots | null>(null);
+  /** The start picked is spontaneous (decision 348). */
+  protected readonly quickPicked = computed(() =>
+    (this.day()?.starts ?? []).some((s) => s.at === this.at() && s.quick),
+  );
   protected readonly busy = signal(false);
   /** The two managers against each other (decision 338). */
   protected readonly rivalry = signal<UdtRivalry | null>(null);

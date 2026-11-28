@@ -472,11 +472,12 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const minutes = challengeMinutes({ mode: q.mode, bestOf: q.mode === 'mh' ? 1 : q.bestOf });
     const now = this.now();
     const lock = c.lockMin * MIN;
+    const lead = this.leadMs();
     const days: {
       date: string;
       weekday: number;
       free: number;
-      starts: { time: string; at: string; state: SlotState }[];
+      starts: { time: string; at: string; state: SlotState; quick?: true }[];
     }[] = [];
     let date = today(now, this.tz);
     for (let i = 0; i < q.days && date <= s.endDate; i++, date = nextDay(date)) {
@@ -488,11 +489,17 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
         const to = from + minutes * MIN;
         const at = new Date(from).toISOString();
         let state: SlotState = 'free';
-        if (from - lock <= now) state = 'closed';
+        if (from - lead <= now) state = 'closed';
         else if (this.teamProblem(ctx, user.id, from, to)) state = 'mine';
         else if (q.opponent && this.teamProblem(ctx, q.opponent, from, to)) state = 'opponent';
         else if (!this.freeServer(ctx, from, to)) state = 'full';
-        return { time, at, state };
+        // spontaneous (decision 348): inside the usual lock, answered and locked shortly before
+        return {
+          time,
+          at,
+          state,
+          ...(state !== 'closed' && from - lock <= now ? { quick: true as const } : {}),
+        };
       });
       days.push({
         date,
@@ -501,7 +508,13 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
         starts,
       });
     }
-    return { minutes, lockMin: c.lockMin, window: { from: c.from, to: c.to }, days };
+    return {
+      minutes,
+      lockMin: c.lockMin,
+      spontaneousMin: c.spontaneousMin,
+      window: { from: c.from, to: c.to },
+      days,
+    };
   }
 
   // ------------------------------------------------------------------------------------------
@@ -606,10 +619,10 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     )
       throw conflict('challenges start in the window {from} - {to}', { from: c.from, to: c.to });
     if (date > s.endDate) throw conflict('the start is after the end of the season');
-    const lock = c.lockMin * MIN;
-    if (from - lock <= this.now())
+    const lead = this.leadMs();
+    if (from - lead <= this.now())
       throw conflict('too late: challenges are booked until {min} minutes before the start', {
-        min: c.lockMin,
+        min: lead / MIN,
       });
     const end = from + minutes * MIN;
     const ctx = this.dayContext(s.number, date, o.counterOf?.id ?? null);
@@ -681,7 +694,17 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       reason: null,
       winnerUser: null,
       createdAt: new Date(now).toISOString(),
-      expiresAt: new Date(Math.min(now + c.expiryHours * 3_600_000, from - lock)).toISOString(),
+      // answers close at the lock (a spontaneous challenge's, decision 348, shortly before)
+      expiresAt: new Date(
+        Math.min(
+          now + c.expiryHours * 3_600_000,
+          from -
+            this.lockMsOf({
+              scheduledAt: new Date(from).toISOString(),
+              createdAt: new Date(now).toISOString(),
+            }),
+        ),
+      ).toISOString(),
       answeredAt: null,
       decidedAt: null,
     };
@@ -1017,6 +1040,25 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * How long before its start a challenge locks (lineups fixed, bets open, answers closed):
+   * `lockMin`, or for a spontaneous one - booked when its start was already closer than that
+   * (decision 348) - `spontaneousMin`.
+   */
+  private lockMsOf(c: Pick<Row, 'scheduledAt' | 'createdAt'>): number {
+    const cfg = this.cfg();
+    const full = cfg.lockMin * MIN;
+    if (!cfg.spontaneousMin) return full;
+    const lead = Date.parse(c.scheduledAt) - Date.parse(c.createdAt);
+    return lead < full ? Math.min(full, cfg.spontaneousMin * MIN) : full;
+  }
+
+  /** The shortest lead a challenge can be booked with (ms): spontaneous ones, if they are on. */
+  private leadMs(): number {
+    const cfg = this.cfg();
+    return Math.min(cfg.lockMin, cfg.spontaneousMin || cfg.lockMin) * MIN;
+  }
+
+  /**
    * The latest start of a challenge's tournament: a quarter of an hour after its start, or later
    * while the game still ends in the window. Not started by then, it is called off.
    */
@@ -1035,10 +1077,10 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const season = this.udt.seasonNumber();
     if (season === null) return;
     const now = this.now();
-    const lock = this.cfg().lockMin * MIN;
     for (const c of this.active(season))
       try {
-        if (c.status === 'accepted' && Date.parse(c.scheduledAt) - lock <= now) this.lock(c);
+        if (c.status === 'accepted' && Date.parse(c.scheduledAt) - this.lockMsOf(c) <= now)
+          this.lock(c);
         else if (c.status === 'accepted') this.remind(c, now);
         else if (c.status === 'locked') this.watch(c, now);
       } catch (e) {
@@ -1268,7 +1310,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
 
   /** Reminds both managers of the lock (once per challenge and run, decision 339). */
   private remind(c: Row, now: number): void {
-    const lock = Date.parse(c.scheduledAt) - this.cfg().lockMin * MIN;
+    const lock = Date.parse(c.scheduledAt) - this.lockMsOf(c);
     const from = lock - REMIND_MIN * MIN;
     if (now < from || now >= lock || this.reminded.has(c.id)) return;
     this.reminded.add(c.id);
@@ -1982,6 +2024,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
         maxOpen: c.maxOpen,
         expiryHours: c.expiryHours,
         lockMin: c.lockMin,
+        spontaneousMin: c.spontaneousMin,
         maxRounds: MAX_ROUNDS,
       },
       spendable: this.ledger.spendable(user.id).spendable,

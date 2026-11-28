@@ -199,6 +199,8 @@ export interface UdtChallengeRules {
   maxOpen: number;
   expiryHours: number;
   lockMin: number;
+  /** Spontaneous challenges (decision 348): answered and locked this long before (0 = off). */
+  spontaneousMin: number;
   maxRounds: number;
 }
 
@@ -220,12 +222,14 @@ export type ChallengeSlotState = 'free' | 'full' | 'mine' | 'opponent' | 'closed
 export interface UdtChallengeSlots {
   minutes: number;
   lockMin: number;
+  spontaneousMin: number;
   window: { from: string; to: string };
   days: {
     date: string;
     weekday: number;
     free: number;
-    starts: { time: string; at: string; state: ChallengeSlotState }[];
+    /** `quick`: a spontaneous start (inside the usual lock, decision 348). */
+    starts: { time: string; at: string; state: ChallengeSlotState; quick?: boolean }[];
   }[];
 }
 
@@ -2039,6 +2043,7 @@ export interface ChallengeSettings {
   maxOpen: number;
   expiryHours: number;
   lockMin: number;
+  spontaneousMin: number;
   betBots: number;
   ai: boolean;
   mh: { feePct: number; recordBonus: number; hardness: ('normal' | 'hard' | 'nightmare')[] };

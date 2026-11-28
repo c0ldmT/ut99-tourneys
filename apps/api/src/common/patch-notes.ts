@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 348,
+    date: '2026-11-28',
+    en: {
+      title: 'Spontaneous challenges',
+      items: [
+        'A challenge can now start the same evening: starts up to 10 minutes away can still be booked (marked dashed). The other team answers until then; AI managers within a few minutes.',
+      ],
+    },
+    de: {
+      title: 'Spontane Challenges',
+      items: [
+        'Eine Challenge kann jetzt noch am selben Abend starten: Termine bis 10 Minuten vorher sind noch buchbar (gestrichelt markiert). Das andere Team antwortet bis dahin, KI-Manager innerhalb weniger Minuten.',
+      ],
+    },
+  },
+  {
     id: 347,
     date: '2026-11-28',
     mod: '0.25.0',

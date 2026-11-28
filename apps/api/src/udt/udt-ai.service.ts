@@ -776,10 +776,17 @@ export class UdtAiService implements OnModuleInit {
     );
   }
 
-  /** When an AI manager answers: 15 to 120 minutes after the challenge came, before its deadline. */
+  /**
+   * When an AI manager answers: 15 to 120 minutes after the challenge came, before its deadline;
+   * a spontaneous one (less than an hour to answer, decision 348) within 1 to 3 minutes.
+   */
   private answerAt(c: ChallengeRow): number {
-    const delay = (15 + createRng(`ai-answer-${c.id}`)() * 105) * 60_000;
-    return Math.min(Date.parse(c.createdAt) + delay, Date.parse(c.expiresAt) - 60_000);
+    const rng = createRng(`ai-answer-${c.id}`)();
+    const created = Date.parse(c.createdAt);
+    const expires = Date.parse(c.expiresAt);
+    const quick = expires - created < 60 * 60_000;
+    const delay = (quick ? 1 + rng * 2 : 15 + rng * 105) * 60_000;
+    return Math.min(created + delay, expires - (quick ? 30_000 : 60_000));
   }
 
   /**

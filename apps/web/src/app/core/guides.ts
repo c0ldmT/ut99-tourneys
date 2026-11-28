@@ -134,7 +134,12 @@ export const GUIDES = {
       {
         id: 'rules',
         title: 'guide.challenges.mRules',
-        paras: [p('guide.challenges.r1'), p('guide.challenges.r2'), p('guide.challenges.r3')],
+        paras: [
+          p('guide.challenges.r1'),
+          p('guide.challenges.r2'),
+          p('guide.challenges.r3'),
+          p('guide.challenges.r4', undefined, 'quick'),
+        ],
       },
       {
         id: 'mh',

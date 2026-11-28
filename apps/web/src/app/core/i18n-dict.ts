@@ -3047,6 +3047,9 @@ const en = {
   'chs.expiryHint': 'at most until the lock',
   'chs.lock': 'Lock before the start (min)',
   'chs.lockHint': 'lineups fixed, bets open',
+  'chs.spontaneous': 'Spontaneous challenges (min)',
+  'chs.spontaneousHint':
+    'a start inside the lock can still be booked until this long before; 0 = off',
   'chs.betBots': 'Betting bots per match',
   'chs.ai': 'AI managers accept challenges and challenge players',
   'chs.mh': 'Monster Hunt',
@@ -3167,6 +3170,7 @@ const en = {
   'udt.ch.slot.mine': 'Your team plays then',
   'udt.ch.slot.opponent': 'The other team plays then',
   'udt.ch.slot.closed': 'Too late to book',
+  'udt.ch.slot.quick': 'Spontaneous: soon, short time to answer',
   'udt.ch.dlg.title': 'Challenge',
   'udt.ch.dlg.counterTitle': 'Counter offer',
   'udt.ch.dlg.rematchTitle': 'Rematch',
@@ -3192,6 +3196,8 @@ const en = {
   'udt.ch.dlg.noDays': 'No challenge days in the next two weeks.',
   'udt.ch.dlg.slotHint':
     'The game keeps a server {min} min; lineups are fixed {lock} min before the start.',
+  'udt.ch.dlg.quickHint':
+    'Spontaneous challenge: the other team can answer until {min} min before the start; then the lineups are fixed and the bets open.',
   'udt.ch.dlg.stake': 'Stake',
   'udt.ch.dlg.pot': 'Pot',
   'udt.ch.dlg.fee': 'Fee {pct} %',
@@ -3237,6 +3243,8 @@ const en = {
     'Two teams play at most {n} challenges a week against each other; a team plays at most two a day. A rematch counts too.',
   'guide.challenges.r3':
     'While a challenge is booked, its team cannot enter a cup that runs from the lock to the end of the game.',
+  'guide.challenges.r4':
+    'Spontaneous: a start of the same evening can still be booked until {quick} min before it. Then the other team answers until {quick} min before the start, and the lineups are fixed then.',
   'guide.challenges.mMh': 'Monster Hunt showcase',
   'guide.challenges.mh1':
     'Monster Hunt challenges are 5v5 races: both teams run the map one after the other. Each team needs five bots in its Monster Hunt lineup. The difficulty sets the monster skill, the lives and the penalty per death.',
@@ -7206,6 +7214,9 @@ const de: Record<TKey, string> = {
   'chs.expiryHint': 'höchstens bis zur Sperre',
   'chs.lock': 'Sperre vor Start (min)',
   'chs.lockHint': 'Aufstellung fest, Wetten offen',
+  'chs.spontaneous': 'Spontane Challenges (min)',
+  'chs.spontaneousHint':
+    'ein Start innerhalb der Sperre ist bis so lange vorher noch buchbar; 0 = aus',
   'chs.betBots': 'Wett-Bots je Match',
   'chs.ai': 'KI-Manager nehmen Challenges an und fordern heraus',
   'chs.mh': 'Monster Hunt',
@@ -7328,6 +7339,7 @@ const de: Record<TKey, string> = {
   'udt.ch.slot.mine': 'Dein Team spielt da',
   'udt.ch.slot.opponent': 'Das andere Team spielt da',
   'udt.ch.slot.closed': 'Zu spät zum Buchen',
+  'udt.ch.slot.quick': 'Spontan: bald, wenig Zeit zum Antworten',
   'udt.ch.dlg.title': 'Herausfordern',
   'udt.ch.dlg.counterTitle': 'Gegenvorschlag',
   'udt.ch.dlg.rematchTitle': 'Revanche',
@@ -7353,6 +7365,8 @@ const de: Record<TKey, string> = {
   'udt.ch.dlg.noDays': 'In den nächsten zwei Wochen gibt es keine Challenge-Tage.',
   'udt.ch.dlg.slotHint':
     'Das Spiel belegt einen Server {min} min; die Aufstellungen werden {lock} min vor dem Start festgeschrieben.',
+  'udt.ch.dlg.quickHint':
+    'Spontane Challenge: Das andere Team kann bis {min} min vor dem Start antworten; dann werden die Aufstellungen festgeschrieben und die Wetten öffnen.',
   'udt.ch.dlg.stake': 'Einsatz',
   'udt.ch.dlg.pot': 'Topf',
   'udt.ch.dlg.fee': 'Gebühr {pct} %',
@@ -7398,6 +7412,8 @@ const de: Record<TKey, string> = {
     'Zwei Teams spielen höchstens {n} Challenges pro Woche gegeneinander; ein Team höchstens zwei pro Tag. Eine Revanche zählt mit.',
   'guide.challenges.r3':
     'Solange eine Challenge gebucht ist, kann sich ihr Team für keinen Cup anmelden, der von der Sperre bis zum Spielende läuft.',
+  'guide.challenges.r4':
+    'Spontan: Ein Start am selben Abend ist bis {quick} min vorher noch buchbar. Das andere Team antwortet dann bis {quick} min vor dem Start, und die Aufstellungen werden dann festgeschrieben.',
   'guide.challenges.mMh': 'Monster-Hunt-Showcase',
   'guide.challenges.mh1':
     'Monster-Hunt-Challenges sind 5v5-Rennen: beide Teams laufen die Map nacheinander. Jedes Team braucht fünf Bots in seiner MH-Aufstellung. Der Härtegrad legt Monster-Skill, Leben und Strafzeit je Tod fest.',
