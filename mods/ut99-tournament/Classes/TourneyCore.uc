@@ -17,7 +17,7 @@
 //=============================================================================
 class TourneyCore extends Info;
 
-const MOD_VERSION = "0.23.0";
+const MOD_VERSION = "0.24.0";
 const MAXBOTS = 10;
 const MAXSAVED = 16;
 const PROTOCOL_VERSION = 1;
@@ -292,6 +292,8 @@ var int HuntTicks;
 var int AiLevel;
 var bool bSkillCurve;              // mod 0.13.0: bots on the tournament's skill curve (match "sc")
 var TourneySkillCurve Curve;
+var TourneyTracker Tracker;        // mod 0.24.0: positions for the website's live map (line "spec")
+var bool bSpecSeen;                // a "spec" line came in this snapshot
 var Bot IdleBot[32];               // bots watched for standing still
 var vector IdleLoc[32];            // where the bot stood when the watch (re)started
 var float IdleSince[32];           // since then it did not move away
@@ -493,9 +495,13 @@ function HandleBridgeMessage(TourneyMsg M)
 				// The snapshot repeats "tready" for teams that are still ready.
 				bTeamReadyA = false;
 				bTeamReadyB = false;
+				bSpecSeen = false;
 			}
 			else
 			{
+				// No "spec" line in the snapshot: the live map is off (or the bridge is older).
+				if (!bSpecSeen)
+					SetSpectate(0);
 				SaveCache();
 				if (!bJoinsSent)
 					SendAllJoins();
@@ -775,9 +781,30 @@ function HandleBridgeMessage(TourneyMsg M)
 		case "warn":
 			WarnPlayer(M.GetInt("pid"), M.Get("msg"));
 			break;
+		case "spec":
+			bSpecSeen = true;
+			SetSpectate(M.GetInt("hz"));
+			break;
 		default:
 			Log("unknown bridge message" @ T, 'UTTourney');
 	}
+}
+
+// Mod 0.24.0, experimental live map: the bridge asks for positions hz times a second (1-10)
+// or stops them (0). All of it lives in TourneyTracker.
+function SetSpectate(int Hz)
+{
+	if (Hz <= 0)
+	{
+		if (Tracker != None)
+			Tracker.Destroy();
+		Tracker = None;
+		return;
+	}
+	if (Tracker == None)
+		Tracker = Spawn(class'TourneyTracker');
+	if (Tracker != None)
+		Tracker.Init(self, Hz);
 }
 
 function ApplyPhase()
