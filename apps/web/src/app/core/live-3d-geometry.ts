@@ -1,4 +1,7 @@
 import type { LevelPreview } from '@tourney/protocol';
+import type { MoverPose } from './live-map';
+
+export type { MoverPose } from './live-map';
 
 /**
  * Live map in 3D (experimental, decision 342): the level's BSP polygons as triangle lists for
@@ -32,6 +35,17 @@ export interface Batch {
    * zone ambient (exposed so the typical floor is well lit), `even` a plain light from above.
    */
   light: { map: Float32Array; even: Float32Array };
+  /** Decision 349: index into `level.movers` (its brush, at the mover's start), -1 = the level. */
+  mover: number;
+}
+
+/** Index into `level.movers` per polygon of `level.polys` (-1: the level itself). */
+export function moverOfPoly(level: LevelPreview, polyCount: number): Int16Array {
+  const out = new Int16Array(polyCount).fill(-1);
+  (level.movers ?? []).forEach((m, i) => {
+    for (let k = m.first; k < m.first + m.count && k < polyCount; k++) out[k] = i;
+  });
+  return out;
 }
 
 type Light = NonNullable<LevelPreview['lights']>[number];
@@ -102,6 +116,25 @@ function bytes(b64: string): Uint8Array {
 /** Unreal → three. */
 export const toThree = (x: number, y: number, z: number): [number, number, number] => [x, z, y];
 
+/**
+ * A mover's pose as a three.js matrix (column-major, `Matrix4.fromArray`): Unreal's rotation
+ * (yaw turns X towards Y, as the bridge's `rotationOf`) and location, in three's axes.
+ */
+export function poseMatrix(m: MoverPose): number[] {
+  const a = (v: number) => (v / 65536) * 2 * Math.PI;
+  const [sp, cp] = [Math.sin(a(m.p)), Math.cos(a(m.p))];
+  const [sy, cy] = [Math.sin(a(m.yw)), Math.cos(a(m.yw))];
+  const [sr, cr] = [Math.sin(a(m.r)), Math.cos(a(m.r))];
+  // where the actor's X, Y and Z point in the world (Unreal)
+  const X = [cp * cy, cp * sy, sp];
+  const Y = [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp];
+  const Z = [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp];
+  const t = (v: number[]) => [v[0]!, v[2]!, v[1]!];
+  // three's x, y, z are Unreal's X, Z, Y
+  const [c0, c1, c2] = [t(X), t(Z), t(Y)];
+  return [...c0, 0, ...c1, 0, ...c2, 0, ...toThree(m.x, m.y, m.z), 1];
+}
+
 function kindOf(flags: number): BatchKind | null {
   if (flags & (PF_INVISIBLE | PF_PORTAL)) return null;
   if (flags & PF_FAKE_BACKDROP) return 'sky';
@@ -115,8 +148,19 @@ export function levelBatches(level: LevelPreview): Batch[] {
   const raw = new Uint32Array(bytes(level.polys).buffer);
   const acc = new Map<
     string,
-    { tex: number; kind: BatchKind; p: number[]; n: number[]; uv: number[]; l: number[] }
+    {
+      tex: number;
+      kind: BatchKind;
+      mover: number;
+      p: number[];
+      n: number[];
+      uv: number[];
+      l: number[];
+    }
   >();
+  let polyCount = 0;
+  for (let k = 0; k + 1 < raw.length; k += 2 + raw[k + 1]!) polyCount++;
+  const moverOf = moverOfPoly(level, polyCount);
   const lights = level.lights ?? [];
   const zones = level.zones ?? [];
   const polyZones = level.polyZones ? bytes(level.polyZones) : undefined;
@@ -133,9 +177,10 @@ export function levelBatches(level: LevelPreview): Batch[] {
     const ambient = zones[polyZones?.[poly] ?? 0] ?? [0, 0, 0];
     if (!kind) continue;
     const tex = kind === 'sky' ? -1 : s.t;
-    const key = `${kind}:${tex}`;
+    const mover = moverOf[poly] ?? -1;
+    const key = `${kind}:${tex}:${mover}`;
     let b = acc.get(key);
-    if (!b) acc.set(key, (b = { tex, kind, p: [], n: [], uv: [], l: [] }));
+    if (!b) acc.set(key, (b = { tex, kind, mover, p: [], n: [], uv: [], l: [] }));
     const nn = toThree(s.n[0], s.n[1], s.n[2]);
     const corner = (j: number) => {
       const p = raw[start + j]! * 3;
@@ -212,6 +257,7 @@ export function levelBatches(level: LevelPreview): Batch[] {
     return {
       tex: b.tex,
       kind: b.kind,
+      mover: b.mover,
       positions: new Float32Array(b.p),
       normals: new Float32Array(b.n),
       uvs: new Float32Array(b.uv),

@@ -20,6 +20,7 @@ import {
   packLevel,
   PF_FAKE_BACKDROP,
   readLevel,
+  rotationOf,
 } from '../src/ut99/level-preview.js';
 import { setup } from './harness.js';
 
@@ -67,9 +68,10 @@ describe('live map: map geometry (decision 341)', () => {
     const level = readLevel(file);
     expect(LevelPreviewSchema.safeParse(level).success).toBe(true);
     expect(level).toMatchObject({ map: 'DM-Arena', title: 'Demo Arena', author: 'Tourney' });
-    // 9 boxes in the level (6 faces, 6 blocks without a bottom: 5), the sky box left out
+    // 9 boxes in the level (6 faces, 6 blocks without a bottom: 5), the sky box left out; then
+    // the lift's brush (decision 349)
     const list = polys(level);
-    expect(list).toHaveLength(3 * 6 + 6 * 5);
+    expect(list).toHaveLength(3 * 6 + 6 * 5 + 6);
     const pts = points(level);
     for (const p of list) {
       expect(p.idx).toHaveLength(4);
@@ -97,6 +99,7 @@ describe('live map: map geometry (decision 341)', () => {
         'weapon',
         'weapon',
         'health',
+        'lift',
       ].sort(),
     );
     expect(level.actors.find((a) => a.kind === 'start')).toMatchObject({ x: -1800, yaw: 32 });
@@ -117,6 +120,36 @@ describe('live map: map geometry (decision 341)', () => {
     const back = JSON.parse(zlib.inflateSync(Buffer.from(packLevel(level), 'base64')).toString());
     expect(back).toEqual(level);
     expect(mapStamp(file)).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('reads the movers: name, start, their brush in the world (decision 349)', () => {
+    const level = readLevel(mapFile(install({ 'DM-Arena.unr': fakeArena() }), 'dm-arena'));
+    expect(level.movers).toEqual([
+      { name: 'ElevatorMover0', at: [0, 0, -330], rot: [0, 0, 0], first: 48, count: 6 },
+    ]);
+    const lift = polys(level).slice(48);
+    const pts = points(level);
+    const top = lift[0]!;
+    expect(level.surfs[top.surf]!.n).toEqual([0, 0, 1]);
+    expect(level.textures[level.surfs[top.surf]!.t]).toBe('DM-Arena.Wall');
+    expect(top.idx.map((i) => [pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]])).toEqual([
+      [-128, -128, -320],
+      [128, -128, -320],
+      [128, 128, -320],
+      [-128, 128, -320],
+    ]);
+    // the bounds are the level's
+    expect(level.bounds.min[2]).toBe(-320);
+  });
+
+  it('turns like the engine: yaw from X towards Y, pitch up, roll', () => {
+    const near = (a: number[], b: number[]) => a.forEach((x, k) => expect(x).toBeCloseTo(b[k]!, 6));
+    const yaw = rotationOf([0, 16384, 0]);
+    near(yaw[0], [0, 1, 0]);
+    near(yaw[1], [-1, 0, 0]);
+    const pitch = rotationOf([16384, 0, 0]);
+    near(pitch[0], [0, 0, 1]);
+    near(rotationOf([0, 0, 0])[2], [0, 0, 1]);
   });
 
   it('leaves invisible faces out, keeps the flags of the others', () => {
@@ -253,6 +286,44 @@ describe('live map: positions (decision 341)', () => {
     expect(out[1]!.shots?.map((x) => x.x)).toEqual([5]);
   });
 
+  it('adds the movers of mv lines to the sample (mod 0.26.0)', () => {
+    const clock = new FakeClock();
+    const out: PosSample[] = [];
+    const board = new PosBoard(clock, (s) => out.push(s));
+    const who = () => ({ name: 'P0', side: 'a', bot: true });
+    const pp = {
+      t: 'pp',
+      mid: 'W1-1',
+      g: 1,
+      n: 0,
+      i: 0,
+      x: 0,
+      y: 0,
+      z: 0,
+      yw: 0,
+      pi: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      f: 0,
+    } as const;
+    const mv = (k: number, m: string) => ({ t: 'mv', mid: 'W1-1', g: 1, n: 0, k, m }) as const;
+    board.handle(pp, ctx(clock), who, false);
+    board.handle(
+      mv(0, 'Mover3 10 -20 30 0 16384 0;Bad name 1 2 3 4 5 6;ElevatorMover0 0 0 -100 0 0 0'),
+      ctx(clock),
+      who,
+      false,
+    );
+    board.handle(mv(1, 'Door12 1 2 3 65535 70000 -1'), ctx(clock), who, false);
+    clock.advance(100);
+    expect(out[0]!.movers).toEqual([
+      { id: 'Mover3', x: 10, y: -20, z: 30, p: 0, yw: 16384, r: 0 },
+      { id: 'ElevatorMover0', x: 0, y: 0, z: -100, p: 0, yw: 0, r: 0 },
+      { id: 'Door12', x: 1, y: 2, z: 3, p: 65535, yw: 70000 & 0xffff, r: 65535 },
+    ]);
+  });
+
   it('every line fits the mod protocol', () => {
     const big = {
       t: 'mp',
@@ -300,6 +371,10 @@ describe('live map: positions (decision 341)', () => {
       p: 'x'.repeat(180),
     } as const;
     expect(encodeModLine(pj).length).toBeLessThanOrEqual(255);
+    // mod 0.26.0: an mv line holds at most 180 characters of movers too
+    expect(
+      encodeModLine({ t: 'mv', mid: pj.mid, g: 99, n: 2, k: 15, m: 'x'.repeat(180) }).length,
+    ).toBeLessThanOrEqual(255);
   });
 
   it('asks the mod for positions only while on and sends them as pos samples', async () => {

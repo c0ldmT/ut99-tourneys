@@ -432,8 +432,8 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
 
   private async loadLevel(map: string, agents: readonly Server[]): Promise<Buffer> {
     const key = map.toLowerCase();
-    // .v2: with lights (decision 343); maps kept before are read again
-    const file = this.dir ? path.join(this.dir, 'levels', `${safe(key)}.v2.json.gz`) : undefined;
+    // .v3: with movers (decision 349; .v2 lights, 343); maps kept before are read again
+    const file = this.dir ? path.join(this.dir, 'levels', `${safe(key)}.v3.json.gz`) : undefined;
     let gz: Buffer | undefined;
     if (file)
       try {
@@ -449,6 +449,9 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
         try {
           fs.mkdirSync(path.dirname(file), { recursive: true });
           fs.writeFileSync(file, gz);
+          // the same map in an older format is not read any more
+          for (const old of ['.json.gz', '.v2.json.gz'])
+            fs.rmSync(path.join(path.dirname(file), `${safe(key)}${old}`), { force: true });
         } catch (e) {
           this.logger.warn(`cannot keep a live map: ${(e as Error).message}`);
         }

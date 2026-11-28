@@ -168,6 +168,17 @@ export function readLevel(file: string): LevelPreview {
   const textures: string[] = [];
   const box = emptyBox();
   let polyCount = 0;
+  const texIndex = (material: number): number => {
+    const texName = material ? pkg.refPath(material, own) : undefined;
+    if (!texName) return -1;
+    let ti = texMap.get(texName) ?? -1;
+    if (ti < 0) {
+      ti = textures.length;
+      textures.push(texName.slice(0, 128));
+      texMap.set(texName, ti);
+    }
+    return ti;
+  };
 
   for (const n of m.nodes) {
     if (n.numVerts < 3 || n.surf < 0 || n.surf >= m.surfs.length) continue;
@@ -176,16 +187,7 @@ export function readLevel(file: string): LevelPreview {
     if (s.flags & PF_INVISIBLE) continue;
     let si = surfMap.get(n.surf);
     if (si === undefined) {
-      const texName = s.material ? pkg.refPath(s.material, own) : undefined;
-      let ti = -1;
-      if (texName) {
-        ti = texMap.get(texName) ?? -1;
-        if (ti < 0) {
-          ti = textures.length;
-          textures.push(texName.slice(0, 128));
-          texMap.set(texName, ti);
-        }
-      }
+      const ti = texIndex(s.material);
       si = surfs.length;
       surfs.push({
         t: ti,
@@ -222,6 +224,50 @@ export function readLevel(file: string): LevelPreview {
   }
   if (!polyCount) throw new MissingAsset('the map has no polygons');
 
+  // Movers (lifts, doors; decision 349): their brushes after the level's polygons, in the world
+  // where the game starts them; the live data moves them from there.
+  const movers: NonNullable<LevelPreview['movers']> = [];
+  for (const mv of readMovers(pkg)) {
+    const first = polyCount;
+    for (const q of mv.polys) {
+      const ti = texIndex(q.texture);
+      const si = surfs.length;
+      surfs.push({
+        t: ti,
+        f: q.flags | 0,
+        n: round(q.n, 1e4),
+        u: round(q.u, 1e4),
+        v: round(q.v, 1e4),
+        b: round(q.b, 100),
+        pu: q.panU,
+        pv: q.panV,
+      });
+      const idx: number[] = [];
+      for (const p of q.verts) {
+        idx.push(points.length / 3);
+        points.push(p[0], p[1], p[2]);
+      }
+      polys.push(si, idx.length, ...idx);
+      polyZones.push(0);
+      polyCount++;
+    }
+    if (polyCount > first)
+      movers.push({
+        name: mv.name,
+        at: round(mv.at, 10),
+        rot: mv.rot,
+        first,
+        count: polyCount - first,
+      });
+    if (
+      points.length / 3 > MAX_POINTS ||
+      polyCount > MAX_POLYS ||
+      surfs.length > MAX_SURFS ||
+      movers.length >= MAX_MOVERS
+    )
+      break;
+  }
+
   const { actors, play, lights } = readActors(pkg);
   const info = levelInfo(pkg);
   const zones = zoneAmbients(pkg, m.zoneActors);
@@ -239,6 +285,7 @@ export function readLevel(file: string): LevelPreview {
     lights,
     zones,
     polyZones: Buffer.from(Uint8Array.from(polyZones)).toString('base64'),
+    ...(movers.length ? { movers } : {}),
   };
 }
 
@@ -362,7 +409,9 @@ function readModel(pkg: PackageFile, o: PackageObject) {
     zoneActors.push(r.index());
     r.skip(16); // connectivity, visibility
   }
-  return { vectors, points, nodes, surfs, verts, zoneActors };
+  // the brush's polygons (movers draw these, decision 349)
+  const polysRef = r.index();
+  return { vectors, points, nodes, surfs, verts, zoneActors, polysRef };
 }
 
 function array<T>(r: Reader, item: () => T, max = 2_000_000): T[] {
@@ -377,6 +426,137 @@ function i16(r: Reader): number {
   const v = r.buf.readInt16LE(r.pos);
   r.skip(2);
   return v;
+}
+
+// --- movers (decision 349) -----------------------------------------------------------------
+
+const MAX_MOVERS = 512;
+
+interface MoverPoly {
+  verts: Vec[];
+  n: Vec;
+  u: Vec;
+  v: Vec;
+  b: Vec;
+  flags: number;
+  texture: number;
+  panU: number;
+  panV: number;
+}
+
+/**
+ * The movers of the level: actor name, its first key (BasePos + KeyPos[0], BaseRot + KeyRot[0])
+ * and its brush's polygons in the world there (Location * Rotation * MainScale * (v - PrePivot),
+ * as the engine draws a brush).
+ */
+function readMovers(pkg: PackageFile): { name: string; at: Vec; rot: Vec; polys: MoverPoly[] }[] {
+  const out: { name: string; at: Vec; rot: Vec; polys: MoverPoly[] }[] = [];
+  for (const o of pkg.objects) {
+    if (o.size <= 0 || !/mover/i.test(o.className) || out.length >= MAX_MOVERS) continue;
+    try {
+      const props = pkg.readObject(o).props;
+      const brush = props.get('Brush');
+      if (typeof brush !== 'number' || brush <= 0) continue;
+      const model = pkg.objects[brush - 1];
+      if (!model || model.className !== 'Model') continue;
+      // the first key: where the game starts most movers (Loop-, Gradual-, Assert- and MixMover
+      // always); the mod sends any other at once (decision 349)
+      const base = vector(props.get('BasePos'));
+      const keyPos = vector(props.get('KeyPos')) ?? [0, 0, 0];
+      const at: Vec = base
+        ? [base[0] + keyPos[0], base[1] + keyPos[1], base[2] + keyPos[2]]
+        : (vector(props.get('Location')) ?? [0, 0, 0]);
+      const baseRot = rotator(props.get('BaseRot'));
+      const keyRot = rotator(props.get('KeyRot'));
+      const rot: Vec = [0, 1, 2].map((k) => (baseRot[k]! + keyRot[k]!) & 0xffff) as Vec;
+      const pivot = vector(props.get('PrePivot')) ?? [0, 0, 0];
+      const scale = (vector(props.get('MainScale')) ?? [1, 1, 1]).map((x) => x || 1) as Vec;
+      const R = rotationOf(rot);
+      const turn = (d: Vec): Vec => [
+        d[0] * R[0][0] + d[1] * R[1][0] + d[2] * R[2][0],
+        d[0] * R[0][1] + d[1] * R[1][1] + d[2] * R[2][1],
+        d[0] * R[0][2] + d[1] * R[1][2] + d[2] * R[2][2],
+      ];
+      const place = (p: Vec): Vec => {
+        const d = turn([
+          (p[0] - pivot[0]) * scale[0],
+          (p[1] - pivot[1]) * scale[1],
+          (p[2] - pivot[2]) * scale[2],
+        ]);
+        return [at[0] + d[0], at[1] + d[1], at[2] + d[2]];
+      };
+      // texture axes: (w - b') . u' = (v - b) . u with u' = R (u / scale)
+      const axis = (u: Vec): Vec => turn([u[0] / scale[0], u[1] / scale[1], u[2] / scale[2]]);
+      const polys = readPolys(pkg, readModel(pkg, model).polysRef)
+        .filter((q) => !(q.flags & PF_INVISIBLE) && q.verts.length >= 3)
+        .map((q) => ({
+          ...q,
+          verts: q.verts.map(place),
+          b: place(q.b),
+          n: turn(q.n),
+          u: axis(q.u),
+          v: axis(q.v),
+        }));
+      if (polys.length) out.push({ name: o.name.slice(0, 32), at, rot, polys });
+    } catch {
+      // a mover that does not read: the level without it
+    }
+  }
+  return out;
+}
+
+/** UPolys: the polygons of a brush (as SurrealEngine's UPolys::Load). */
+function readPolys(pkg: PackageFile, ref: number): MoverPoly[] {
+  const o = ref > 0 ? pkg.objects[ref - 1] : undefined;
+  if (!o || o.className !== 'Polys') return [];
+  const { r } = pkg.readObject(o);
+  const count = r.i32();
+  r.i32(); // max
+  if (count < 0 || count > 20_000) throw new MissingAsset('bad brush');
+  const vec = (): Vec => [r.f32(), r.f32(), r.f32()];
+  const out: MoverPoly[] = [];
+  for (let i = 0; i < count; i++) {
+    const nv = r.index();
+    if (nv < 0 || nv > 64) throw new MissingAsset('bad brush polygon');
+    const b = vec();
+    const n = vec();
+    const u = vec();
+    const v = vec();
+    const verts: Vec[] = [];
+    for (let k = 0; k < nv; k++) verts.push(vec());
+    const flags = r.u32();
+    r.index(); // brush actor
+    const texture = r.index();
+    r.index(); // item name
+    r.index(); // link
+    r.index(); // brush poly
+    const panU = i16(r);
+    const panV = i16(r);
+    out.push({ verts, n, u, v, b, flags, texture, panU, panV });
+  }
+  return out;
+}
+
+/** A Rotator struct (pitch, yaw, roll) as numbers. */
+function rotator(v: PropertyValue | undefined): Vec {
+  if (!Buffer.isBuffer(v) || v.length < 12) return [0, 0, 0];
+  return [v.readInt32LE(0), v.readInt32LE(4), v.readInt32LE(8)];
+}
+
+/**
+ * The axes of a rotation (pitch, yaw, roll; 65536 a turn) in Unreal's coordinates: where X, Y
+ * and Z of the actor point in the world (yaw turns X towards Y).
+ */
+export function rotationOf(rot: readonly number[]): [Vec, Vec, Vec] {
+  const a = (x: number) => (x / 65536) * 2 * Math.PI;
+  const [sp, cp] = [Math.sin(a(rot[0]!)), Math.cos(a(rot[0]!))];
+  const [sy, cy] = [Math.sin(a(rot[1]!)), Math.cos(a(rot[1]!))];
+  const [sr, cr] = [Math.sin(a(rot[2]!)), Math.cos(a(rot[2]!))];
+  return [
+    [cp * cy, cp * sy, sp],
+    [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp],
+    [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp],
+  ];
 }
 
 // --- actors -------------------------------------------------------------------------------

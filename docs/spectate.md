@@ -32,6 +32,10 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   the pulse beam, where the aim hits; projectiles fly in `pj` lines. The bridge adds them to the sample (`weapon`,
   `hit`, `shots`); the website passes them on live (tracks keep no shots). 2D and 3D draw beams in the shooter's
   colour and projectiles as dots with a tail, flown on with their velocity between two samples.
+- Lifts and doors (decision 349, mod 0.26.0): the bridge reads each mover's brush (its `Polys`) and puts it at its first
+  key after the level's polygons (`movers` in `LevelPreview`, maps kept as `.v3`); the mod sends movers that moved
+  (`mv`); 3D moves their meshes from the first key to the pose of the sample (glided between samples). Not on the 2D
+  map, not in replays.
 
 ## Removing the experimental mark
 
@@ -58,11 +62,11 @@ Own files (delete):
 
 Hooks (remove the lines):
 
-- protocol: `index.ts` (export), `mod.ts` (four schemas in the unions), `agent.ts` (`spectateHz`,
+- protocol: `index.ts` (export), `mod.ts` (five schemas in the unions), `agent.ts` (`spectateHz`,
   asset kind `level`, `level` in `asset.data`, `MatchPos`, `anim` of a mesh request; may stay)
 - bridge: `director.ts` (`spectateHz` option, `posBoard`, `setSpectateHz`, `spec` in the snapshot,
   `pp`/`mp` case, `clampHz`, `ms` in the live context), `live-board.ts` (`who`, `ms?`),
-  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh), `cli.ts` (`level`), `director.ts` also the `pj` case,
+  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh), `cli.ts` (`level`), `director.ts` also the `pj` and `mv` cases,
   `index.ts` (export), `sim/mod-simulator.ts` (positions), `ut99/look-preview.ts` (textures
   also from Maps, the running animation `pickRun`; may stay), `sim/fake-packages.ts` (struct and string
   properties may stay), `test/harness.ts` (`spectateHz`)

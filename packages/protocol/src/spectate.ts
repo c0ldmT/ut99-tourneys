@@ -70,6 +70,20 @@ export const ModProjectilesSchema = z.object({
 });
 
 /**
+ * Mod 0.26.0: movers (lifts, doors) that moved since they were last sent (and every 5 s those
+ * away from their first key), `k` counts the lines of a sample. `m`: entries separated by ";",
+ * each "name x y z pitch yaw roll" (actor name, location, rotation 0-65535).
+ */
+export const ModMoversSchema = z.object({
+  t: z.literal('mv'),
+  mid: str(16),
+  g: int.positive(),
+  n: int.min(0).max(2),
+  k: int.min(0).max(15),
+  m: str(240),
+});
+
+/**
  * Mod 0.24.0, Monster Hunt: a monster (at most 24 per sample, those with an enemy and bosses
  * first): its actor name (unique in the level), class, position, yaw, boss, health.
  */
@@ -138,6 +152,21 @@ export const PosSampleSchema = z.object({
       }),
     )
     .max(64),
+  /** Mod 0.26.0: movers that moved, by actor name (rotation pitch/yaw/roll 0-65535). */
+  movers: z
+    .array(
+      z.object({
+        id: z.string().max(32),
+        x: z.number(),
+        y: z.number(),
+        z: z.number(),
+        p: z.number().int(),
+        yw: z.number().int(),
+        r: z.number().int(),
+      }),
+    )
+    .max(64)
+    .optional(),
   /** Mod 0.25.0: projectiles in flight (velocity in Unreal units a second). */
   shots: z
     .array(
@@ -269,5 +298,22 @@ export const LevelPreviewSchema = z.object({
     .max(64)
     .optional(),
   polyZones: z.string().max(400_000).optional(),
+  /**
+   * Movers (lifts, doors; decision 349): actor name, its first key (`at`, `rot`
+   * pitch/yaw/roll 0-65535) and its polygons `count` from `first` in `polys` (after the level's;
+   * in the world there). The live data (`movers` of a sample) moves them from there.
+   */
+  movers: z
+    .array(
+      z.object({
+        name: z.string().max(32),
+        at: z.tuple([z.number(), z.number(), z.number()]),
+        rot: z.tuple([z.number().int(), z.number().int(), z.number().int()]),
+        first: z.number().int().nonnegative(),
+        count: z.number().int().positive(),
+      }),
+    )
+    .max(512)
+    .optional(),
 });
 export type LevelPreview = z.infer<typeof LevelPreviewSchema>;

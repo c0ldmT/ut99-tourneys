@@ -24,12 +24,15 @@ import {
   ITEM_KINDS,
   mapGeometry,
   POWER_KINDS,
+  addMovers,
+  moversAt,
   SHOT_SIZE,
   shotsAt,
   trackAt,
   trackLength,
   type Dot,
   type MapGeometry,
+  type MoverTrack,
   type Shot,
   type StoredTrack,
 } from '../core/live-map';
@@ -363,6 +366,8 @@ export class LiveMap {
   private peopleAt = 0;
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   private samples: { at: number; dots: Dot[]; shots?: PosSample['shots'] }[] = [];
+  /** Lifts and doors (decision 349), live only. */
+  private moverTrack: MoverTrack = new Map();
   private source?: EventSource;
   private frame = 0;
   private lastFrame = 0;
@@ -399,6 +404,7 @@ export class LiveMap {
   private async load(): Promise<void> {
     this.stop();
     this.samples = [];
+    this.moverTrack = new Map();
     this.hasDots.set(false);
     if (!this.on()) return;
     const id = this.tournamentId();
@@ -454,7 +460,9 @@ export class LiveMap {
         const s = JSON.parse((ev as MessageEvent<string>).data) as PosSample;
         if (s.matchId !== this.matchId()) return;
         const now = performance.now();
+        const prevAt = this.samples.at(-1)?.at ?? 0;
         this.samples.push({ at: now, dots: dotsOf(s), ...(s.shots ? { shots: s.shots } : {}) });
+        addMovers(this.moverTrack, s.movers, now, prevAt, (name) => this.moverStart(name));
         if (this.samples.length > 40) this.samples.splice(0, this.samples.length - 40);
         if (!this.hasDots()) this.hasDots.set(true);
         if (s.humans !== this.delayed()) this.delayed.set(s.humans);
@@ -654,6 +662,14 @@ export class LiveMap {
     return between(a.dots, b.dots, Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at))));
   }
 
+  /** Where the game starts a mover (the level's), for the first glide of one. */
+  private moverStart(name: string) {
+    const m = this.level?.movers?.find((x) => x.name === name);
+    return m
+      ? { x: m.at[0], y: m.at[1], z: m.at[2], p: m.rot[0], yw: m.rot[1], r: m.rot[2] }
+      : undefined;
+  }
+
   /** Projectiles in flight (mod 0.25.0, live only): those of the sample, flown on. */
   private shotsNow(now: number, dots: readonly Dot[]): Shot[] {
     if (!this.live()) return [];
@@ -801,6 +817,7 @@ export class LiveMap {
     this.l3.resize(box.clientWidth, box.clientHeight);
     const dots = this.dotsNow(now);
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
+    this.l3.setMovers(this.live() ? moversAt(this.moverTrack, now - LIVE_LAG_MS) : new Map());
     this.l3.render(dots, now, dt, this.shotsNow(now, dots));
     if (now - this.peopleAt > 500) {
       this.peopleAt = now;

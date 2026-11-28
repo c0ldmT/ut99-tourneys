@@ -477,6 +477,17 @@ export class ModSimulator {
       this.posSent++;
     });
     if (shots.length) this.send({ t: 'pj', mid: m.mid, g: m.g, n, k: 0, p: shots.join(';') });
+    // the demo arena's lift (mod 0.26.0): up and down every 8 seconds, resting at both ends
+    const phase = (t % 8) / 8;
+    const up = Math.min(1, Math.max(0, phase < 0.5 ? phase * 4 - 0.5 : (1 - phase) * 4 - 0.5));
+    this.send({
+      t: 'mv',
+      mid: m.mid,
+      g: m.g,
+      n,
+      k: 0,
+      m: `ElevatorMover0 0 0 ${Math.round(-330 + up * 320)} 0 0 0`,
+    });
     if (this.race)
       for (let k = 0; k < 3; k++)
         this.send({

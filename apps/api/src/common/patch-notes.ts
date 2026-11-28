@@ -22,6 +22,23 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 349,
+    date: '2026-11-28',
+    mod: '0.26.0',
+    en: {
+      title: 'Live map 3D: lifts and doors',
+      items: [
+        'The 3D view shows lifts and doors where they are and moves them live with the game.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte 3D: Lifte und Türen',
+      items: [
+        'Die 3D-Ansicht zeigt Lifte und Türen dort, wo sie gerade sind, und bewegt sie live mit dem Spiel.',
+      ],
+    },
+  },
+  {
     id: 348,
     date: '2026-11-28',
     en: {

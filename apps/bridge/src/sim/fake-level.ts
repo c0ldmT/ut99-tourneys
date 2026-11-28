@@ -38,6 +38,8 @@ export interface FakeLevelSpec {
   skyZones?: number[];
   /** The level's ambient brightness (LevelInfo, zone 0), 0-255. */
   ambient?: number;
+  /** Movers (decision 349): a box brush of half size `half` around `at` (its BasePos). */
+  movers?: { cls?: string; at: Vec; half: Vec }[];
 }
 
 /** Adds the textures, actors, model and level of `spec`; returns the package bytes. */
@@ -90,6 +92,101 @@ export function fakeLevelPackage(spec: FakeLevelSpec): Buffer {
     counts.set(a.cls, k + 1);
     actorRefs.push(b.add(`${a.cls}${k}`, a.cls, (n) => FakePackageBuilder.props(n, prop(a))));
   }
+  (spec.movers ?? []).forEach((mv, i) => {
+    const polys = b.add(`Polys${i}`, 'Polys', (n) => {
+      const [hx, hy, hz] = mv.half;
+      const faces: { n: Vec; c: Vec[] }[] = [
+        {
+          n: [0, 0, 1],
+          c: [
+            [-hx, -hy, hz],
+            [hx, -hy, hz],
+            [hx, hy, hz],
+            [-hx, hy, hz],
+          ],
+        },
+        {
+          n: [0, 0, -1],
+          c: [
+            [-hx, -hy, -hz],
+            [-hx, hy, -hz],
+            [hx, hy, -hz],
+            [hx, -hy, -hz],
+          ],
+        },
+        {
+          n: [1, 0, 0],
+          c: [
+            [hx, -hy, -hz],
+            [hx, hy, -hz],
+            [hx, hy, hz],
+            [hx, -hy, hz],
+          ],
+        },
+        {
+          n: [-1, 0, 0],
+          c: [
+            [-hx, -hy, -hz],
+            [-hx, -hy, hz],
+            [-hx, hy, hz],
+            [-hx, hy, -hz],
+          ],
+        },
+        {
+          n: [0, 1, 0],
+          c: [
+            [-hx, hy, -hz],
+            [-hx, hy, hz],
+            [hx, hy, hz],
+            [hx, hy, -hz],
+          ],
+        },
+        {
+          n: [0, -1, 0],
+          c: [
+            [-hx, -hy, -hz],
+            [hx, -hy, -hz],
+            [hx, -hy, hz],
+            [-hx, -hy, hz],
+          ],
+        },
+      ];
+      const x = new Bytes().i32(faces.length).i32(faces.length);
+      for (const f of faces) {
+        x.ci(f.c.length);
+        const v3 = (v: Vec) => x.f32(v[0]).f32(v[1]).f32(v[2]);
+        v3(f.c[0]!);
+        v3(f.n);
+        v3(Math.abs(f.n[2]) > 0.5 ? [1, 0, 0] : [f.n[1], -f.n[0], 0]);
+        v3(Math.abs(f.n[2]) > 0.5 ? [0, 1, 0] : [0, 0, -1]);
+        for (const c of f.c) v3(c);
+        x.u32(0).ci(0).ci(tex.wall).ci(0).ci(-1).ci(-1);
+        x.raw(Buffer.from([0, 0, 0, 0])); // pan
+      }
+      return FakePackageBuilder.props(n, [], x.done());
+    });
+    const brush = b.add(`Model${i + 1}`, 'Model', (n) => {
+      const x = new Bytes();
+      x.f32(0).f32(0).f32(0).f32(1).f32(1).f32(1).u8(1); // bounding box
+      x.f32(0).f32(0).f32(0).f32(1); // sphere
+      x.ci(0).ci(0).ci(0).ci(0).ci(0); // no BSP of its own
+      x.i32(0).i32(0); // shared sides, zones
+      x.ci(polys);
+      return FakePackageBuilder.props(n, [], x.done());
+    });
+    const cls = mv.cls ?? 'ElevatorMover';
+    const k = counts.get(cls) ?? 0;
+    counts.set(cls, k + 1);
+    actorRefs.push(
+      b.add(`${cls}${k}`, cls, (n) =>
+        FakePackageBuilder.props(n, [
+          { name: 'Location', vector: mv.at },
+          { name: 'BasePos', vector: mv.at },
+          { name: 'Brush', object: brush },
+        ]),
+      ),
+    );
+  });
   const zoneRefs: number[] = [];
   for (const z of spec.skyZones ?? []) {
     zoneRefs[z] = b.add(`SkyZoneInfo${z}`, 'SkyZoneInfo', (n) =>
@@ -276,6 +373,8 @@ export function fakeArena(): Buffer {
     author: 'Tourney',
     ambient: 24,
     skyZones: [1],
+    // a lift in the pit (the simulator moves it up and down)
+    movers: [{ at: [0, 0, -330], half: [128, 128, 10] }],
     boxes: [
       { min: [-2048, -2048, 0], max: [2048, 2048, 1024], room: true },
       // balconies (blocks the players stand on)

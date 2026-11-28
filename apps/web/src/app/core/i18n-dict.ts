@@ -1253,7 +1253,8 @@ const en = {
   'lmap.camFree': 'Free',
   'lmap.whom': 'Player',
   'lmap.freeHint': 'Drag to turn, scroll or pinch to zoom, right drag to move',
-  'lmap.simple': 'Simplified: light without shadows, no lifts or doors, shots without effects',
+  'lmap.simple':
+    'Simplified: light without shadows, shots without effects; lifts and doors live only',
   'lmap.light': 'Light',
   'lmap.lightMap': 'Map',
   'lmap.lightEven': 'Even',
@@ -5403,7 +5404,7 @@ const de: Record<TKey, string> = {
   'lmap.camFree': 'Frei',
   'lmap.whom': 'Spieler',
   'lmap.freeHint': 'Ziehen dreht, Scrollen oder zwei Finger zoomen, rechte Maustaste verschiebt',
-  'lmap.simple': 'Vereinfacht: Licht ohne Schatten, keine Lifte und Türen, Schüsse ohne Effekte',
+  'lmap.simple': 'Vereinfacht: Licht ohne Schatten, Schüsse ohne Effekte; Lifte und Türen nur live',
   'lmap.light': 'Licht',
   'lmap.lightMap': 'Map',
   'lmap.lightEven': 'Gleichmäßig',

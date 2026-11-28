@@ -1,7 +1,20 @@
 import type { LevelPreview } from '@tourney/protocol';
+import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { levelBatches, overview, rollOff, toThree } from '../src/app/core/live-3d-geometry';
-import type { Dot } from '../src/app/core/live-map';
+import {
+  levelBatches,
+  overview,
+  poseMatrix,
+  rollOff,
+  toThree,
+} from '../src/app/core/live-3d-geometry';
+import {
+  addMovers,
+  mapGeometry,
+  moversAt,
+  type Dot,
+  type MoverTrack,
+} from '../src/app/core/live-map';
 
 const b64 = (a: Float32Array | Uint32Array) =>
   Buffer.from(new Uint8Array(a.buffer)).toString('base64');
@@ -143,6 +156,68 @@ describe('light of the map (decision 343)', () => {
     };
     const solid = levelBatches(bright).find((b) => b.kind === 'solid')!;
     expect(Math.max(...solid.light.map)).toBeLessThan(1.3);
+  });
+});
+
+describe('movers (decision 349)', () => {
+  const withLift = (): LevelPreview => ({
+    ...level(),
+    movers: [{ name: 'Lift', at: [50, 50, 0], rot: [0, 0, 0], first: 1, count: 1 }],
+  });
+
+  it('batches the polygons of a mover apart and leaves them off the 2D map', () => {
+    const batches = levelBatches(withLift()).filter((b) => b.kind === 'solid');
+    expect(batches.map((b) => [b.tex, b.mover, b.positions.length / 9])).toEqual([
+      [0, -1, 2],
+      [0, 0, 1],
+    ]);
+    // the floor quad only (the triangle is the lift)
+    expect(mapGeometry(withLift()).floors).toHaveLength(1);
+    expect(mapGeometry(level()).floors.length).toBeGreaterThan(1);
+  });
+
+  it('turns a pose into the axes of three: up is y, yaw turns X towards Y', () => {
+    const m = poseMatrix({ x: 10, y: 20, z: 30, p: 0, yw: 0, r: 0 });
+    expect(m.slice(12, 15)).toEqual([10, 30, 20]);
+    const yaw = poseMatrix({ x: 0, y: 0, z: 0, p: 0, yw: 16384, r: 0 });
+    // the actor's X (three's x column) points along Unreal's Y = three's z
+    expect(yaw.slice(0, 3).map((v) => Math.round(v * 1e6) / 1e6 || 0)).toEqual([0, 0, 1]);
+    // three's y column (Unreal Z) stays up
+    expect(yaw.slice(4, 7).map((v) => Math.round(v * 1e6) / 1e6 || 0)).toEqual([0, 1, 0]);
+  });
+
+  it('moves the brush from its first key to the pose of the sample', () => {
+    const base = { x: 0, y: 0, z: -330, p: 0, yw: 0, r: 0 };
+    const move = (pose: typeof base, v: [number, number, number]) =>
+      new Vector3(...toThree(...v)).applyMatrix4(
+        new Matrix4()
+          .fromArray(poseMatrix(pose))
+          .multiply(new Matrix4().fromArray(poseMatrix(base)).invert()),
+      );
+    // a corner of the lift's top, 320 units up
+    const up = move({ ...base, z: -10 }, [128, -128, -320]);
+    expect([up.x, up.y, up.z].map((v) => Math.round(v))).toEqual(toThree(128, -128, 0));
+    // a door turning a quarter round its pivot (yaw): X becomes Y
+    const door = move({ ...base, yw: 16384 }, [100, 0, -330]);
+    expect([door.x, door.y, door.z].map((v) => Math.round(v) || 0)).toEqual(toThree(0, 100, -330));
+  });
+
+  it('glides a mover from where it rested to where the samples have it', () => {
+    const track: MoverTrack = new Map();
+    const start = () => ({ x: 0, y: 0, z: 0, p: 0, yw: 0, r: 0 });
+    const lift = (z: number, yw = 0) => [{ id: 'Lift', x: 0, y: 0, z, p: 0, yw, r: 0 }];
+    // first sample at 1000 (before it, at 750, the previous one): it rested at its start
+    addMovers(track, lift(100), 1000, 750, start);
+    expect(moversAt(track, 500).has('Lift')).toBe(false);
+    expect(moversAt(track, 875).get('Lift')!.z).toBe(50);
+    addMovers(track, lift(200, 65000), 1250, 1000, start);
+    // the short way round: 0 → 65000 turns backwards
+    expect(moversAt(track, 1125).get('Lift')).toMatchObject({ z: 150, yw: -268 });
+    expect(moversAt(track, 9999).get('Lift')!.z).toBe(200);
+    // not sent for a while, then again: it rested where it was last
+    addMovers(track, lift(300), 3000, 2750, start);
+    expect(moversAt(track, 2750).get('Lift')!.z).toBe(200);
+    expect(moversAt(track, 2875).get('Lift')!.z).toBe(250);
   });
 });
 

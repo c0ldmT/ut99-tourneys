@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   ModMonsterPosSchema,
+  ModMoversSchema,
   ModPawnPosSchema,
   ModProjectilesSchema,
   ModSpectateSchema,
@@ -401,6 +402,7 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
   ModPawnPosSchema,
   ModMonsterPosSchema,
   ModProjectilesSchema,
+  ModMoversSchema,
 ]);
 export type ModToBridge = z.infer<typeof ModToBridgeSchema>;
 

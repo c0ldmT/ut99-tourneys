@@ -53,6 +53,78 @@ export interface Dot {
   hit?: { x: number; y: number; z: number };
 }
 
+/** Where a mover is: location (Unreal units) and rotation (pitch, yaw, roll; 65536 a turn). */
+export interface MoverPose {
+  x: number;
+  y: number;
+  z: number;
+  p: number;
+  yw: number;
+  r: number;
+}
+
+/** Movers (decision 349) by actor name: the poses received live with their time, oldest first. */
+export type MoverTrack = Map<string, { at: number; pose: MoverPose }[]>;
+
+/**
+ * Adds the movers of a live sample that came at `at` (the one before came at `prevAt`). The mod
+ * sends a mover only when it moved: one that was not in the sample before rested until then -
+ * where it was last, or where the game starts it (`start`) - so it glides from there.
+ */
+export function addMovers(
+  track: MoverTrack,
+  movers: PosSample['movers'],
+  at: number,
+  prevAt: number,
+  start: (name: string) => MoverPose | undefined,
+): void {
+  for (const m of movers ?? []) {
+    const list = track.get(m.id) ?? [];
+    const last = list.at(-1);
+    if ((!last || last.at < prevAt) && prevAt > 0) {
+      const rest = last?.pose ?? start(m.id);
+      if (rest) list.push({ at: prevAt, pose: rest });
+    }
+    list.push({ at, pose: { x: m.x, y: m.y, z: m.z, p: m.p, yw: m.yw, r: m.r } });
+    if (list.length > 6) list.splice(0, list.length - 6);
+    track.set(m.id, list);
+  }
+}
+
+/** The movers' poses at `at`, between the two poses around it (before the first: none). */
+export function moversAt(track: MoverTrack, at: number): Map<string, MoverPose> {
+  const out = new Map<string, MoverPose>();
+  const turn = (a: number, b: number, t: number) => {
+    let d = (b - a) % 65536;
+    if (d > 32768) d -= 65536;
+    if (d < -32768) d += 65536;
+    return a + d * t;
+  };
+  for (const [name, list] of track) {
+    if (!list.length || list[0]!.at > at) continue;
+    let i = list.length - 1;
+    while (i > 0 && list[i]!.at > at) i--;
+    const a = list[i]!;
+    const b = list[i + 1];
+    if (!b) {
+      out.set(name, a.pose);
+      continue;
+    }
+    const t = Math.min(1, Math.max(0, (at - a.at) / Math.max(1, b.at - a.at)));
+    const p = a.pose;
+    const q = b.pose;
+    out.set(name, {
+      x: p.x + (q.x - p.x) * t,
+      y: p.y + (q.y - p.y) * t,
+      z: p.z + (q.z - p.z) * t,
+      p: turn(p.p, q.p, t),
+      yw: turn(p.yw, q.yw, t),
+      r: turn(p.r, q.r, t),
+    });
+  }
+  return out;
+}
+
 /** A projectile in flight (mod 0.25.0); `owner` is the shooter's dot if it is known. */
 export interface Shot {
   k: string;
@@ -113,11 +185,16 @@ export function mapGeometry(level: LevelPreview): MapGeometry {
   const [px1, py1, pz1] = level.play.max;
   const floors: Floor[] = [];
   const walls: Floor[] = [];
+  // movers (decision 349) come after the level's polygons: not on the 2D map (they move)
+  const movers = level.movers ?? [];
+  const firstMover = movers.length ? Math.min(...movers.map((m) => m.first)) : Infinity;
+  let poly = -1;
   for (let k = 0; k + 1 < raw.length;) {
     const s = level.surfs[raw[k]!];
     const n = raw[k + 1]!;
     const start = k + 2;
     k = start + n;
+    if (++poly >= firstMover) break;
     if (!s || s.f & (PF_FAKE_BACKDROP | PF_PORTAL | PF_TRANSLUCENT)) continue;
     const wall = Math.abs(s.n[2]) < 0.3;
     if (!wall && s.n[2] < 0.7) continue;

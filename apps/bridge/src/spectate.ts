@@ -7,7 +7,7 @@ import type { LiveContext } from './live-board.js';
  * bots, `mp` monsters) of one sample go to the website as one `match.pos`. The mod sends a sample
  * in one burst; the board waits a moment after its first line, or until a slot comes again.
  */
-export type PosLine = Extract<ModToBridge, { t: 'pp' | 'mp' | 'pj' }>;
+export type PosLine = Extract<ModToBridge, { t: 'pp' | 'mp' | 'pj' | 'mv' }>;
 
 /** The burst of one sample is over after this many ms. */
 export const POS_GATHER_MS = 60;
@@ -15,6 +15,10 @@ export const POS_GATHER_MS = 60;
 type Pawn = PosSample['pawns'][number];
 type Monster = NonNullable<PosSample['monsters']>[number];
 type Shot = NonNullable<PosSample['shots']>[number];
+type MoverPos = NonNullable<PosSample['movers']>[number];
+
+/** Movers of a sample at most. */
+export const MAX_MOVERS = 64;
 
 /** Projectiles of a sample at most (mod 0.25.0 sends 16). */
 export const MAX_SHOTS = 32;
@@ -27,6 +31,8 @@ export class PosBoard {
   private monsters = new Map<string, Monster>();
   private shots: Shot[] = [];
   private shotLines = new Set<number>();
+  private movers = new Map<string, MoverPos>();
+  private moverLines = new Set<number>();
   private timer?: TimerHandle;
 
   constructor(
@@ -42,6 +48,8 @@ export class PosBoard {
     this.monsters.clear();
     this.shots = [];
     this.shotLines.clear();
+    this.movers.clear();
+    this.moverLines.clear();
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.timer = undefined;
   }
@@ -86,6 +94,12 @@ export class PosBoard {
           ? { hit: [msg.hx, msg.hy, msg.hz] as [number, number, number] }
           : {}),
       });
+    } else if (msg.t === 'mv') {
+      // movers (mod 0.26.0, decision 349): the same line number again is the next sample
+      if (this.moverLines.has(msg.k)) this.flush();
+      this.moverLines.add(msg.k);
+      for (const m of parseMovers(msg.m))
+        if (this.movers.size < MAX_MOVERS) this.movers.set(m.id, m);
     } else if (msg.t === 'pj') {
       // shots (mod 0.25.0): the same line number again is the next sample
       if (this.shotLines.has(msg.k)) this.flush();
@@ -118,6 +132,8 @@ export class PosBoard {
     if (!ctx || (!this.pawns.size && !this.monsters.size)) {
       this.shots = [];
       this.shotLines.clear();
+      this.movers.clear();
+      this.moverLines.clear();
       return;
     }
     const at = this.clock.now();
@@ -133,11 +149,14 @@ export class PosBoard {
       pawns: [...this.pawns.values()].sort((a, b) => a.i - b.i),
       ...(this.monsters.size ? { monsters: [...this.monsters.values()] } : {}),
       ...(this.shots.length ? { shots: this.shots } : {}),
+      ...(this.movers.size ? { movers: [...this.movers.values()] } : {}),
     };
     this.pawns.clear();
     this.monsters.clear();
     this.shots = [];
     this.shotLines.clear();
+    this.movers.clear();
+    this.moverLines.clear();
     this.emit(sample);
   }
 }
@@ -161,6 +180,20 @@ export function parseShots(text: string): Shot[] {
       vy: vy * 10,
       vz: vz * 10,
     });
+  }
+  return out;
+}
+
+/** The movers of an mv line: "name x y z pitch yaw roll" separated by ";". */
+export function parseMovers(text: string): MoverPos[] {
+  const out: MoverPos[] = [];
+  for (const part of text.split(';')) {
+    const f = part.trim().split(/\s+/);
+    if (f.length !== 7 || !/^[\w.-]{1,32}$/.test(f[0]!)) continue;
+    const n = f.slice(1).map(Number);
+    if (!n.every(Number.isInteger)) continue;
+    const [x, y, z, p, yw, r] = n as [number, number, number, number, number, number];
+    out.push({ id: f[0]!, x, y, z, p: p & 0xffff, yw: yw & 0xffff, r: r & 0xffff });
   }
   return out;
 }

@@ -14,6 +14,7 @@ import {
   FrontSide,
   Group,
   InstancedMesh,
+  Matrix4,
   LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
@@ -33,7 +34,7 @@ import {
   type Texture,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { levelBatches, overview, toThree } from './live-3d-geometry';
+import { levelBatches, overview, poseMatrix, toThree, type MoverPose } from './live-3d-geometry';
 import { Model } from './look-render';
 import type { MeshPreview } from './types';
 import { SHOT_SIZE, type Dot, type Shot } from './live-map';
@@ -42,8 +43,8 @@ import { SHOT_SIZE, type Dot, type Shot } from './live-map';
  * Live map in 3D (experimental, decision 342): the level's BSP with its textures, everybody as a
  * figure in team colours (view, firing, name), monsters as balls. Cameras: auto (the liveliest
  * player), follow one, through one's eyes, free (orbit). Since 343 the map's own light, since 344
- * the UT models, since 347 shots (beams of instant hit weapons, projectiles). Simplified: no lifts
- * and doors (they are brushes outside the BSP), no effects.
+ * the UT models, since 347 shots (beams of instant hit weapons, projectiles), since 349 lifts and
+ * doors (movers). Simplified: no effects.
  * Loaded on demand (three.js is a separate chunk).
  */
 
@@ -138,6 +139,9 @@ export class Live3D {
   private readonly to = new Vector3();
   private readonly dummy = new Object3D();
   private readonly shotColour = new Color();
+  /** Movers (decision 349): their brush in a group moved from where the game starts it. */
+  private readonly movers: { name: string; group: Group; baseInv: Matrix4 }[] = [];
+  private readonly moverMatrix = new Matrix4();
   private mode: CamMode = 'auto';
   private target = '';
   private autoSince = 0;
@@ -352,9 +356,37 @@ export class Live3D {
       this.disposables.push(mat);
       const mesh = new Mesh(geo, mat);
       if (b.kind === 'translucent') mesh.renderOrder = 1;
-      this.scene.add(mesh);
+      (b.mover >= 0 ? this.moverGroup(level, b.mover) : this.scene).add(mesh);
     }
     next();
+  }
+
+  private moverGroup(level: LevelPreview, i: number): Group {
+    const mv = level.movers![i]!;
+    let entry = this.movers.find((m) => m.name === mv.name);
+    if (!entry) {
+      const group = new Group();
+      group.matrixAutoUpdate = false;
+      this.scene.add(group);
+      const [x, y, z] = mv.at;
+      const baseInv = new Matrix4()
+        .fromArray(poseMatrix({ x, y, z, p: mv.rot[0], yw: mv.rot[1], r: mv.rot[2] }))
+        .invert();
+      entry = { name: mv.name, group, baseInv };
+      this.movers.push(entry);
+    }
+    return entry.group;
+  }
+
+  /** Puts the movers where the live data has them (the others where the game starts them). */
+  setMovers(poses: ReadonlyMap<string, MoverPose>): void {
+    for (const m of this.movers) {
+      const pose = poses.get(m.name);
+      if (pose)
+        m.group.matrix.multiplyMatrices(this.moverMatrix.fromArray(poseMatrix(pose)), m.baseInv);
+      else m.group.matrix.identity();
+      m.group.matrixWorldNeedsUpdate = true;
+    }
   }
 
   /** The map's own light (decision 343) or an even light from above. */
