@@ -209,6 +209,11 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 > damage prevented; counters: close quarters hits and extra damage, hitscan sniper seconds with an instant hit weapon,
 > focus fire focused hits, extra damage and kills).
 
+> Mod 0.27.0: the weapon held and monster looks on the live map (decisions 353, 354) - every `pp` line carries the
+> weapon held (`w`, before only while firing), and before a monster class's first `mp` line (again every 30 s and in
+> each game or run) an `ml` line says how it looks: mesh, skin, multi skins, draw scale. The website shows the weapon
+> of the player the 3D camera follows and in every player's hand, and the monsters with their models.
+
 > Mod 0.26.0: lifts and doors on the live map (decision 349) - while the live map is on, the tracker sends the movers
 > whose position or rotation changed (`mv`, at most 24 a sample, taking turns), and every 5 s those away from their
 > first key. Nothing else of the mod changed.
@@ -243,7 +248,7 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 | `TourneyGRI` | Tournament state replicated to all clients (phase, match, scores, ready, bracket, standings, vote maps) |
 | `TourneyClient` | One per player, client side a HUD mutator: banner, ready/vote panels, bracket, standings, follow hint; opens the vote window; carries the calls between client and server |
 | `TourneyVoteWindow`, `TourneyVoteClient` | UWindow map vote dialog (click up to 3 maps, then "Vote") |
-| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`); since 0.25.0 also shots (weapon, aim of instant hits, projectiles), since 0.26.0 movers |
+| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`); since 0.25.0 also shots (weapon, aim of instant hits, projectiles), since 0.26.0 movers, since 0.27.0 the weapon held and monster looks (`ml`) |
 
 **Clients download the package** (it is in `ServerPackages`; the bridge adds it to `Tourney.ini`). Clients
 whose HUD did not register get the old text versions (progress messages, console). The HUD is drawn only while
@@ -432,6 +437,7 @@ the test quicker. "You + bot" against a bot team is enough.
 | 77 | **Live map** (mod 0.24.0, experimental) | Mod 0.24.0 built, bridge and website updated. 1) Administration › Settings › Bots & live: Live map on, 4 per second. 2) Bridge machine: `node dist/cli.js level <UT>/Maps/DM-Deck16][.unr --svg deck.svg` prints polygons, points, actors and the packed size; open the SVG: the floors look like the map from above (starts green, items yellow), no sky box far away. Please try a few maps (Deck16, Morpheus, Phobos, a Monster Hunt map) and send the output if one looks wrong. 3) Run a bot-only game: the match page shows the live map with the map, both teams moving (view cones, names) and the items; no `line too long` or `Accessed None` in the logs, the server's CPU about as before. 4) A game with a human: the positions come 20 s late (the live delay), the hint says so. 5) After the game: the game's tab shows the map with play, speed and time; Monster Hunt: one track per run, monsters in orange. 6) Turn the live map off during a game: the map disappears from the match page, the mod stops sending (no `pp` lines in the bridge log at debug level) |
 | 78 | **Shots on the live map** (mod 0.25.0, experimental) | Mod 0.25.0 built, bridge and website updated, live map on. 1) Bot game on a deathmatch map: in 2D and 3D the beams of shock rifle, sniper, minigun, enforcer and the pulse gun's beam reach from the shooter to where it aims, in its team's colour; rockets, grenades, shock balls, flak and ripper blades fly as dots with a tail. 2) No beam while a sniper only zooms. 3) Shell cases of enforcer and sniper do not appear as dots. 4) Monster Hunt: monster projectiles in orange. 5) Logs without `line too long` or `Accessed None` from TourneyTracker; the server's CPU about as before |
 | 79 | **Lifts and doors on the live map** (mod 0.26.0, experimental) | Mod 0.26.0 built, bridge and website updated, live map on. 1) Bot game on a map with lifts (e.g. Deck16, KGalleon): in 3D the lifts are there and go up and down when bots use them, doors open and close. 2) Open the match page in the middle of a game: a door that stays open is shown open within 5 s. 3) A Monster Hunt map (NaliVillage): its doors and lifts move too. 4) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
+| 80 | **Weapon held and monster models on the live map** (mod 0.27.0, experimental) | Mod 0.27.0 built, bridge and website updated, live map on. 1) Bot game in 3D, camera Auto or Follow: the box at the top left names the bot and the weapon it holds, also while it does not fire; the bots hold their weapon model in the hand (it changes when they switch). 2) Monster Hunt in 3D: Skaarj, Krall, Brute, Titan and the other monsters show with their model and skin and run or stand; a custom monster of the map too (or a ball when its model cannot be read). 3) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
 
 ## SmartStockBots (optional)
 

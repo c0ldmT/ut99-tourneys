@@ -8,6 +8,8 @@
 // aim hits (traced from the eyes); flying projectiles go out in pj lines.
 // Mod 0.26.0: movers (lifts, doors) that moved since they were last sent go out in mv lines,
 // and every 5 s those away from their first key again (for viewers who just came).
+// Mod 0.27.0: every pp line carries the weapon held (not only while firing); a monster class
+// is described once (ml: mesh, skins, size) before its first mp line, again every 30 s.
 //=============================================================================
 class TourneyTracker extends Info;
 
@@ -17,6 +19,7 @@ const PULSEBEAM = 810; // reach of the pulse gun's beam (10 bolts of 81 units)
 const MAXMOVERS = 128; // movers followed in a level
 const MAXMV = 24;      // mover entries per sample
 const PROJTEXT = 180; // characters of projectiles per pj line (the line stays below 255 bytes)
+const MAXLOOKS = 32;  // monster classes described per round
 
 var TourneyCore Core;
 var TourneyMsg Msg;   // own line builder (the core's is not touched)
@@ -34,6 +37,10 @@ var int MvTick;
 var int MvNext;       // where the next sample goes on (more than MAXMV movers moving)
 var bool bMvRefresh;
 var bool bMoversListed;
+var name MlClass[32]; // monster classes described (ml) this round
+var int MlCount;
+var int MlTick;
+var int MlGame;       // game and run the descriptions were sent for
 
 function Init(TourneyCore C, int Hz)
 {
@@ -41,6 +48,8 @@ function Init(TourneyCore C, int Hz)
 	if (Msg == None)
 		Msg = Spawn(class'TourneyMsg');
 	Hz = Clamp(Hz, 1, 10);
+	// (re)connected: the monster looks go out again (lines sent while the link was down are lost)
+	MlCount = 0;
 	if (Hz == SampleHz)
 		return;
 	SampleHz = Hz;
@@ -66,7 +75,15 @@ event Timer()
 			continue;
 		SendPawn(i, P);
 	}
-	// Monster Hunt (the live lines carry the run): monsters every second sample.
+	// Monster Hunt (the live lines carry the run): monsters every second sample; their classes
+	// are described again every 30 s and in each game (run) for viewers who just came
+	MlTick++;
+	if (MlTick >= Max(1, 30 * SampleHz) || MlGame != Core.GameNo * 10 + Core.LiveRun())
+	{
+		MlTick = 0;
+		MlCount = 0;
+		MlGame = Core.GameNo * 10 + Core.LiveRun();
+	}
 	if (Core.LiveRun() > 0 && (Samples & 1) == 0)
 		SendMonsters();
 	SendProjectiles();
@@ -113,9 +130,11 @@ function SendPawn(int i, Pawn P)
 	Msg.AddInt("vz", int(P.Velocity.Z));
 	Msg.AddInt("f", F);
 	W = P.Weapon;
+	// the weapon held, also when not firing (0.27.0: the website shows it)
+	if (W != None)
+		Msg.AddStr("w", WeaponCode(W));
 	if ((F & 4) != 0 && W != None)
 	{
-		Msg.AddStr("w", WeaponCode(W));
 		// instant hit: where the aim hits now (the rifles' alt fire only zooms; InstaGib's alt
 		// fire is a beam too); the pulse gun's beam as far as it reaches
 		Reach = 10000;
@@ -451,9 +470,21 @@ function SendMonsters()
 	}
 }
 
-// A monster: its actor name (unique in the level), class, position, yaw, boss, health.
+// A monster: its actor name (unique in the level), class, position, yaw, boss, health. Its class
+// is described first if it was not this round.
 function SendMonster(ScriptedPawn M)
 {
+	local int i;
+
+	for (i = 0; i < MlCount; i++)
+		if (MlClass[i] == M.Class.Name)
+			break;
+	if (i >= MlCount && MlCount < MAXLOOKS)
+	{
+		MlClass[MlCount] = M.Class.Name;
+		MlCount++;
+		SendMonsterLook(M);
+	}
 	Msg.Begin("mp");
 	Msg.AddStr("mid", Core.MatchId);
 	Msg.AddInt("g", Core.GameNo);
@@ -466,6 +497,51 @@ function SendMonster(ScriptedPawn M)
 	Msg.AddInt("yw", (M.Rotation.Yaw & 65535) / 256);
 	Msg.AddBool("b", M.bIsBoss);
 	Msg.AddInt("h", M.Health);
+	Core.Link.SendLine(Msg.Finish());
+}
+
+// How a monster class looks (its defaults, so a single big or recoloured monster does not
+// change all of its class): mesh, skin, multi skins (";" between them, empty slots too), draw
+// scale x 100. Names that do not fit the line whole are left out (below 255 bytes).
+function SendMonsterLook(ScriptedPawn M)
+{
+	local string Multi, One;
+	local int i, Last;
+	local Mesh Me;
+	local Texture Sk;
+
+	Me = M.default.Mesh;
+	if (Me == None)
+		Me = M.Mesh;
+	if (Me == None || Len(string(Me)) > 40)
+		return;
+	Last = -1;
+	for (i = 0; i < 8; i++)
+		if (M.default.MultiSkins[i] != None)
+			Last = i;
+	for (i = 0; i <= Last; i++)
+	{
+		One = "";
+		if (M.default.MultiSkins[i] != None)
+			One = string(M.default.MultiSkins[i]);
+		if (Len(Multi) + Len(One) + 1 > 56)
+			break;
+		if (i > 0)
+			Multi = Multi $ ";";
+		Multi = Multi $ One;
+	}
+	Sk = M.default.Skin;
+	Msg.Begin("ml");
+	Msg.AddStr("mid", Core.MatchId);
+	Msg.AddInt("g", Core.GameNo);
+	Msg.AddInt("n", Core.LiveRun());
+	Msg.AddStr("c", Msg.FitWire(string(M.Class.Name), 24));
+	Msg.AddStr("m", string(Me));
+	if (Sk != None && Len(string(Sk)) <= 40)
+		Msg.AddStr("s", string(Sk));
+	if (Multi != "")
+		Msg.AddStr("ms", Msg.FitWire(Multi, 56));
+	Msg.AddInt("d", Clamp(int(M.default.DrawScale * 100), 1, 9999));
 	Core.Link.SendLine(Msg.Finish());
 }
 
