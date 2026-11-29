@@ -272,6 +272,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Live map on phones: the players to follow scroll inside the card instead of pushing the page wide; the followed name in 3D ends with an ellipsis (decision 357).
 - Live map: after a live game its replay follows at once in the same view (3D with textures and models, no reload); tracks are stored when the game ends, textures share one URL live and in the replay, a stored track is no longer unpacked for each texture (decision 356).
 - Live map stutter: positions play on the bridge's timeline behind a buffer that follows the measured jitter and catches up by itself (no reload); a silent stream is opened again; streams that fall behind skip old positions; dead players' 3D figures are reused instead of rebuilt each life (decision 350).
 - Dream Team challenges 1v1 start: both bots come onto the server (the countdown ran on an empty server); `add-instance.sh` opens the game ports of a new instance in an active ufw (decision 346).

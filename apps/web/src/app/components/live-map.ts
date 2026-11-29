@@ -206,6 +206,7 @@ interface Colors {
                 />
                 @if (cam() === 'follow' || cam() === 'ego') {
                   <na-segment
+                    class="whom"
                     variant="chips"
                     [options]="people()"
                     [value]="target()"
@@ -311,6 +312,13 @@ interface Colors {
       background: color-mix(in srgb, var(--bg) 72%, transparent);
       border-left: 3px solid var(--text-2);
       pointer-events: none;
+      max-width: calc(100% - 16px);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .hud b {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .hud.a {
       border-left-color: var(--side-a);
@@ -333,6 +341,26 @@ interface Colors {
       gap: 10px;
       margin-top: 8px;
       flex-wrap: wrap;
+    }
+    /* decision 357: whom to follow, a strip that scrolls on phones (it pushed the page wide) */
+    .ctl .whom {
+      flex: 1 1 100%;
+      min-width: 0;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+    }
+    .ctl .whom::-webkit-scrollbar {
+      display: none;
+    }
+    @media (min-width: 641px) {
+      .ctl .whom {
+        flex: 0 1 auto;
+        flex-wrap: wrap;
+        overflow: visible;
+        border-radius: var(--radius);
+      }
     }
     .ctl input[type='range'] {
       flex: 1 1 160px;
@@ -475,6 +503,11 @@ export class LiveMap {
     effect(() => {
       const c = this.cv3()?.nativeElement;
       untracked(() => void this.open3d(c));
+    });
+    effect(() => {
+      this.target();
+      this.people();
+      setTimeout(() => this.revealTarget());
     });
     inject(DestroyRef).onDestroy(() => this.stop());
   }
@@ -673,6 +706,17 @@ export class LiveMap {
   protected pickTarget(key: string): void {
     this.target.set(key);
     this.l3?.setCamera(this.cam(), key);
+  }
+
+  /** The chip of the one followed is scrolled into the strip (phones), not the page. */
+  private revealTarget(): void {
+    const strip = this.host.nativeElement.querySelector('.whom') as HTMLElement | null;
+    const on = strip?.querySelector('button.on') as HTMLElement | null;
+    if (!strip || !on || strip.scrollWidth <= strip.clientWidth) return;
+    const s = strip.getBoundingClientRect();
+    const b = on.getBoundingClientRect();
+    if (b.left < s.left + 24) strip.scrollLeft += b.left - s.left - 24;
+    else if (b.right > s.right - 24) strip.scrollLeft += b.right - s.right + 24;
   }
 
   /** The 3D view on its canvas (three.js is loaded only now); 2D when WebGL is missing. */
