@@ -128,7 +128,9 @@ export class SpectateController {
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Encoding': 'gzip',
-      'Cache-Control': 'private, max-age=3600',
+      // never from the browser's cache (decision 365): the live map changes with the game, and a
+      // tournament made again under the same name has the same id and match ids
+      'Cache-Control': 'private, no-cache',
     });
     res.end(gz);
   }
@@ -193,7 +195,7 @@ export class SpectateController {
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Encoding': 'gzip',
-      'Cache-Control': 'private, max-age=300',
+      'Cache-Control': 'private, no-cache',
     });
     res.end(gz);
   }

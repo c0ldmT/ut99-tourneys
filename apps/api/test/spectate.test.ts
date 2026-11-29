@@ -168,6 +168,12 @@ describe('live map (experimental, decision 341)', () => {
     expect(lv.status).toBe(200);
     const level = lv.body as LevelPreview;
     expect(level.title).toBe('Demo Arena');
+    // the live game's map is never taken from the browser's cache (decision 365)
+    const cc = (q: string) =>
+      fetch(`${api.url}/api/tournaments/${id}/spectate/level?match=${s.matchId}${q}`, {
+        headers: { Cookie: admin.cookie },
+      }).then((r) => r.headers.get('cache-control') ?? '');
+    expect(await cc('&live=1')).toContain('no-cache');
     expect(level.actors.length).toBeGreaterThan(5);
     // its textures for the 3D view, from the map's own package (decision 342)
     const tex = await admin.get(
@@ -221,6 +227,7 @@ describe('live map (experimental, decision 341)', () => {
       `/tournaments/${id}/spectate/level?match=${s.matchId}&game=${list[0]!.game}&run=0`,
     );
     expect(again.status).toBe(200);
+    expect(await cc(`&game=${list[0]!.game}&run=0`)).toContain('no-cache');
     // two samples a second at most
     const secs = (tr.body.samples as number[][]).map((r) => r[0]!);
     for (let i = 1; i < secs.length; i++)

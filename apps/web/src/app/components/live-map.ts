@@ -797,7 +797,7 @@ export class LiveMap {
         if (level) this.setLevel(level);
         this.replayMovers = trackMovers(tr, (name) => this.moverStart(name));
       } else {
-        const level = await this.api.spectateLevel(id, match);
+        const level = await this.api.spectateLevel(id, match, undefined, undefined, game ?? 0);
         if (gen !== this.loadGen) return;
         this.setLevel(level);
         this.openStream(id, match);

@@ -345,10 +345,14 @@ export class Api {
       body,
       { ok: 'ok.settings' },
     );
-  spectateLevel = (id: string, match: string, game?: number, run?: number) =>
+  /**
+   * The map of a match: of a stored game (`game`, `run`), else of the game live now – `live`
+   * (its number) only keeps the browser from taking the map of an earlier game (decision 365).
+   */
+  spectateLevel = (id: string, match: string, game?: number, run?: number, live?: number) =>
     this.call<LevelPreview>(
       'GET',
-      `/tournaments/${id}/spectate/level?match=${encodeURIComponent(match)}${game !== undefined ? `&game=${game}&run=${run ?? 0}` : ''}`,
+      `/tournaments/${id}/spectate/level?match=${encodeURIComponent(match)}${game !== undefined ? `&game=${game}&run=${run ?? 0}` : live !== undefined ? `&live=${live}` : ''}`,
       undefined,
       { quiet: true, background: true },
     );

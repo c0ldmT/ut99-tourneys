@@ -17,6 +17,7 @@ import { LiveBoard, type LiveSide } from '../components/live-board';
 import { MomentumChart, type RaceLine } from '../components/momentum-chart';
 import { DamageItems, type CompareRow, type SideTotals } from '../components/damage-items';
 import { RacePanel } from '../components/race-panel';
+import { ConnectBox } from '../components/connect-box';
 import { LiveMap } from '../components/live-map';
 import { Auth } from '../core/auth';
 import { mmss, sideSum, withKills } from '../core/live';
@@ -94,6 +95,7 @@ const SUM_KEYS = [
     TraitLog,
     NgTemplateOutlet,
     LiveMap,
+    ConnectBox,
   ],
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -198,6 +200,10 @@ const SUM_KEYS = [
                 </span>
                 <span class="nm">{{ d.entrants[1]!.name }}</span>
               </div>
+            }
+            <!-- decision 365: the server that plays this match (extra servers too) -->
+            @if (connect(); as c) {
+              <na-connect-box class="card join" [address]="c.address" [server]="c.server" />
             }
             @if (race()) {
               <app-race-panel
@@ -424,6 +430,9 @@ const SUM_KEYS = [
     </ng-template>
   `,
   styles: `
+    .join {
+      margin: 12px 0;
+    }
     .lmap-ph {
       min-height: 240px;
     }
@@ -780,6 +789,23 @@ export class MatchPage {
   private liveKey = '';
   /** Monster Hunt: points of the run in progress from the telemetry, `[sec, points, deaths]`. */
   private readonly racePts = signal<number[][]>([]);
+
+  /**
+   * Where to connect for this match (decision 365): while it is called or played, on the server
+   * that plays it (an extra server of parallel matches, else the tournament's), for whoever may
+   * join the tournament's servers.
+   */
+  protected readonly connect = computed(() => {
+    const t = this.t();
+    const d = this.d();
+    if (!t?.me.hasAccess || !d) return null;
+    const cm = t.projection?.liveMatches?.[d.matchId];
+    if (!cm) return null;
+    if (!cm.server)
+      return t.connectAddress ? { address: t.connectAddress, server: t.serverName } : null;
+    const lane = t.lanes?.find((l) => l.agentId === cm.server);
+    return lane?.connectAddress ? { address: lane.connectAddress, server: lane.name } : null;
+  });
 
   /** The game of the open tab while it is played. */
   private readonly liveGame = computed(() => {

@@ -22,18 +22,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
-    id: 364,
+    id: 365,
     date: '2026-11-29',
     en: {
-      title: 'No more freeze at the end of a game',
+      title: 'No more freeze at the end of a game, connect per match',
       items: [
         'The website stood still for a few seconds whenever a game ended or a tournament was seeded or started – live maps and pages froze for everybody. It no longer does.',
+        'The match page shows the console command for the server that plays the match – also when it runs on an extra server.',
       ],
     },
     de: {
-      title: 'Kein Einfrieren mehr am Spielende',
+      title: 'Kein Einfrieren mehr am Spielende, Verbinden je Match',
       items: [
         'Die Website stand jedes Mal ein paar Sekunden still, wenn ein Spiel endete oder ein Turnier gesetzt oder gestartet wurde – Live-Karten und Seiten froren für alle ein. Das ist behoben.',
+        'Die Match-Seite zeigt den Konsolenbefehl für den Server, auf dem das Match läuft – auch wenn es ein Zusatz-Server ist.',
       ],
     },
   },

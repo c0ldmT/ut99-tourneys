@@ -1236,6 +1236,7 @@ const en = {
   'lmap.delayed': 'positions {n} s late while a human plays',
   'lmap.behind': 'the map plays {n} s behind: the connection stalls now and then',
   'lmap.ammo': 'Ammo',
+  'match.connectOn': 'This match runs on {server} – in UT99 open the console (~ key) and enter:',
   'lmap.run': 'Run',
   'lmap.runN': 'Run {n}',
   'lmap.play': 'Play',
@@ -5409,6 +5410,8 @@ const de: Record<TKey, string> = {
   'lmap.delayed': 'Positionen {n} s verzögert, solange ein Mensch spielt',
   'lmap.behind': 'Karte läuft {n} s hinterher: die Verbindung stockt zeitweise',
   'lmap.ammo': 'Munition',
+  'match.connectOn':
+    'Dieses Match läuft auf {server} – in UT99 die Konsole öffnen (Taste ~) und eingeben:',
   'lmap.run': 'Lauf',
   'lmap.runN': 'Lauf {n}',
   'lmap.play': 'Abspielen',

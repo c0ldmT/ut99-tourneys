@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Match page: the console command to connect to the server that plays the match (also an extra server of parallel matches), with a copy button (decision 365).
 - Live map in 3D, Eyes: the weapon held in front of the eyes with UT's first person model, offset and scale, swaying with the speed and firing with its animation (`anim=fire` for meshes; `Still` as the rest pose) (decision 363).
 - Live map in 3D: health, armour and ammo of the player followed at the bottom left, powerups and the Dream Team traits active now at the bottom right, in step with the map (decision 362).
 - Mod 0.28.0: the `st` line carries the ammo of the weapon held (`am`), a new `ts` line says when a trait episode begins (sent again with the roster line); the live state has `ammo` and `traits` per player (decision 361).
@@ -275,6 +276,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Live map: maps and tracks are no longer taken from the browser's cache (a later game of a match or a tournament made again under the same name could show the map of before) (decision 365).
 - The website froze for 2-5 s at the end of every game, at each seeding and when a tournament started on a server: the bots' bet news settled the whole season's bets each time; now only each bot's latest matches (decision 364).
 - Live map: stalls of the stream of a few seconds no longer freeze the map again and again (buffer up to 10 s after stalls, named under the map); samples carry the time the website sent them and the browsers report pauses of the network and of the website apart (decision 360).
 - Website log: a long block of the event loop names the bridge message and the event log listeners that ran in it (decision 359).
