@@ -163,14 +163,16 @@ export class PosBoard {
           : {}),
       });
     } else if (msg.t === 'ml') {
-      // a monster class's look (mod 0.27.0): goes with the next sample, does not start one
+      // a monster class's look (mod 0.27.0; single monsters' own since 0.28.1): goes with the
+      // next sample, does not start one
       if (this.looks.size < 32)
-        this.looks.set(msg.c, {
+        this.looks.set(`${msg.c}~${msg.l ?? 0}`, {
           cls: msg.c,
           mesh: msg.m,
           skin: msg.s ?? '',
           multi: (msg.ms ?? '').split(';').slice(0, 8),
           scale: msg.d / 100,
+          ...(msg.l ? { look: msg.l } : {}),
         });
       return;
     } else if (msg.t === 'mv') {
@@ -196,6 +198,7 @@ export class PosBoard {
         yaw: msg.yw,
         boss: msg.b,
         health: msg.h,
+        ...(msg.l ? { look: msg.l } : {}),
       });
     }
     this.timer ??= this.clock.setTimeout(() => {

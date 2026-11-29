@@ -100,6 +100,8 @@ export const ModMonsterPosSchema = z.object({
   yw: int.min(0).max(255),
   b: z.boolean(),
   h: int,
+  /** Mod 0.28.1: the monster looks unlike the first of its class seen (its `ml` with this `l`). */
+  l: int.min(1).max(31).optional(),
 });
 
 /**
@@ -116,6 +118,11 @@ export const ModMonsterLookSchema = z.object({
   s: str(40).optional(),
   ms: str(56).optional(),
   d: int.min(1).max(9999),
+  /**
+   * Mod 0.28.1: the look of single monsters (a mapper's skin, size or mesh); the class's first
+   * look seen has none, its `mp` lines neither. Before 0.28.1 the class defaults.
+   */
+  l: int.min(1).max(31).optional(),
 });
 
 // --- Bridge -> Mod ----------------------------------------------------------------------------
@@ -215,6 +222,8 @@ export const PosSampleSchema = z.object({
         skin: z.string().max(40),
         multi: z.array(z.string().max(56)).max(8),
         scale: z.number().positive().max(100),
+        /** Mod 0.28.1: a look of single monsters of the class (`monsters[].look`). */
+        look: z.number().int().min(1).max(31).optional(),
       }),
     )
     .max(32)
@@ -251,6 +260,8 @@ export const PosSampleSchema = z.object({
         yaw: z.number().int().min(0).max(255),
         boss: z.boolean(),
         health: z.number().int(),
+        /** Mod 0.28.1: looks like `monsterLooks` with this `look` (not the class's first one). */
+        look: z.number().int().min(1).max(31).optional(),
       }),
     )
     .max(64)

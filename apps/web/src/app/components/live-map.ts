@@ -29,6 +29,7 @@ import {
   moverShapes,
   trackMovers,
   monsterSlots,
+  lookKey,
   WEAPON_CODES,
   VIEW_MESHES,
   WEAPON_MESHES,
@@ -841,7 +842,7 @@ export class LiveMap {
         if (s.matchId !== this.matchId()) return;
         const now = performance.now();
         this.lastEvent = now;
-        for (const l of s.monsterLooks ?? []) this.monsterLooks.set(l.cls.toLowerCase(), l);
+        for (const l of s.monsterLooks ?? []) this.monsterLooks.set(lookKey(l.cls, l.look), l);
         this.diag.arrival(now, s.st);
         const { t, reset } = this.liveClock.push(s.at, now);
         if (reset) {
@@ -968,10 +969,10 @@ export class LiveMap {
       this.l3.teamGame = looks.team;
       this.l3.modelSource = (name, team) => this.modelOf(byName.get(name.toLowerCase()), team);
       // weapons in the hand (decision 353) and monsters (decision 354)
-      for (const m of looks.monsters ?? []) this.monsterLooks.set(m.cls.toLowerCase(), m);
+      for (const m of looks.monsters ?? []) this.monsterLooks.set(lookKey(m.cls, m.look), m);
       this.l3.weaponSource = (code) => this.weaponOf(code);
       this.l3.viewSource = (code) => this.viewOf(code);
-      this.l3.monsterSource = (cls) => this.monsterOf(cls);
+      this.l3.monsterSource = (look) => this.monsterOf(look);
     } catch {
       this.l3Canvas = undefined;
       this.no3d.set(true);
@@ -1035,11 +1036,13 @@ export class LiveMap {
    * A monster's model (decision 354) as the mod described its class; the look may come with a
    * later sample, so it is waited for a little.
    */
-  private async monsterOf(cls: string): Promise<MonsterParts | null> {
-    let look = this.monsterLooks.get(cls.toLowerCase());
+  private async monsterOf(key: string): Promise<MonsterParts | null> {
+    // a look key (decision 367); a bare class name (replays) is its first look
+    const k = key.includes('~') ? key : lookKey(key);
+    let look = this.monsterLooks.get(k);
     for (let i = 0; !look && i < 20; i++) {
       await new Promise((r) => setTimeout(r, 500));
-      look = this.monsterLooks.get(cls.toLowerCase());
+      look = this.monsterLooks.get(k);
     }
     if (!look) return null;
     const [idle, run] = await Promise.all([

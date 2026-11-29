@@ -316,6 +316,54 @@ describe('live map: positions (decision 341)', () => {
     expect(out[1]!.monsterLooks).toBeUndefined();
   });
 
+  it('keeps the look of single monsters apart from their class (mod 0.28.1, decision 367)', () => {
+    const clock = new FakeClock();
+    const out: PosSample[] = [];
+    const board = new PosBoard(clock, (s) => out.push(s));
+    const who = () => undefined;
+    const ml = (l?: number) =>
+      ({
+        t: 'ml',
+        mid: 'W1-1',
+        g: 1,
+        n: 1,
+        c: 'IceSkaarj',
+        m: 'UnrealShare.Skaarjw',
+        s: l ? 'Liquids.liquid4' : 'UnrealI.Skins.Skaarjw3',
+        d: l ? 300 : 100,
+        ...(l ? { l } : {}),
+      }) as const;
+    const mp = (id: string, l?: number) =>
+      ({
+        t: 'mp',
+        mid: 'W1-1',
+        g: 1,
+        n: 1,
+        id,
+        c: 'IceSkaarj',
+        x: 1,
+        y: 2,
+        z: 3,
+        yw: 0,
+        b: !!l,
+        h: 100,
+        ...(l ? { l } : {}),
+      }) as const;
+    board.handle(ml(), ctx(clock), who, false);
+    board.handle(ml(1), ctx(clock), who, false);
+    board.handle(mp('IceSkaarj0'), ctx(clock), who, false);
+    board.handle(mp('IceSkaarj9', 1), ctx(clock), who, false);
+    clock.advance(100);
+    expect(out[0]!.monsterLooks!.map((l) => [l.cls, l.skin, l.scale, l.look])).toEqual([
+      ['IceSkaarj', 'UnrealI.Skins.Skaarjw3', 1, undefined],
+      ['IceSkaarj', 'Liquids.liquid4', 3, 1],
+    ]);
+    expect(out[0]!.monsters!.map((m) => [m.id, m.look])).toEqual([
+      ['IceSkaarj0', undefined],
+      ['IceSkaarj9', 1],
+    ]);
+  });
+
   it('adds its diagnostics to a sample about every 5 s (decision 350)', () => {
     const clock = new FakeClock();
     const out: PosSample[] = [];

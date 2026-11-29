@@ -218,7 +218,8 @@ export class Live3D {
   /** Weapons in the hand (decision 353); without it none are drawn. */
   weaponSource?: (code: string) => Promise<WeaponParts | null>;
   /** Monsters' models (decision 354); without it they stay balls. */
-  monsterSource?: (cls: string) => Promise<MonsterParts | null>;
+  /** A monster's model by its look (`Dot.look`, else its class). */
+  monsterSource?: (look: string) => Promise<MonsterParts | null>;
   /** First person weapons (decision 363): the source, per letter once loaded, the one shown. */
   viewSource?: (code: string) => Promise<ViewParts | null>;
   private readonly views = new Map<string, Promise<ViewModel | null>>();
@@ -697,7 +698,7 @@ export class Live3D {
 
   private kitKey(d: Dot): string {
     // monsters: one model per class and figure (a kit can be on one figure only)
-    if (d.monster) return `m|${d.name.toLowerCase()}|${d.key}`;
+    if (d.monster) return `m|${d.look ?? d.name.toLowerCase()}|${d.key}`;
     const team = this.teamGame ? (d.side === this.sideA ? 0 : 1) : null;
     return `${d.name.toLowerCase()}|${team ?? ''}`;
   }
@@ -828,8 +829,9 @@ export class Live3D {
     let parts: (ModelParts & { scale?: number }) | null = null;
     try {
       parts =
-        (d.monster ? await this.monsterSource?.(d.name) : await this.modelSource?.(d.name, team)) ??
-        null;
+        (d.monster
+          ? await this.monsterSource?.(d.look ?? d.name)
+          : await this.modelSource?.(d.name, team)) ?? null;
     } catch {
       parts = null;
     }

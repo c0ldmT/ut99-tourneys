@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Mod 0.28.1: monsters with their own skin, size or mesh (like a giant boss) keep their look on the live map: `ml`/`mp` carry `l`, the website keys monster models by class and look (decision 367).
 - Live map in 3D, Eyes: the weapon sways half as much while running (decision 366).
 - Match page: the console command to connect to the server that plays the match (also an extra server of parallel matches), with a copy button (decision 365).
 - Live map in 3D, Eyes: the weapon held in front of the eyes with UT's first person model, offset and scale, swaying with the speed and firing with its animation (`anim=fire` for meshes; `Still` as the rest pose) (decision 363).

@@ -182,7 +182,11 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     if (sample.monsterLooks?.length) {
       let m = this.monsterLooks.get(sample.tournamentId);
       if (!m) this.monsterLooks.set(sample.tournamentId, (m = new Map()));
-      for (const l of sample.monsterLooks) if (m.size < 64 || m.has(l.cls)) m.set(l.cls, l);
+      for (const l of sample.monsterLooks) {
+        // a class's looks apart (mod 0.28.1: single monsters' own, `look`)
+        const key = `${l.cls}~${l.look ?? 0}`;
+        if (m.size < 64 || m.has(key)) m.set(key, l);
+      }
     }
     const delay = sample.humans ? this.settings.get().live.delaySec * 1000 : 0;
     if (delay <= 0) return this.deliver(sample);

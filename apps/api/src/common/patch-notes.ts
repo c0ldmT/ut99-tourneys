@@ -22,6 +22,25 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 367,
+    date: '2026-11-29',
+    mod: '0.28.1',
+    en: {
+      title: 'Live map: bosses as big as in the game',
+      items: [
+        'Monsters the map maker made special – a boss three times as big, with its own skin – now look like that in 3D, not like any monster of their kind.',
+        'In the Eyes view the weapon sways half as much while running.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: Bosse so groß wie im Spiel',
+      items: [
+        'Monster, die der Mapper besonders gemacht hat – ein Boss dreimal so groß, mit eigenem Skin –, sehen in 3D jetzt auch so aus und nicht wie jedes andere Monster ihrer Art.',
+        'In der Ego-Sicht schwingt die Waffe beim Laufen nur noch halb so stark.',
+      ],
+    },
+  },
+  {
     id: 365,
     date: '2026-11-29',
     en: {

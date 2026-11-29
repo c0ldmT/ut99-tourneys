@@ -47,6 +47,9 @@ export interface MoverShape {
 /** How a monster class looks (mod 0.27.0, decision 354). */
 export type MonsterLook = NonNullable<PosSample['monsterLooks']>[number];
 
+/** Key of a monster look: its class, and since mod 0.28.1 a single monster's own (decision 367). */
+export const lookKey = (cls: string, look?: number): string => `${cls.toLowerCase()}~${look ?? 0}`;
+
 /** The weapons by their letter (mod 0.25.0/0.27.0): third person mesh and its scale (UT's). */
 export const WEAPON_MESHES: Record<string, [string, number]> = {
   s: ['Botpack.ASMD2hand', 1],
@@ -124,6 +127,8 @@ export interface Dot {
   /** Mod 0.25.0, while firing: the weapon's letter, where an instant hit aims. */
   weapon?: string;
   hit?: { x: number; y: number; z: number };
+  /** Monsters: the key of their look (`lookKey`, decision 367). */
+  look?: string;
 }
 
 /** Where a mover is: location (Unreal units) and rotation (pitch, yaw, roll; 65536 a turn). */
@@ -428,6 +433,7 @@ export function dotsOf(s: PosSample): Dot[] {
       z: m.z,
       angle: angleOf(m.yaw),
       firing: false,
+      look: lookKey(m.cls, m.look),
     });
   return out;
 }

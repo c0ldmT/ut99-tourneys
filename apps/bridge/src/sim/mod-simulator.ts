@@ -505,8 +505,9 @@ export class ModSimulator {
       k: 0,
       m: `ElevatorMover0 0 0 ${Math.round(-330 + up * 320)} 0 0 0`,
     });
-    // monster looks (mod 0.27.0): once in a while, before the monsters
-    if (this.race && this.posSent % 40 < who.length)
+    // monster looks (mod 0.27.0): once in a while, before the monsters; the boss is bigger and
+    // has its own skin (a look of its own, mod 0.28.1)
+    if (this.race && this.posSent % 40 < who.length) {
       this.send({
         t: 'ml',
         mid: m.mid,
@@ -517,6 +518,18 @@ export class ModSimulator {
         s: 'UnrealI.Skins.Skaarjw1',
         d: 100,
       });
+      this.send({
+        t: 'ml',
+        mid: m.mid,
+        g: m.g,
+        n,
+        c: 'SkaarjWarrior',
+        m: 'UnrealI.Skaarjw',
+        s: 'UnrealI.Skins.Skaarjw3',
+        d: 300,
+        l: 1,
+      });
+    }
     if (this.race)
       for (let k = 0; k < 3; k++)
         this.send({
@@ -532,6 +545,7 @@ export class ModSimulator {
           yw: 64,
           b: k === 2,
           h: k === 2 ? 1500 : 200,
+          ...(k === 2 ? { l: 1 } : {}),
         });
   }
 

@@ -10,6 +10,9 @@
 // and every 5 s those away from their first key again (for viewers who just came).
 // Mod 0.27.0: every pp line carries the weapon held (not only while firing); a monster class
 // is described once (ml: mesh, skins, size) before its first mp line, again every 30 s.
+// Mod 0.28.1: looks of single monsters (a mapper's own skin, size or mesh, like a boss three
+// times as big) go out as looks of their own (ml and mp with l, 1-31); the first look of a
+// class seen has no l. The looks keep their numbers for the whole game (run).
 //=============================================================================
 class TourneyTracker extends Info;
 
@@ -19,7 +22,7 @@ const PULSEBEAM = 810; // reach of the pulse gun's beam (10 bolts of 81 units)
 const MAXMOVERS = 128; // movers followed in a level
 const MAXMV = 24;      // mover entries per sample
 const PROJTEXT = 180; // characters of projectiles per pj line (the line stays below 255 bytes)
-const MAXLOOKS = 32;  // monster classes described per round
+const MAXLOOKS = 32;  // monster looks described per game (run)
 
 var TourneyCore Core;
 var TourneyMsg Msg;   // own line builder (the core's is not touched)
@@ -37,7 +40,13 @@ var int MvTick;
 var int MvNext;       // where the next sample goes on (more than MAXMV movers moving)
 var bool bMvRefresh;
 var bool bMoversListed;
-var name MlClass[32]; // monster classes described (ml) this round
+var name MlClass[32]; // monster looks known this game (run): class, mesh, skin, multi skins,
+var Mesh MlMesh[32];  // draw scale x 100, number within the class (0 = the first seen) and
+var Texture MlSkin[32]; // whether its ml line went out since the last refresh
+var Texture MlMs[256];
+var int MlScale[32];
+var int MlVar[32];
+var byte MlSent[32];
 var int MlCount;
 var int MlTick;
 var int MlGame;       // game and run the descriptions were sent for
@@ -49,7 +58,7 @@ function Init(TourneyCore C, int Hz)
 		Msg = Spawn(class'TourneyMsg');
 	Hz = Clamp(Hz, 1, 10);
 	// (re)connected: the monster looks go out again (lines sent while the link was down are lost)
-	MlCount = 0;
+	MlUnsent();
 	if (Hz == SampleHz)
 		return;
 	SampleHz = Hz;
@@ -75,14 +84,19 @@ event Timer()
 			continue;
 		SendPawn(i, P);
 	}
-	// Monster Hunt (the live lines carry the run): monsters every second sample; their classes
-	// are described again every 30 s and in each game (run) for viewers who just came
+	// Monster Hunt (the live lines carry the run): monsters every second sample; their looks
+	// are described again every 30 s (same numbers) for viewers who just came, anew each game
 	MlTick++;
-	if (MlTick >= Max(1, 30 * SampleHz) || MlGame != Core.GameNo * 10 + Core.LiveRun())
+	if (MlGame != Core.GameNo * 10 + Core.LiveRun())
 	{
 		MlTick = 0;
 		MlCount = 0;
 		MlGame = Core.GameNo * 10 + Core.LiveRun();
+	}
+	else if (MlTick >= Max(1, 30 * SampleHz))
+	{
+		MlTick = 0;
+		MlUnsent();
 	}
 	if (Core.LiveRun() > 0 && (Samples & 1) == 0)
 		SendMonsters();
@@ -470,20 +484,71 @@ function SendMonsters()
 	}
 }
 
-// A monster: its actor name (unique in the level), class, position, yaw, boss, health. Its class
-// is described first if it was not this round.
-function SendMonster(ScriptedPawn M)
+// All known monster looks go out again before their next mp line.
+function MlUnsent()
 {
 	local int i;
 
+	for (i = 0; i < MAXLOOKS; i++)
+		MlSent[i] = 0;
+}
+
+// The monster's look among those known this game (-1 none): its own mesh, skin, multi skins and
+// size, a new one while there is room (numbered within its class), else its class's first.
+function int LookOf(ScriptedPawn M)
+{
+	local int i, j, Sc, Nr, First;
+	local Mesh Me;
+	local bool bSame;
+
+	Me = M.Mesh;
+	if (Me == None)
+		Me = M.default.Mesh;
+	Sc = Clamp(int(M.DrawScale * 100), 1, 9999);
+	Nr = 0;
+	First = -1;
 	for (i = 0; i < MlCount; i++)
-		if (MlClass[i] == M.Class.Name)
-			break;
-	if (i >= MlCount && MlCount < MAXLOOKS)
 	{
-		MlClass[MlCount] = M.Class.Name;
-		MlCount++;
-		SendMonsterLook(M);
+		if (MlClass[i] != M.Class.Name)
+			continue;
+		if (First < 0)
+			First = i;
+		Nr++;
+		if (MlMesh[i] != Me || MlSkin[i] != M.Skin || MlScale[i] != Sc)
+			continue;
+		bSame = true;
+		for (j = 0; j < 8 && bSame; j++)
+			if (MlMs[i * 8 + j] != M.MultiSkins[j])
+				bSame = false;
+		if (bSame)
+			return i;
+	}
+	if (MlCount >= MAXLOOKS || Nr > 31)
+		return First;
+	i = MlCount;
+	MlCount++;
+	MlClass[i] = M.Class.Name;
+	MlMesh[i] = Me;
+	MlSkin[i] = M.Skin;
+	MlScale[i] = Sc;
+	for (j = 0; j < 8; j++)
+		MlMs[i * 8 + j] = M.MultiSkins[j];
+	MlVar[i] = Nr;
+	MlSent[i] = 0;
+	return i;
+}
+
+// A monster: its actor name (unique in the level), class, position, yaw, boss, health and its
+// look if it is not the first of its class. The look is described first if it was not lately.
+function SendMonster(ScriptedPawn M)
+{
+	local int k;
+
+	k = LookOf(M);
+	if (k >= 0 && MlSent[k] == 0)
+	{
+		MlSent[k] = 1;
+		SendMonsterLook(k);
 	}
 	Msg.Begin("mp");
 	Msg.AddStr("mid", Core.MatchId);
@@ -497,51 +562,55 @@ function SendMonster(ScriptedPawn M)
 	Msg.AddInt("yw", (M.Rotation.Yaw & 65535) / 256);
 	Msg.AddBool("b", M.bIsBoss);
 	Msg.AddInt("h", M.Health);
+	if (k >= 0 && MlVar[k] > 0)
+		Msg.AddInt("l", MlVar[k]);
 	Core.Link.SendLine(Msg.Finish());
 }
 
-// How a monster class looks (its defaults, so a single big or recoloured monster does not
-// change all of its class): mesh, skin, multi skins (";" between them, empty slots too), draw
-// scale x 100. Names that do not fit the line whole are left out (below 255 bytes).
-function SendMonsterLook(ScriptedPawn M)
+// How a monster look k looks: mesh, skin, multi skins (";" between them, empty slots too), draw
+// scale x 100, its number within the class if not the first. Before 0.28.1 the class defaults;
+// now a single big or recoloured monster has a look of its own and does not change its class.
+// Names that do not fit the line whole are left out (with l at most 250 bytes: multi skins
+// up to 50 characters).
+function SendMonsterLook(int k)
 {
 	local string Multi, One;
 	local int i, Last;
 	local Mesh Me;
 	local Texture Sk;
 
-	Me = M.default.Mesh;
-	if (Me == None)
-		Me = M.Mesh;
+	Me = MlMesh[k];
 	if (Me == None || Len(string(Me)) > 40)
 		return;
 	Last = -1;
 	for (i = 0; i < 8; i++)
-		if (M.default.MultiSkins[i] != None)
+		if (MlMs[k * 8 + i] != None)
 			Last = i;
 	for (i = 0; i <= Last; i++)
 	{
 		One = "";
-		if (M.default.MultiSkins[i] != None)
-			One = string(M.default.MultiSkins[i]);
-		if (Len(Multi) + Len(One) + 1 > 56)
+		if (MlMs[k * 8 + i] != None)
+			One = string(MlMs[k * 8 + i]);
+		if (Len(Multi) + Len(One) + 1 > 50)
 			break;
 		if (i > 0)
 			Multi = Multi $ ";";
 		Multi = Multi $ One;
 	}
-	Sk = M.default.Skin;
+	Sk = MlSkin[k];
 	Msg.Begin("ml");
 	Msg.AddStr("mid", Core.MatchId);
 	Msg.AddInt("g", Core.GameNo);
 	Msg.AddInt("n", Core.LiveRun());
-	Msg.AddStr("c", Msg.FitWire(string(M.Class.Name), 24));
+	Msg.AddStr("c", Msg.FitWire(string(MlClass[k]), 24));
 	Msg.AddStr("m", string(Me));
 	if (Sk != None && Len(string(Sk)) <= 40)
 		Msg.AddStr("s", string(Sk));
 	if (Multi != "")
-		Msg.AddStr("ms", Msg.FitWire(Multi, 56));
-	Msg.AddInt("d", Clamp(int(M.default.DrawScale * 100), 1, 9999));
+		Msg.AddStr("ms", Msg.FitWire(Multi, 50));
+	Msg.AddInt("d", MlScale[k]);
+	if (MlVar[k] > 0)
+		Msg.AddInt("l", MlVar[k]);
 	Core.Link.SendLine(Msg.Finish());
 }
 

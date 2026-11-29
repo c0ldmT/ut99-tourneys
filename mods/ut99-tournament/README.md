@@ -219,6 +219,10 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 > line as before). The website shows health, armour, ammo, powerups and the traits active now of the player the 3D
 > camera follows.
 
+> Mod 0.28.1: monsters with a look of their own on the live map (decision 367) - a monster the mapper gave its own skin,
+> size or mesh (like a boss three times as big) gets an `ml` line of its own with `l` (1-31), and its `mp` lines carry
+> that `l`; the first look of a class seen has none. Before, every monster showed its class's defaults.
+
 > Mod 0.26.0: lifts and doors on the live map (decision 349) - while the live map is on, the tracker sends the movers
 > whose position or rotation changed (`mv`, at most 24 a sample, taking turns), and every 5 s those away from their
 > first key. Nothing else of the mod changed.
@@ -253,7 +257,7 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 | `TourneyGRI` | Tournament state replicated to all clients (phase, match, scores, ready, bracket, standings, vote maps) |
 | `TourneyClient` | One per player, client side a HUD mutator: banner, ready/vote panels, bracket, standings, follow hint; opens the vote window; carries the calls between client and server |
 | `TourneyVoteWindow`, `TourneyVoteClient` | UWindow map vote dialog (click up to 3 maps, then "Vote") |
-| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`); since 0.25.0 also shots (weapon, aim of instant hits, projectiles), since 0.26.0 movers, since 0.27.0 the weapon held and monster looks (`ml`) |
+| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`); since 0.25.0 also shots (weapon, aim of instant hits, projectiles), since 0.26.0 movers, since 0.27.0 the weapon held and monster looks (`ml`), since 0.28.1 single monsters' own looks |
 
 **Clients download the package** (it is in `ServerPackages`; the bridge adds it to `Tourney.ini`). Clients
 whose HUD did not register get the old text versions (progress messages, console). The HUD is drawn only while
@@ -444,6 +448,7 @@ the test quicker. "You + bot" against a bot team is enough.
 | 79 | **Lifts and doors on the live map** (mod 0.26.0, experimental) | Mod 0.26.0 built, bridge and website updated, live map on. 1) Bot game on a map with lifts (e.g. Deck16, KGalleon): in 3D the lifts are there and go up and down when bots use them, doors open and close. 2) Open the match page in the middle of a game: a door that stays open is shown open within 5 s. 3) A Monster Hunt map (NaliVillage): its doors and lifts move too. 4) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
 | 80 | **Weapon held and monster models on the live map** (mod 0.27.0, experimental) | Mod 0.27.0 built, bridge and website updated, live map on. 1) Bot game in 3D, camera Auto or Follow: the box at the top left names the bot and the weapon it holds, also while it does not fire; the bots hold their weapon model in the hand (it changes when they switch). 2) Monster Hunt in 3D: Skaarj, Krall, Brute, Titan and the other monsters show with their model and skin and run or stand; a custom monster of the map too (or a ball when its model cannot be read). 3) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
 | 81 | **Ammo and active traits on the live map** (mod 0.28.0, experimental) | Mod 0.28.0 built, bridge and website updated, live map on. 1) Dream Team game in 3D, camera Follow or Eyes on a bot: at the bottom left health, armour and ammo of the weapon held (the ammo goes down while it fires, is gone for the impact hammer, everything goes when it dies); at the bottom right the powerups (amp with seconds, belt, invisibility, boots). 2) A bot with an episode trait (vulture, berserker, last stand, momentum ...): its chip shows while the episode runs and goes when it ends or the bot dies; the trait log after the game as before. 3) Camera Eyes: the weapon held in front of the eyes, bottom right like in UT (pulse gun in the middle), the right size and angle, swaying while the bot runs, its firing animation while it fires; it changes with the weapon. 4) Logs without `line too long` or `Accessed None`; older mods still work (no ammo, no traits) |
+| 82 | **Monsters with their own look on the live map** (mod 0.28.1, experimental) | Mod 0.28.1 built, bridge and website updated, live map on. 1) MH-Canyon (Icy Canyon) in 3D: the boss Ice Skaarj (`IceSkaarj9`) three times as big and with its watery skin (`Liquids.liquid4`) like in the game, the other Ice Skaarj normal; the flies (`DrawScale` 2) bigger than usual. 2) A map without such monsters: all monsters as before. 3) Watching for more than 30 s and coming in late: the looks stay the same. 4) Logs without `line too long` or `Accessed None` |
 
 ## SmartStockBots (optional)
 

@@ -102,7 +102,10 @@ describe('live map (decision 341)', () => {
     });
     const a = dotsOf(s(0, 250));
     expect(a[0]).toMatchObject({ key: 'p0', firing: true, side: 'a' });
-    expect(a[1]).toMatchObject({ monster: true, name: 'Krall' });
+    expect(a[1]).toMatchObject({ monster: true, name: 'Krall', look: 'krall~0' });
+    // a monster with a look of its own (mod 0.28.1, decision 367): same name, other look
+    const own = dotsOf({ ...s(0, 0), monsters: [{ ...s(0, 0).monsters![0]!, look: 2 }] });
+    expect(own[1]).toMatchObject({ name: 'Krall', look: 'krall~2' });
     const b = dotsOf({ ...s(100, 6), monsters: [] });
     const mid = between(a, b, 0.5);
     expect(mid[0]!.x).toBe(50);
