@@ -257,6 +257,7 @@ export const ERRORS_DE: Record<string, string> = {
   'only your own bots (starter, academy, blueprint) can be changed':
     'Nur deine eigenen Bots (Starter, Akademie, Bauplan) kannst du ändern.',
   'the bot is fully rested': 'Der Bot ist voll erholt.',
+  'no bot is tired': 'Kein Bot ist müde.',
   'the bot was in the training camp today': 'Der Bot war heute schon im Trainingslager.',
   'a legendary trait cannot be upgraded': 'Ein legendärer Trait lässt sich nicht aufwerten.',
   'no other trait of that rarity is left to draw':

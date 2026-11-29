@@ -40,6 +40,7 @@ import {
   type TestLeagueInput,
 } from './udt-league.service.js';
 import { UdtAiService } from './udt-ai.service.js';
+import { AutoRestBody, RestTiredBody, UdtStaminaService, type AutoRest } from './udt-stamina.js';
 import {
   BuildBody,
   DevelopBody,
@@ -102,6 +103,7 @@ export class UdtController {
     @Inject(ModerationService) private readonly moderation: ModerationService,
     @Inject(SeasonsService) private readonly seasons: SeasonsService,
     @Inject(StatsService) private readonly stats: StatsService,
+    @Inject(UdtStaminaService) private readonly stamina: UdtStaminaService,
   ) {}
 
   @Get()
@@ -331,6 +333,28 @@ export class UdtController {
     body: { points: number },
   ) {
     return this.udt.rest(user, botId, body.points);
+  }
+
+  /**
+   * Stamina (decisions 371, 372): rules, each bot's numbers and forecast, the next own game, the
+   * automatic rest and the log (`bot`: only that bot's log).
+   */
+  @Get('stamina')
+  staminaView(@CurrentUser() user: User, @Query('bot') bot?: string) {
+    return this.stamina.view(user, bot || undefined);
+  }
+
+  /** The automatic rest before each draw (decision 372). */
+  @Put('stamina/auto')
+  autoRest(@CurrentUser() user: User, @Body(new ZodPipe(AutoRestBody)) body: AutoRest) {
+    return this.stamina.setAuto(user, body);
+  }
+
+  /** Rests every tired bot of the roster up to the target (decision 372). */
+  @Post('stamina/rest-tired')
+  @HttpCode(200)
+  restTired(@CurrentUser() user: User, @Body(new ZodPipe(RestTiredBody)) body: { target: number }) {
+    return this.stamina.restTired(user, body.target);
   }
 
   /** Today's offers (price, values of the last 14 days, sold to whom), the next market day. */

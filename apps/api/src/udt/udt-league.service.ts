@@ -1814,16 +1814,22 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
       ? this.db.select().from(leagueFixtures).where(eq(leagueFixtures.id, rules.fixture)).get()
       : undefined;
     if (!f) throw notFound('league game {id}', { id: t.id });
-    const entrants = [f.home, f.away].map((c) => this.entrant(f.season, c, settings));
+    const entrants = [f.home, f.away].map((c) => this.entrant(f.season, c, settings, t.id));
     return { entrants, fill: [], slots: entrants.map((e) => e.id) };
   }
 
   /** A club in a league game: a manager's lineup, or the AI club's own bots (never library bots). */
-  private entrant(season: number, clubId: string, settings: TournamentSettings): Entrant {
+  private entrant(
+    season: number,
+    clubId: string,
+    settings: TournamentSettings,
+    /** The draw of this tournament: the manager's automatic rest runs first (decision 372). */
+    drawOf?: string,
+  ): Entrant {
     const club = this.clubs().get(clubId);
     if (!club) throw notFound('league club {id}', { id: clubId });
     if (club.userId) {
-      const e = this.events.leagueTeam(club.userId, settings, udtEntrantId(club.userId));
+      const e = this.events.leagueTeam(club.userId, settings, udtEntrantId(club.userId), drawOf);
       if (e) return e;
     }
     // Its traits (trait lab, decision 251): drawn by the club's seed, as many per bot as the

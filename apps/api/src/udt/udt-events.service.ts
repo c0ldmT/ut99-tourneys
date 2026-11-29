@@ -226,8 +226,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
    * bots; no value cap or star limit), weak base bots in the places it cannot fill (L-E18);
    * bots playing in another drawn or running Dream Team tournament stay out (one at a time).
    */
-  leagueTeam(userId: string, settings: TournamentSettings, entrantId: string): Entrant | null {
-    return this.clubTeam(userId, settings, entrantId, true)?.entrant ?? null;
+  leagueTeam(
+    userId: string,
+    settings: TournamentSettings,
+    entrantId: string,
+    /** The draw of this tournament (its id): the automatic rest runs first (decision 372). */
+    drawOf?: string,
+  ): Entrant | null {
+    return this.clubTeam(userId, settings, entrantId, true, drawOf)?.entrant ?? null;
   }
 
   /**
@@ -239,15 +245,29 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     userId: string,
     settings: TournamentSettings,
     entrantId: string,
+    drawOf?: string,
   ): { entrant: Entrant; problems: string[] } | null {
-    return this.clubTeam(userId, settings, entrantId, false);
+    return this.clubTeam(userId, settings, entrantId, false, drawOf);
   }
+
+  /**
+   * The automatic rest of a manager right before a draw (set by the stamina service, decision
+   * 372): rests tired bots of the lineup of `mode` (and the bench) that would play.
+   */
+  autoRest: (
+    userId: string,
+    mode: 'dm' | 'mh',
+    size: number,
+    busy: ReadonlySet<string>,
+    ref: string,
+  ) => number = () => 0;
 
   private clubTeam(
     userId: string,
     settings: TournamentSettings,
     entrantId: string,
     fill: boolean,
+    drawOf?: string,
   ): { entrant: Entrant; problems: string[] } | null {
     const season = this.udt.season().number;
     const team = this.udt.team(userId, season);
@@ -262,6 +282,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         .filter((p) => p.settings.format !== 'fixtures'),
       userId,
     );
+    if (drawOf !== undefined)
+      this.autoRest(
+        userId,
+        settings.game.adapter === ADAPTER_MH ? 'mh' : 'dm',
+        settings.teamSize,
+        busy,
+        drawOf,
+      );
     const l = this.lineup(userId, settings, rules, busy);
     const lib = new Map(this.bots.list().map((b) => [b.id, b]));
     const careers = this.career.careers();
@@ -632,6 +660,15 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       }
       const team = this.udt.team(userId, season);
       const busy = rules.finale ? undefined : botsOf(lockedProj, userId);
+      // Automatic rest first (decision 372): tiredness counts from this draw on.
+      if (team && main.length < settings.size)
+        this.autoRest(
+          userId,
+          settings.game.adapter === ADAPTER_MH ? 'mh' : 'dm',
+          settings.teamSize,
+          busy ?? new Set(),
+          t.id,
+        );
       const l = team ? this.lineup(userId, settings, rules, busy) : null;
       if (!team || !l || l.problems.length || main.length >= settings.size) {
         // Cannot play (any more) or no room: left out, the ticket goes back.

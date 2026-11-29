@@ -330,6 +330,8 @@ export const udtTeams = sqliteTable(
     mhFocus: integer('mh_focus').notNull().default(0),
     /** The trophy room's crest `{ shape, color }` (migration 51, decision 266). */
     crestJson: text('crest_json'),
+    /** Rest automatically before a draw `{ on, target, daily }` (migration 63, decision 372). */
+    autoRestJson: text('auto_rest_json'),
   },
   (t) => [primaryKey({ columns: [t.season, t.userId] })],
 );
@@ -367,6 +369,25 @@ export const udtRoster = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.season, t.botId] })],
 );
+
+/**
+ * Every change of a roster bot's stamina (migration 63, decision 371): games (-), challenges (-),
+ * market days (+), rest bought by hand or automatically (+). `ref`: the tournament or the day.
+ */
+export const udtStaminaLog = sqliteTable('udt_stamina_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  season: integer('season').notNull(),
+  userId: text('user_id').notNull(),
+  botId: text('bot_id').notNull(),
+  at: text('at').notNull(),
+  delta: integer('delta').notNull(),
+  after: integer('after').notNull(),
+  /** game | challenge | day | rest | auto */
+  reason: text('reason').notNull(),
+  ref: text('ref'),
+  /** Games played (game, challenge). */
+  games: integer('games'),
+});
 
 /** Market days done (one per day in SEASON_TZ) with the economy index of the day. */
 export const udtDays = sqliteTable('udt_days', {

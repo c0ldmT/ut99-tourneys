@@ -14,6 +14,7 @@ import {
   TALENT_XP,
 } from '@tourney/udt';
 import { LOGGER, type ApiLogger } from '../common/logger.js';
+import { CLOCK, type ApiClock } from '../config.js';
 import { DB, type Db } from '../db/database.js';
 import { tournaments, udtBots, udtRoster } from '../db/schema.js';
 import { LedgerService } from '../ledger/ledger.service.js';
@@ -23,6 +24,7 @@ import { ShopService } from '../shop/shop.service.js';
 import { EventLogService } from '../tournaments/event-log.service.js';
 import { TournamentsService, UdtEventRulesSchema } from '../tournaments/tournaments.service.js';
 import { UdtEventsService } from './udt-events.service.js';
+import { logStamina } from './udt-stamina-log.js';
 import { UdtService } from './udt.service.js';
 
 /** Table points per place (1, 2, 3/4, played), times the format's factor. */
@@ -53,6 +55,7 @@ export class UdtRewardsService implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(LOGGER) private readonly log: ApiLogger,
+    @Inject(CLOCK) private readonly clock: ApiClock,
     @Inject(EventLogService) private readonly events: EventLogService,
     @Inject(SeasonsService) private readonly seasons: SeasonsService,
     @Inject(LedgerService) private readonly ledger: LedgerService,
@@ -228,10 +231,24 @@ export class UdtRewardsService implements OnModuleInit {
           (mentors.has(r.botId) ? APPRENTICE_XP : 1) *
           (captains.some((c) => c !== r.botId) ? 1.1 : 1);
         const lost = Math.round(games * DEFAULT_ECONOMY.stamina.perGame * fx.fatigue);
+        const after = Math.max(0, r.stamina - lost);
+        logStamina(this.db, [
+          {
+            season,
+            userId,
+            botId: r.botId,
+            at: new Date(this.clock.now()).toISOString(),
+            delta: after - r.stamina,
+            after,
+            reason: 'game',
+            ref: tournamentId,
+            games,
+          },
+        ]);
         this.db
           .update(udtRoster)
           .set({
-            stamina: Math.max(0, r.stamina - lost),
+            stamina: after,
             games: r.games + games,
             settleGames: r.settleGames + games,
             xp:

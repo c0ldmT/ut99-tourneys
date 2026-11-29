@@ -67,6 +67,7 @@ import { badRequest, conflict, forbidden, notFound } from '../common/http.js';
 import { randomId } from '../common/ids.js';
 import { CLOCK, CONFIG, type ApiClock, type ApiConfig } from '../config.js';
 import { DB, type Db } from '../db/database.js';
+import { logStamina } from './udt-stamina-log.js';
 import {
   bots,
   tournaments,
@@ -764,6 +765,17 @@ export class UdtService {
       .set({ stamina: r.stamina + n })
       .where(and(eq(udtRoster.season, season), eq(udtRoster.botId, botId)))
       .run();
+    logStamina(this.db, [
+      {
+        season,
+        userId: user.id,
+        botId,
+        at: new Date(this.clock.now()).toISOString(),
+        delta: n,
+        after: r.stamina + n,
+        reason: 'rest',
+      },
+    ]);
     return this.view(user);
   }
 

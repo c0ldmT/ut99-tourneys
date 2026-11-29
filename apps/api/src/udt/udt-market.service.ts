@@ -51,6 +51,7 @@ import { UdtCareerService } from './udt-career.service.js';
 import { UdtSnapshotService } from './udt-snapshots.service.js';
 import { playingBots } from './udt-playing.js';
 import { UdtService, withTraits } from './udt.service.js';
+import { logStamina } from './udt-stamina-log.js';
 import { ServerActivity } from '../common/activity.js';
 
 /** At most this many bots per manager (5 + 2 on the bench). */
@@ -233,18 +234,34 @@ export class UdtMarketService implements OnModuleInit, OnModuleDestroy {
     const rest = last ? daysBetween(last.day, day) : 0;
     const roster = this.db.select().from(udtRoster).where(eq(udtRoster.season, s)).all();
     const onBots = this.udt.traitsOnBots(s);
-    if (rest > 0)
-      for (const r of roster)
+    if (rest > 0) {
+      const at = new Date(this.clock.now()).toISOString();
+      for (const r of roster) {
+        const after = staminaRecovered(
+          r.stamina,
+          rest * managerEffects(onBots.get(r.botId) ?? []).recovery,
+        );
+        if (after === r.stamina) continue;
         this.db
           .update(udtRoster)
-          .set({
-            stamina: staminaRecovered(
-              r.stamina,
-              rest * managerEffects(onBots.get(r.botId) ?? []).recovery,
-            ),
-          })
+          .set({ stamina: after })
           .where(and(eq(udtRoster.season, s), eq(udtRoster.botId, r.botId)))
           .run();
+        // Decision 371: the log (AI managers' bots too - cheap, and a trade keeps it apart).
+        logStamina(this.db, [
+          {
+            season: s,
+            userId: r.userId,
+            botId: r.botId,
+            at,
+            delta: after - r.stamina,
+            after,
+            reason: 'day',
+            ref: day,
+          },
+        ]);
+      }
+    }
     // 4. Index from the managers' book net worth (balance + what their bots cost).
     // AI managers do not move the index.
     const ai = this.udt.aiIds();

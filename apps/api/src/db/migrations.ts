@@ -959,4 +959,22 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX udt_challenges_to ON udt_challenges (to_user, status);
   CREATE INDEX udt_challenges_from ON udt_challenges (from_user, status);
   `,
+  // 63: stamina made visible (decisions 371, 372): every change of a roster bot's stamina with
+  // its reason, and the manager's automatic rest before a draw.
+  `
+  CREATE TABLE udt_stamina_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    season INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    delta INTEGER NOT NULL,
+    after INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    ref TEXT,
+    games INTEGER
+  );
+  CREATE INDEX udt_stamina_log_user ON udt_stamina_log (season, user_id, at);
+  ALTER TABLE udt_teams ADD COLUMN auto_rest_json TEXT;
+  `,
 ];

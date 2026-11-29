@@ -57,6 +57,7 @@ import { NeuroController } from './ledger/neuro.controller.js';
 import { UdtController } from './udt/udt.controller.js';
 import { UdtTestController } from './udt/udt-test.controller.js';
 import { UdtTestService } from './udt/udt-test.service.js';
+import { UdtStaminaService } from './udt/udt-stamina.js';
 import { UdtRewardsService } from './udt/udt-rewards.service.js';
 import { UdtPacksService } from './udt/udt-packs.service.js';
 import { UdtTradesService } from './udt/udt-trades.service.js';
@@ -191,6 +192,7 @@ class AppModule {
         UdtLeagueService,
         UdtAiService,
         UdtTestService,
+        UdtStaminaService,
         AgentGateway,
       ],
     };

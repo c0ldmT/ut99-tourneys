@@ -7,6 +7,8 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Dream Team automatic rest: right before each draw (cup, league game, challenge) tired bots that would play rest up to the manager's target within a daily limit and above the rescue floor (`PUT /udt/stamina/auto`, ledger kind `udt_rest_auto`); `POST /udt/stamina/rest-tired` rests all tired bots (migration 63: `udt_teams.auto_rest_json`, decision 372).
+- Dream Team stamina log: every change (games, challenges, market days, rest) with reason and tournament (migration 63: `udt_stamina_log`), `GET /udt/stamina` with the rules, each bot's forecast and the log (decision 371).
 - Live map in 3D, Eyes: the weapon sways a third as much as after 366 (decision 369).
 - Mod 0.28.1: monsters with their own skin, size or mesh (like a giant boss) keep their look on the live map: `ml`/`mp` carry `l`, the website keys monster models by class and look (decision 367).
 - Live map in 3D, Eyes: the weapon sways half as much while running (decision 366).

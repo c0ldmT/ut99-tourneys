@@ -60,6 +60,7 @@ import {
 import { UdtEventsService } from './udt-events.service.js';
 import { estimateEvening, UdtLeagueService } from './udt-league.service.js';
 import { UdtService } from './udt.service.js';
+import { logStamina } from './udt-stamina-log.js';
 
 const DAY = 86_400_000;
 const MIN = 60_000;
@@ -1324,7 +1325,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const c = this.find(this.tournaments.udtRules(t)?.challenge?.id ?? null);
     if (!c?.toUser) throw notFound('challenge');
     const entrants = [c.fromUser, c.toUser].map((u) => {
-      const team = this.events.challengeTeam(u, settings, udtEntrantId(u));
+      const team = this.events.challengeTeam(u, settings, udtEntrantId(u), t.id);
       if (!team) throw notFound('team of that manager');
       return team.entrant;
     });
@@ -1404,9 +1405,23 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
           .all()) {
           const fx = managerEffects(onBots.get(row.botId) ?? []);
           const lost = Math.round(games * DEFAULT_ECONOMY.stamina.perGame * fx.fatigue);
+          const after = Math.max(0, row.stamina - lost);
+          logStamina(this.db, [
+            {
+              season: c.season,
+              userId,
+              botId: row.botId,
+              at: this.nowIso(),
+              delta: after - row.stamina,
+              after,
+              reason: 'challenge',
+              ref: c.tournamentId,
+              games,
+            },
+          ]);
           this.db
             .update(udtRoster)
-            .set({ stamina: Math.max(0, row.stamina - lost) })
+            .set({ stamina: after })
             .where(and(eq(udtRoster.season, c.season), eq(udtRoster.botId, row.botId)))
             .run();
         }

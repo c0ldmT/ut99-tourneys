@@ -27,6 +27,7 @@ export type LedgerKind =
   | 'udt_licence'
   | 'udt_sponsor'
   | 'udt_rest'
+  | 'udt_rest_auto'
   | 'udt_camp'
   | 'udt_workshop'
   | 'udt_prestige'
