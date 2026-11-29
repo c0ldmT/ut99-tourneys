@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 356,
+    date: '2026-11-29',
+    en: {
+      title: 'Live map: replay right after the game',
+      items: [
+        'When a game ends, the live map turns into its replay in the same view – the 3D map keeps its textures and the players their models, no reload needed.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: Wiedergabe direkt nach dem Spiel',
+      items: [
+        'Endet ein Spiel, wird die Live-Karte in derselben Ansicht zur Wiedergabe – die 3D-Map behält ihre Texturen, die Spieler ihre Modelle, ohne Neuladen.',
+      ],
+    },
+  },
+  {
     id: 355,
     date: '2026-11-28',
     en: {

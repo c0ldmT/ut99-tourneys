@@ -129,24 +129,21 @@ export class SpectateController {
     res.end(gz);
   }
 
-  /** A texture of the map (3D view, decision 342) as PNG; `name` as the level lists it. */
+  /**
+   * A texture of the map (3D view, decision 342) as PNG; `name` as the level lists it. Live and
+   * replay ask the same URL (decision 356); `game` only says that it is not for a live game.
+   */
   @Get('tournaments/:id/spectate/texture')
   async texture(
     @Param('id') id: string,
     @Query('match') match: string,
     @Query('game') game: string | undefined,
-    @Query('run') run: string | undefined,
     @Query('name') name: string,
     @Res() res: Response,
   ) {
     this.on();
     if (!match || !name) throw notFound('live map of {name}', { name: id });
-    const { agents } = this.svc.mapOf(
-      id,
-      match,
-      game ? Number(game) : undefined,
-      run ? Number(run) : undefined,
-    );
+    const agents = this.svc.agentsOf(id, match);
     const began = Date.now();
     const live = game === undefined;
     let png: Buffer;

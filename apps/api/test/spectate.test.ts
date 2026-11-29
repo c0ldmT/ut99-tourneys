@@ -229,6 +229,48 @@ describe('live map (experimental, decision 341)', () => {
     expect(api.app.get(SettingsService).get().spectate.hz).toBe(4);
   });
 
+  it('stores the track when the game ends: the replay is there at once (decision 356)', async () => {
+    const env = await setup();
+    const { admin, id, api } = env;
+    await admin.req('PUT', '/spectate/settings', { enabled: true, hz: 4 });
+    const svc = api.app.get(SpectateService);
+    const seen: PosSample[] = [];
+    svc.subscribe(id, (s) => seen.push(s));
+    await admin.post(`/tournaments/${id}/seed`, { mode: 'auto', rngSeed: 's' });
+    await admin.post(`/tournaments/${id}/run`);
+    env.sim.start();
+    cleanups.push(() => env.sim.stop());
+    await env.run(() => seen.length > 3, 4000);
+    const match = seen[0]!.matchId;
+    const done = async () =>
+      ((await admin.get(`/tournaments/${id}`)).body.projection.results as { matchId: string }[])
+        .map((r) => r.matchId)
+        .includes(match);
+    // the game ended: listed right away, without waiting for the samples to stop for a while
+    await env.run(done, 8000, 250);
+    const list = (await admin.get(`/tournaments/${id}/matches/${match}/tracks`)).body as {
+      game: number;
+      run: number;
+    }[];
+    expect(list.map((t) => t.game)).toContain(1);
+    const tr = (await admin.get(`/tournaments/${id}/matches/${match}/tracks/1/0`)).body;
+    const n = tr.samples.length as number;
+    expect(n).toBeGreaterThan(2);
+    // a late sample does not start a new, short track over the stored one
+    const late = { ...seen.filter((x) => x.matchId === match).at(-1)!, sec: 9999 };
+    env.clock.advance(60_000);
+    svc.onPos('pi', late);
+    svc.sweep();
+    const after = (await admin.get(`/tournaments/${id}/matches/${match}/tracks/1/0`)).body;
+    expect(after.samples.length).toBe(n);
+    // textures need no game: live and replay share the URL (one cache entry in the browser)
+    const lv = await admin.get(`/tournaments/${id}/spectate/level?match=${match}&game=1&run=0`);
+    expect(lv.status).toBe(200);
+    const name = encodeURIComponent((lv.body as LevelPreview).textures[0]!);
+    const tex = await admin.get(`/tournaments/${id}/spectate/texture?match=${match}&name=${name}`);
+    expect(tex.status).toBe(200);
+  });
+
   it('keeps diagnostics per game: bridge, website and the browsers (decision 350)', async () => {
     const env = await setup();
     const { admin, id, api } = env;

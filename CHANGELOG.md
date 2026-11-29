@@ -272,6 +272,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Live map: after a live game its replay follows at once in the same view (3D with textures and models, no reload); tracks are stored when the game ends, textures share one URL live and in the replay, a stored track is no longer unpacked for each texture (decision 356).
 - Live map stutter: positions play on the bridge's timeline behind a buffer that follows the measured jitter and catches up by itself (no reload); a silent stream is opened again; streams that fall behind skip old positions; dead players' 3D figures are reused instead of rebuilt each life (decision 350).
 - Dream Team challenges 1v1 start: both bots come onto the server (the countdown ran on an empty server); `add-instance.sh` opens the game ports of a new instance in an active ufw (decision 346).
 - Live map in 3D: textures from UT's older texture packages (version 61: Mine, NaliCast, GenEarth, Ancient …), fire, water and wet textures and names with ~ load (Monster Hunt NaliVillage was grey); strong lights no longer burn out to white (decision 345).

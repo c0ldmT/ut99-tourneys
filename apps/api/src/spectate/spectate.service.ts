@@ -26,6 +26,10 @@ const TRACK_MAX = 14_400;
 const LEVELS_IN_MEMORY = 8;
 /** A map the server could not read is not asked for again this long. */
 const LEVEL_MISS_MS = 10 * 60_000;
+/** Games (runs) whose end was logged are remembered this long (late samples are dropped). */
+const CLOSED_KEEP_MS = 3 * 3_600_000;
+/** Map and server of stored tracks kept in memory (the replay asks for each texture). */
+const TRACK_META_MAX = 512;
 
 type Listener = (sample: PosSample) => void;
 /** A server and its profile (the map is read from that installation). */
@@ -99,6 +103,10 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     string,
     Map<string, NonNullable<PosSample['monsterLooks']>[number]>
   >();
+  /** Games (runs) whose end was logged, and when (decision 356). */
+  private closed = new Map<string, number>();
+  /** Map and server of stored tracks (decision 356): no unpacking of a track per request. */
+  private trackMeta = new Map<string, { map?: string; agentId: string }>();
   private timer?: NodeJS.Timeout;
   private readonly dir?: string;
   /** Diagnostics per match (decision 350): of its game (run) in progress. */
@@ -126,6 +134,20 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     this.tournaments.onRemove((t) => this.removeTournament(t.id));
+    // decision 356: a game's (run's) track is stored the moment its end is logged, so the replay
+    // is there when the page switches from live to it
+    this.log.onAppend((tournamentId, stored, projection) => {
+      for (const e of stored) {
+        if (e.type === 'match.started') this.reopen(tournamentId, e.data.matchId, e.data.game);
+        else if (e.type === 'match.runFinished') {
+          // Monster Hunt: the runs finished so far in this game (the next one may have begun)
+          const done = projection.liveMatches[e.data.matchId]?.runs?.length ?? 2;
+          this.closeGames(tournamentId, e.data.matchId, e.data.game, done);
+        } else if (e.type === 'match.gameFinished')
+          this.closeGames(tournamentId, e.data.matchId, e.data.game);
+        else if (e.type === 'match.result') this.closeGames(tournamentId, e.data.result.matchId);
+      }
+    });
     this.timer = setInterval(() => this.sweep(), 15_000);
     this.timer.unref();
     this.loop = monitorEventLoopDelay({ resolution: 20 });
@@ -213,6 +235,8 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   private record(s: PosSample, agentId: string): void {
     const run = s.run ?? 0;
     const key = `${s.tournamentId}|${s.matchId}|${s.game}|${run}`;
+    // a sample after the logged end would start a new, short track over the stored one
+    if (this.closed.has(key)) return;
     let tr = this.tracks.get(key);
     if (!tr) {
       // another game (run) of the match began: the one before is over
@@ -279,9 +303,30 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     tr.moverPending.clear();
   }
 
+  /**
+   * The end of a game (run) or match was logged (decision 356): its tracks are stored now and
+   * later samples of them are dropped. `game` missing: every game of the match; `runs`: only
+   * the runs up to that one (Monster Hunt).
+   */
+  private closeGames(tournamentId: string, matchId: string, game?: number, runs = 2): void {
+    const prefix = `${tournamentId}|${matchId}|${game === undefined ? '' : `${game}|`}`;
+    for (const [k, tr] of [...this.tracks])
+      if (k.startsWith(prefix) && tr.run <= runs) {
+        this.closed.set(k, this.clock.now());
+        this.store(k);
+      }
+  }
+
+  /** A game started (again, e.g. after a restart): its samples count from now. */
+  private reopen(tournamentId: string, matchId: string, game: number): void {
+    const prefix = `${tournamentId}|${matchId}|${game}|`;
+    for (const k of [...this.closed.keys()]) if (k.startsWith(prefix)) this.closed.delete(k);
+  }
+
   /** Stores the tracks of games (runs) that got no samples for a while. */
   sweep(): void {
     const now = this.clock.now();
+    for (const [k, at] of [...this.closed]) if (now - at > CLOSED_KEEP_MS) this.closed.delete(k);
     for (const [k, tr] of [...this.tracks]) if (now - tr.lastAt > TRACK_IDLE_MS) this.store(k);
     // loads noted for a match that never sent a sample
     for (const k of [...this.diags.keys()]) {
@@ -316,6 +361,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       monsters: tr.monsters,
       ...(tr.movers.length ? { movers: tr.movers } : {}),
     };
+    this.noteMeta(key, out);
     const file = this.trackFile(tr.tournamentId, tr.matchId, tr.game, tr.run);
     if (!file) {
       this.memoryTracks.set(key, out);
@@ -327,6 +373,25 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.logger.warn(`cannot store a live map track: ${(e as Error).message}`);
     }
+  }
+
+  private noteMeta(key: string, t: { map?: string; agentId: string }): void {
+    this.trackMeta.delete(key);
+    this.trackMeta.set(key, { ...(t.map ? { map: t.map } : {}), agentId: t.agentId });
+    if (this.trackMeta.size > TRACK_META_MAX)
+      this.trackMeta.delete(this.trackMeta.keys().next().value!);
+  }
+
+  /** Map and server of a stored track (unpacked once, then from memory). */
+  private metaOf(tournamentId: string, matchId: string, game: number, run: number) {
+    const key = `${tournamentId}|${matchId}|${game}|${run}`;
+    const hit = this.trackMeta.get(key);
+    if (hit) return hit;
+    const raw = this.track(tournamentId, matchId, game, run);
+    if (!raw) return undefined;
+    const tr = JSON.parse(zlib.gunzipSync(raw).toString('utf8')) as StoredTrack;
+    this.noteMeta(key, tr);
+    return this.trackMeta.get(key);
   }
 
   /** A stored track (gzip JSON), or undefined. The track of a game still running is stored first. */
@@ -383,8 +448,8 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
   private removeTournament(tournamentId: string): void {
     for (const k of [...this.tracks.keys()])
       if (k.startsWith(`${tournamentId}|`)) this.tracks.delete(k);
-    for (const k of [...this.memoryTracks.keys()])
-      if (k.startsWith(`${tournamentId}|`)) this.memoryTracks.delete(k);
+    for (const m of [this.memoryTracks, this.trackMeta, this.closed])
+      for (const k of [...m.keys()]) if (k.startsWith(`${tournamentId}|`)) m.delete(k);
     for (const k of [...this.latest.keys()])
       if (k.startsWith(`${tournamentId}|`)) this.latest.delete(k);
     this.monsterLooks.delete(tournamentId);
@@ -679,11 +744,8 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     if (cm?.map && (game === undefined || cm.game === game))
       return { map: cm.map, agents: first(cm.server ?? t.agentId) };
     if (game !== undefined) {
-      const raw = this.track(tournamentId, matchId, game, run ?? 0);
-      if (raw) {
-        const tr = JSON.parse(zlib.gunzipSync(raw).toString('utf8')) as StoredTrack;
-        if (tr.map) return { map: tr.map, agents: first(tr.agentId) };
-      }
+      const tr = this.metaOf(tournamentId, matchId, game, run ?? 0);
+      if (tr?.map) return { map: tr.map, agents: first(tr.agentId) };
     }
     // from the log: the map selected for the game
     for (const e of [...this.log.load(tournamentId)].reverse())
@@ -694,6 +756,20 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       )
         return { map: e.data.map, agents: own };
     throw notFound('live map of {name}', { name: matchId });
+  }
+
+  /**
+   * The servers to ask for a texture of a match's map (decision 356): the one playing it first.
+   * Textures are named by package, so live and replay ask the same (one browser cache entry).
+   */
+  agentsOf(tournamentId: string, matchId: string): Server[] {
+    const t = this.tournaments.require(tournamentId);
+    const own: Server[] = [
+      { agentId: t.agentId, profileId: t.profileId },
+      ...this.tournaments.lanesOf(t),
+    ];
+    const server = this.log.projection(tournamentId)?.liveMatches[matchId]?.server ?? t.agentId;
+    return [...own.filter((x) => x.agentId === server), ...own.filter((x) => x.agentId !== server)];
   }
 
   /** A map's geometry as gzip JSON (`LevelPreview`): memory, data folder or a server. */

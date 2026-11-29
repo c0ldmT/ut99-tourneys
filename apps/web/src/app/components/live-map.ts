@@ -60,6 +60,9 @@ import { Segment } from './choice';
 
 /** A live stream without any event (positions, pings every 10 s) this long is opened again. */
 const STREAM_SILENT_MS = 25_000;
+/** Just after a live game the replay's track is asked for this often, this far apart. */
+const TRACK_RETRIES = 8;
+const TRACK_RETRY_MS = 2500;
 /** The browser reports what it saw of a live map this often (decision 350). */
 const REPORT_MS = 30_000;
 const SPEEDS: Choice<number>[] = [
@@ -453,10 +456,14 @@ export class LiveMap {
   private floorsCache?: { key: string; canvas: HTMLCanvasElement };
   private colors?: Colors;
   private loadKey = '';
+  /** Each load counts up: a load that a newer one overtook stops (decision 356). */
+  private loadGen = 0;
+  /** What the last load showed. */
+  private shown?: { id: string; match: string; game: number | undefined; live: boolean };
 
   constructor() {
     effect(() => {
-      const key = `${this.on()}|${this.tournamentId()}|${this.matchId()}|${this.game()}|${this.live()}|${this.run()}`;
+      const key = this.keyNow();
       if (key === this.loadKey) return;
       this.loadKey = key;
       untracked(() => void this.load());
@@ -472,20 +479,56 @@ export class LiveMap {
     inject(DestroyRef).onDestroy(() => this.stop());
   }
 
+  /** What is shown: a change loads it anew. */
+  private keyNow(): string {
+    return `${this.on()}|${this.tournamentId()}|${this.matchId()}|${this.game()}|${this.live()}|${this.run()}`;
+  }
+
   private stop(): void {
-    this.report();
-    clearInterval(this.watchdog);
-    clearInterval(this.reporter);
-    this.watchdog = this.reporter = undefined;
+    this.stopStream();
     this.close3d();
-    this.source?.close();
-    this.source = undefined;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
   }
 
+  /** Ends the live part: the stream, its watchdog and the reports. */
+  private stopStream(): void {
+    this.report();
+    clearInterval(this.watchdog);
+    clearInterval(this.reporter);
+    this.watchdog = this.reporter = undefined;
+    this.source?.close();
+    this.source = undefined;
+  }
+
+  /** The tracks of a match; right after a live game ended they are retried for a while. */
+  private async runsOf(id: string, match: string, game: number, retry: boolean, gen: number) {
+    for (let i = 0; ; i++) {
+      const list = await this.api.spectateTracks(id, match);
+      const runs = list.filter((t) => t.game === game).map((t) => t.run);
+      if (runs.length || !retry || i >= TRACK_RETRIES || gen !== this.loadGen) return runs;
+      await new Promise((r) => setTimeout(r, TRACK_RETRY_MS));
+    }
+  }
+
   private async load(): Promise<void> {
-    this.stop();
+    const gen = ++this.loadGen;
+    const id = this.tournamentId();
+    const match = this.matchId();
+    const game = this.game();
+    // decision 356: from the live game to its replay the view stays (3D with its textures and
+    // models, the canvas); only the positions change from the stream to the stored track
+    const before = this.shown;
+    this.shown = { id, match, game, live: this.live() };
+    const fromLive =
+      !!before?.live &&
+      !this.live() &&
+      before.id === id &&
+      before.match === match &&
+      before.game === game;
+    const keep = fromLive && this.state() === 'ready' && !!this.level;
+    if (keep) this.stopStream();
+    else this.stop();
     this.samples = [];
     this.booms = [];
     this.shotSample = undefined;
@@ -493,38 +536,47 @@ export class LiveMap {
     this.liveClock = new LiveClock();
     this.diag = new LiveDiag(performance.now());
     this.moverTrack = new Map();
-    this.hasDots.set(false);
+    if (!keep) this.hasDots.set(false);
     if (!this.on()) return;
-    const id = this.tournamentId();
-    const match = this.matchId();
-    const game = this.game();
-    this.state.set('loading');
-    this.geo.set(null);
+    if (!keep) {
+      this.state.set('loading');
+      this.geo.set(null);
+    }
     this.track.set(null);
     try {
       if (!this.live() && game !== undefined) {
-        const list = await this.api.spectateTracks(id, match);
-        const runs = list.filter((t) => t.game === game).map((t) => t.run);
+        // the track is stored when the game ends: just after the live game it may take a moment
+        const runs = await this.runsOf(id, match, game, fromLive, gen);
+        if (gen !== this.loadGen) return;
         this.runs.set(runs);
         if (!runs.length) return this.state.set('notrack');
-        const run = runs.includes(this.run()) ? this.run() : runs[0]!;
-        if (run !== this.run()) this.run.set(run);
+        // after a live race the run just played, else the one picked (or the first)
+        const run = fromLive ? runs.at(-1)! : runs.includes(this.run()) ? this.run() : runs[0]!;
+        if (run !== this.run()) {
+          this.run.set(run);
+          // picked here: no second load for it
+          this.loadKey = this.keyNow();
+          this.shown = { id, match, game, live: false };
+        }
         const [tr, level] = await Promise.all([
           this.api.spectateTrack(id, match, game, run),
-          this.api.spectateLevel(id, match, game, run),
+          keep ? undefined : this.api.spectateLevel(id, match, game, run),
         ]);
+        if (gen !== this.loadGen) return;
         this.track.set(tr);
         this.monsters.set(tr.monsters.length > 0);
         this.sec.set(0);
-        this.setLevel(level);
+        if (level) this.setLevel(level);
         this.replayMovers = trackMovers(tr, (name) => this.moverStart(name));
       } else {
-        this.setLevel(await this.api.spectateLevel(id, match));
+        const level = await this.api.spectateLevel(id, match);
+        if (gen !== this.loadGen) return;
+        this.setLevel(level);
         this.openStream(id, match);
       }
       this.state.set('ready');
     } catch {
-      this.state.set('nomap');
+      if (gen === this.loadGen) this.state.set('nomap');
     }
   }
 
@@ -739,13 +791,9 @@ export class LiveMap {
     this.l3Canvas = undefined;
   }
 
+  /** Live and replay share the URL (decision 356): a texture comes from the browser's cache. */
   private textureUrl(name: string): string {
     const q = new URLSearchParams({ match: this.matchId(), name });
-    const game = this.game();
-    if (!this.live() && game !== undefined) {
-      q.set('game', String(game));
-      q.set('run', String(this.run()));
-    }
     return `/api/tournaments/${encodeURIComponent(this.tournamentId())}/spectate/texture?${q}`;
   }
 
