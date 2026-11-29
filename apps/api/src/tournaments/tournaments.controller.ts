@@ -22,6 +22,7 @@ import { LiveHub, type HubMessage } from './hub.js';
 import { LiveRecorder } from './live-recorder.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
+import { openEventStream } from '../common/sse.js';
 import {
   ArchiveQuerySchema,
   CommandBody,
@@ -353,22 +354,18 @@ export class TournamentsController {
   @Get(':id/stream')
   stream(@Param('id') id: string, @Req() req: Request, @Res() res: Response) {
     this.svc.require(id);
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
+    // a quiet start keeps compressing proxies away (decision 368)
+    const out = openEventStream(res);
     const send = (msg: HubMessage) => {
-      res.write(
+      out.write(
         `event: ${msg.type}\ndata: ${JSON.stringify(msg.type === 'live' || msg.type === 'feed' || msg.type === 'state' ? msg.data : msg)}\n\n`,
       );
     };
-    res.write(': connected\n\n');
     const unsubscribe = this.hub.subscribe(id, send);
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), 25_000);
+    const heartbeat = setInterval(() => out.write(': ping\n\n'), 25_000);
     req.on('close', () => {
       clearInterval(heartbeat);
+      out.close();
       unsubscribe();
     });
   }

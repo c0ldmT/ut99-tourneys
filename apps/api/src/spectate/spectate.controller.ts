@@ -20,6 +20,7 @@ import { TournamentsService } from '../tournaments/tournaments.service.js';
 import { SpectateSettingsSchema, spectateConfig, type SpectateSettings } from './spectate.js';
 import { SpectateService } from './spectate.service.js';
 import { SpectateDiagReportSchema, type SpectateDiagReport } from './spectate-diag.js';
+import { openEventStream } from '../common/sse.js';
 
 /**
  * A stream to a browser with this much unsent (it does not keep up): samples are left out until
@@ -69,32 +70,27 @@ export class SpectateController {
   ) {
     this.on();
     this.tournaments.require(id);
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    res.write(': connected\n\n');
+    // a quiet start keeps compressing proxies away (decision 368)
+    const out = openEventStream(res);
     // each sample with the time it is written (`st`, decision 360): the browser tells pauses of
     // the network from pauses of the website
     const pos = (s: unknown) =>
       `event: pos\ndata: ${JSON.stringify(s).slice(0, -1)},"st":${Date.now()}}\n\n`;
     const first = this.svc.latestOf(id, match || undefined);
-    if (first) res.write(pos(first));
+    if (first) out.write(pos(first));
     this.svc.countStream(id, 1);
     const unsubscribe = this.svc.subscribe(id, (s) => {
       if (match && s.matchId !== match) return;
       // a browser that does not keep up gets no backlog of old positions (decision 350)
-      if (res.writableLength > STREAM_BACKLOG_MAX)
-        return this.svc.noteStream(s, res.writableLength, true);
-      res.write(pos(s));
-      this.svc.noteStream(s, res.writableLength, false);
+      if (out.backlog > STREAM_BACKLOG_MAX) return this.svc.noteStream(s, out.backlog, true);
+      out.write(pos(s));
+      this.svc.noteStream(s, out.backlog, false);
     });
     // an event (not a comment): the browser sees it and reopens a stream that fell silent
-    const heartbeat = setInterval(() => res.write('event: ping\ndata: 1\n\n'), STREAM_PING_MS);
+    const heartbeat = setInterval(() => out.write('event: ping\ndata: 1\n\n'), STREAM_PING_MS);
     req.on('close', () => {
       clearInterval(heartbeat);
+      out.close();
       unsubscribe();
       this.svc.countStream(id, -1);
     });

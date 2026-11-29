@@ -8,6 +8,7 @@ import { SeasonsService } from '../seasons/seasons.service.js';
 import { ServerActivity, type ActivityState } from '../common/activity.js';
 import { NeuroHub } from './neuro-hub.js';
 import { EventLogService } from '../tournaments/event-log.service.js';
+import { openEventStream } from '../common/sse.js';
 
 /** The own Neuro: one snapshot for every display (navbar, bets, shop, Dream Team) and a push. */
 @Controller('me')
@@ -61,24 +62,20 @@ export class NeuroController {
    */
   @Get('stream')
   stream(@CurrentUser() user: User, @Req() req: Request, @Res() res: Response) {
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    res.write(': connected\n\n');
-    const unsubscribe = this.hub.subscribe(user.id, () => res.write('event: neuro\ndata: {}\n\n'));
+    // a quiet start keeps compressing proxies away (decision 368)
+    const out = openEventStream(res);
+    const unsubscribe = this.hub.subscribe(user.id, () => out.write('event: neuro\ndata: {}\n\n'));
     const activity = (s: ActivityState) =>
-      res.write(`event: activity\ndata: ${JSON.stringify(s)}\n\n`);
+      out.write(`event: activity\ndata: ${JSON.stringify(s)}\n\n`);
     activity(this.activity.state());
     const unsubscribeActivity = this.activity.subscribe(activity);
-    const live = (n: number) => res.write(`event: live\ndata: ${JSON.stringify({ n })}\n\n`);
+    const live = (n: number) => out.write(`event: live\ndata: ${JSON.stringify({ n })}\n\n`);
     live(this.log.liveCount());
     const unsubscribeLive = this.log.onLiveCount(live);
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), 25_000);
+    const heartbeat = setInterval(() => out.write(': ping\n\n'), 25_000);
     req.on('close', () => {
       clearInterval(heartbeat);
+      out.close();
       unsubscribe();
       unsubscribeActivity();
       unsubscribeLive();
