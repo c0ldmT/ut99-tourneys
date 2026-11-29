@@ -132,10 +132,11 @@ interface ViewModel {
 
 /**
  * UT's walk bob (`PlayerPawn.CheckBob`, `Bob` 0.016) and the share of it the weapon sways here:
- * in UT the view bobs too and the weapon only lags behind it; this camera does not bob.
+ * in UT the view bobs too and the weapon only lags behind it; this camera does not bob. Halved
+ * after the owner's test (decision 366): the full share looked restless.
  */
 const BOB = 0.016;
-const BOB_SWAY = 0.15;
+const BOB_SWAY = 0.075;
 
 /** A weapon's third person model (decision 353): mesh, textures per slot, its scale. */
 export interface WeaponParts {
