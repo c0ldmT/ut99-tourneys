@@ -378,7 +378,11 @@ export class ModSimulator {
         w: 'Shock Rifle',
         pu: i === 0 && tick < 3 ? 1 : 0,
         ut: i === 0 && tick < 3 ? 30 - tick * 3 : 0,
+        // mod 0.28.0: ammo of the weapon held
+        am: Math.max(0, 50 - ((tick * 7 + i * 3) % 50)),
       });
+      // mod 0.28.0: the bots' vulture episode begins (its `tv` line comes with the statistics)
+      if (!p.tk && tick === 2) this.send({ t: 'ts', ...base, c: 'aa', s: 10 });
       this.send({
         t: 'sx',
         ...base,

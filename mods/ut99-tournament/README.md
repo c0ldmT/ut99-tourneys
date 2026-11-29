@@ -214,6 +214,11 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 > each game or run) an `ml` line says how it looks: mesh, skin, multi skins, draw scale. The website shows the weapon
 > of the player the 3D camera follows and in every player's hand, and the monsters with their models.
 
+> Mod 0.28.0: ammo and traits for the live map (decisions 361, 362) - the `st` line carries the ammo of the weapon
+> held (`am`, -1 without), and a new `ts` line says when an episode of a Dream Team trait begins (its end is the `tv`
+> line as before). The website shows health, armour, ammo, powerups and the traits active now of the player the 3D
+> camera follows.
+
 > Mod 0.26.0: lifts and doors on the live map (decision 349) - while the live map is on, the tracker sends the movers
 > whose position or rotation changed (`mv`, at most 24 a sample, taking turns), and every 5 s those away from their
 > first key. Nothing else of the mod changed.
@@ -438,6 +443,7 @@ the test quicker. "You + bot" against a bot team is enough.
 | 78 | **Shots on the live map** (mod 0.25.0, experimental) | Mod 0.25.0 built, bridge and website updated, live map on. 1) Bot game on a deathmatch map: in 2D and 3D the beams of shock rifle, sniper, minigun, enforcer and the pulse gun's beam reach from the shooter to where it aims, in its team's colour; rockets, grenades, shock balls, flak and ripper blades fly as dots with a tail. 2) No beam while a sniper only zooms. 3) Shell cases of enforcer and sniper do not appear as dots. 4) Monster Hunt: monster projectiles in orange. 5) Logs without `line too long` or `Accessed None` from TourneyTracker; the server's CPU about as before |
 | 79 | **Lifts and doors on the live map** (mod 0.26.0, experimental) | Mod 0.26.0 built, bridge and website updated, live map on. 1) Bot game on a map with lifts (e.g. Deck16, KGalleon): in 3D the lifts are there and go up and down when bots use them, doors open and close. 2) Open the match page in the middle of a game: a door that stays open is shown open within 5 s. 3) A Monster Hunt map (NaliVillage): its doors and lifts move too. 4) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
 | 80 | **Weapon held and monster models on the live map** (mod 0.27.0, experimental) | Mod 0.27.0 built, bridge and website updated, live map on. 1) Bot game in 3D, camera Auto or Follow: the box at the top left names the bot and the weapon it holds, also while it does not fire; the bots hold their weapon model in the hand (it changes when they switch). 2) Monster Hunt in 3D: Skaarj, Krall, Brute, Titan and the other monsters show with their model and skin and run or stand; a custom monster of the map too (or a ball when its model cannot be read). 3) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
+| 81 | **Ammo and active traits on the live map** (mod 0.28.0, experimental) | Mod 0.28.0 built, bridge and website updated, live map on. 1) Dream Team game in 3D, camera Follow or Eyes on a bot: at the bottom left health, armour and ammo of the weapon held (the ammo goes down while it fires, is gone for the impact hammer, everything goes when it dies); at the bottom right the powerups (amp with seconds, belt, invisibility, boots). 2) A bot with an episode trait (vulture, berserker, last stand, momentum ...): its chip shows while the episode runs and goes when it ends or the bot dies; the trait log after the game as before. 3) Logs without `line too long` or `Accessed None`; older mods still work (no ammo, no traits) |
 
 ## SmartStockBots (optional)
 

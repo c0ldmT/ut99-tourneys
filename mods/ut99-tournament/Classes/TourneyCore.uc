@@ -17,7 +17,7 @@
 //=============================================================================
 class TourneyCore extends Info;
 
-const MOD_VERSION = "0.27.0";
+const MOD_VERSION = "0.28.0";
 const MAXBOTS = 10;
 const MAXSAVED = 16;
 const PROTOCOL_VERSION = 1;
@@ -2162,16 +2162,41 @@ function SendRoster(int i, Pawn P)
 	OutMsg.AddBool("b", StKey[i] == "");
 	OutMsg.AddStr("tk", StKey[i]);
 	Send();
+	SendTraitsOn(i);
+}
+
+// Mod 0.28.0: the trait episodes running of the bot in slot i (after its roster line, also
+// again after a reconnect): a "ts" line each.
+function SendTraitsOn(int i)
+{
+	local int c, s, x;
+	for (c = 0; c < CfgCount; c++)
+	{
+		if (TrStatIdx(c) != i)
+			continue;
+		for (s = 0; s < CfgTrN[c]; s++)
+		{
+			x = c * 8 + s;
+			if (TrOn[x] == 0)
+				continue;
+			LiveHead("ts", i);
+			OutMsg.AddStr("c", TrCode(TrId[x]));
+			OutMsg.AddInt("s", TrStartSec[x]);
+			Send();
+		}
+	}
 }
 
 // Alive, health, armour (all armour charges, as the HUD adds them), weapon, powerups.
+// Mod 0.28.0: ammo of the weapon held (-1: none or a weapon without ammo).
 function SendLiveState(int i, Pawn P)
 {
 	local Inventory Inv;
-	local int ArmorSum, Pu, Ut, n;
+	local int ArmorSum, Pu, Ut, n, Am;
 	local bool bAlive;
 	local string Line, W;
 
+	Am = -1;
 	bAlive = P.Health > 0 && !P.IsInState('Dying');
 	if (bAlive)
 	{
@@ -2198,6 +2223,8 @@ function SendLiveState(int i, Pawn P)
 			W = P.Weapon.ItemName;
 			if (W == "")
 				W = string(P.Weapon.Class.Name);
+			if (P.Weapon.AmmoType != None)
+				Am = Max(0, P.Weapon.AmmoType.AmmoAmount);
 		}
 	}
 	LiveHead("st", i);
@@ -2210,6 +2237,7 @@ function SendLiveState(int i, Pawn P)
 	OutMsg.AddStr("w", OutMsg.FitWire(W, 24));
 	OutMsg.AddInt("pu", Pu);
 	OutMsg.AddInt("ut", Ut);
+	OutMsg.AddInt("am", Am);
 	Line = OutMsg.Finish();
 	if (Line == StLastSt[i] && Level.TimeSeconds - StStAt[i] < 5)
 		return;
@@ -6147,7 +6175,7 @@ function TrAddVal2(int c, int t, int Amount)
 // P: the bot for the log (None: no health in the line).
 function TrStart(int c, int t, Pawn P)
 {
-	local int x;
+	local int x, i;
 	local string S;
 	x = TrX(c, t);
 	if (x < 0 || !bGameLive)
@@ -6164,6 +6192,15 @@ function TrStart(int c, int t, Pawn P)
 	if (P != None)
 		S = S $ ", health" @ P.Health;
 	Log(S, 'UTTourney');
+	// Mod 0.28.0: live, the episode began (the live map shows the traits active now); before
+	// the slot's roster line the roster line sends it (SendTraitsOn)
+	i = TrStatIdx(c);
+	if (i < 0 || StListed[i] == 0)
+		return;
+	LiveHead("ts", i);
+	OutMsg.AddStr("c", TrCode(t));
+	OutMsg.AddInt("s", TrStartSec[x]);
+	Send();
 }
 
 // An episode ends now: Died = 1 when the bot died in it.

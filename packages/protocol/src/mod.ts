@@ -337,6 +337,18 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
     w: str(24),
     pu: int.nonnegative(),
     ut: int.nonnegative(),
+    /** Mod 0.28.0: ammo of the weapon held (-1: none, or a weapon without ammo). */
+    am: int.min(-1).optional(),
+  }),
+  /** Mod 0.28.0, trait log: an episode of a trait began (live; its end is the `tv` line). */
+  z.object({
+    t: z.literal('ts'),
+    mid: str(16),
+    g: int.positive(),
+    n: int.min(0).max(2),
+    i: int.nonnegative().max(63),
+    c: z.string().regex(/^[a-z]{2}$/),
+    s: int.nonnegative(), // seconds into the game when it started
   }),
   /**
    * Counters of a player or bot every 5 s, all since the start of the game (run): kills, deaths,

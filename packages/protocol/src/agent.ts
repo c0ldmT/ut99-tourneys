@@ -626,6 +626,10 @@ export const LivePlayerSchema = z.object({
   powerups: z.number().int().nonnegative(),
   /** Seconds of damage amplifier left. */
   ampSec: z.number().int().nonnegative(),
+  /** Mod 0.28.0: ammo of the weapon held (missing: none, or an older mod). */
+  ammo: z.number().int().nonnegative().optional(),
+  /** Mod 0.28.0: Dream Team traits active now (mod codes, the episodes running). */
+  traits: z.array(z.string().max(4)).max(16).optional(),
   kills: z.number().int().nonnegative(),
   /** Monster Hunt: monsters killed (mod 0.17.0 counts them, older mods: from the kill feed). */
   monsters: z.number().int().nonnegative().optional(),

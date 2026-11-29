@@ -2,7 +2,7 @@ import type { KillFeedEntry, LivePlayer, LiveState, ModToBridge } from '@tourney
 import type { Clock, TimerHandle } from './clock.js';
 
 /** The mod's live data lines (mod 0.16.0). */
-export type LiveLine = Extract<ModToBridge, { t: 'lr' | 'st' | 'sx' | 'pk' | 'bt' | 'tv' }>;
+export type LiveLine = Extract<ModToBridge, { t: 'lr' | 'st' | 'sx' | 'pk' | 'bt' | 'tv' | 'ts' }>;
 
 /** What the board needs to know about the game the lines belong to. */
 export interface LiveContext {
@@ -149,6 +149,14 @@ export class LiveBoard {
           powerups: msg.pu,
           ampSec: msg.ut,
         });
+        if (msg.am === undefined || msg.am < 0 || !msg.al) delete p.ammo;
+        else p.ammo = msg.am;
+        // a bot that died ends its episodes (their `tv` lines come too)
+        if (!msg.al) delete p.traits;
+        return this.changed();
+      case 'ts':
+        // Mod 0.28.0: an episode of a trait began
+        if (!(p.traits ?? []).includes(msg.c)) p.traits = [...(p.traits ?? []), msg.c].slice(-16);
         return this.changed();
       case 'sx':
         Object.assign(p, {
@@ -179,6 +187,11 @@ export class LiveBoard {
       }
       case 'tv':
         // Mod 0.17.0: an episode of a trait ended (the statistics keep it too).
+        if (p.traits?.includes(msg.c)) {
+          p.traits = p.traits.filter((c) => c !== msg.c);
+          if (!p.traits.length) delete p.traits;
+          this.changed();
+        }
         this.emitFeed({
           ...blankFeed(ctx, this.clock.now()),
           kind: 'trait',

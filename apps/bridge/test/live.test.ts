@@ -192,6 +192,35 @@ describe('LiveBoard', () => {
     expect(board.humans).toBe(false);
   });
 
+  it('mod 0.28.0: ammo and the traits active now', () => {
+    const clock = new FakeClock();
+    const states: LiveState[] = [];
+    const board = new LiveBoard(
+      clock,
+      (s) => states.push(s),
+      () => {},
+    );
+    const base = { mid: 'm1', g: 1, n: 0, i: 0 };
+    const now = () => {
+      clock.advance(1000);
+      return states.at(-1)!.players[0]!;
+    };
+    board.handle({ t: 'lr', ...base, nm: 'Bot', sd: 1, b: true, tk: '' }, ctx());
+    board.handle({ t: 'st', ...base, al: true, h: 90, a: 0, w: 'x', pu: 0, ut: 0, am: 25 }, ctx());
+    expect(now().ammo).toBe(25);
+    board.handle({ t: 'ts', ...base, c: 'aa', s: 10 }, ctx());
+    board.handle({ t: 'ts', ...base, c: 'bs', s: 11 }, ctx());
+    board.handle({ t: 'ts', ...base, c: 'aa', s: 12 }, ctx());
+    expect(now().traits).toEqual(['aa', 'bs']);
+    board.handle({ t: 'tv', ...base, c: 'aa', s: 10, d: 4, k: 0, x: 0 }, ctx());
+    expect(now().traits).toEqual(['bs']);
+    // a weapon without ammo, then dead: no ammo, no traits
+    board.handle({ t: 'st', ...base, al: true, h: 90, a: 0, w: 'x', pu: 0, ut: 0, am: -1 }, ctx());
+    expect(now().ammo).toBeUndefined();
+    board.handle({ t: 'st', ...base, al: false, h: 0, a: 0, w: '', pu: 0, ut: 0, am: -1 }, ctx());
+    expect(now().traits).toBeUndefined();
+  });
+
   it('Monster Hunt: counts monster kills from the feed until the counters carry them', () => {
     const clock = new FakeClock();
     const states: LiveState[] = [];

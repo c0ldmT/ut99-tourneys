@@ -2175,7 +2175,8 @@ export class MatchDirector extends EventEmitter {
       case 'sx':
       case 'pk':
       case 'bt':
-      case 'tv': {
+      case 'tv':
+      case 'ts': {
         if (msg.t === 'tv') this.collectStat(msg);
         if (!this.isLiveGame(msg.mid, msg.g, msg.n)) return;
         const s = this.stage;
