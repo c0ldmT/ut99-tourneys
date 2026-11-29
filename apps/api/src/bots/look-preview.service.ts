@@ -46,6 +46,22 @@ export function skeletalSkin(cls: string, team: number | null): string {
 }
 
 /**
+ * The skin a SkeletalChars class wears ('' other classes; decision 370): one texture over the
+ * whole model like their own `SetMultiSkin`. A skin picked for the bot counts only if it is one
+ * of the class's own; anything else (UT's default skin of the parent class, a skin left from
+ * another model) gives the team's. The mod reports these classes as multi-skinned (they are
+ * TournamentPlayers), so the multi-skin names (`XanBlue1` …) found nothing and the model stayed
+ * grey.
+ */
+export function skeletalLook(cls: string, skin: string, team: number | null): string {
+  const own = SKELETAL_SKINS[cls.toLowerCase()];
+  if (!own) return '';
+  const picked = skin.toLowerCase();
+  const hit = own.find((s) => `skeletalchars.${s.toLowerCase()}` === picked);
+  return hit ? `SkeletalChars.${hit}` : skeletalSkin(cls, team);
+}
+
+/**
  * 3D look previews (decision 176): the bridge reads a bot model's mesh and its skin textures
  * from the game's packages; the website keeps them per installation stamp (memory and the data
  * folder), so a server that is offline still shows what was looked at before.
@@ -78,18 +94,21 @@ export class LookPreviewService {
     const mesh = await this.part(source, 'mesh', name);
     if (mesh?.kind !== 'mesh') throw notFound('3D preview of {name}', { name });
     const { known, listed } = this.knownTextures(source);
+    const skeletal = skeletalLook(name, skin, team);
     return {
       stamp: source.stamp,
       ...lookSlots({
-        multi: profile.multi,
+        multi: skeletal ? false : profile.multi,
         defaultSkin: profile.skin,
         meshTextures: mesh.mesh.textures,
-        skin: skin || skeletalSkin(name, team),
-        face,
+        skin: skeletal || skin,
+        face: skeletal ? '' : face,
         team,
         known,
         listed,
       }),
+      // their team colours (blue, red; titanium without a team)
+      ...(skeletal ? { teams: true } : {}),
     };
   }
 

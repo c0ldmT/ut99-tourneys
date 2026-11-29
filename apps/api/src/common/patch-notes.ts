@@ -22,6 +22,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 370,
+    date: '2026-11-29',
+    en: {
+      title: 'Live map without the long wait, Xan and Warboss in colour',
+      items: [
+        'The live map no longer runs 7–8 seconds behind: the positions came in bursts on their way to the browser – they now arrive as they happen.',
+        'Xan Mk II and Warboss bots show their textures in the bot preview and on the live map, in their team colours.',
+        'In the Eyes view the weapon now only hints at the steps.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte ohne lange Verzögerung, Xan und Warboss in Farbe',
+      items: [
+        'Die Live-Karte läuft nicht mehr 7–8 Sekunden hinterher: Die Positionen kamen auf dem Weg zum Browser in Schüben an – jetzt kommen sie, wie sie passieren.',
+        'Bots mit Xan Mk II und Warboss zeigen in der Bot-Vorschau und auf der Live-Karte ihre Texturen, in ihren Teamfarben.',
+        'In der Ego-Sicht deutet die Waffe die Schritte nur noch an.',
+      ],
+    },
+  },
+  {
     id: 367,
     date: '2026-11-29',
     mod: '0.28.1',
