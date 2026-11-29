@@ -97,6 +97,13 @@ export class AuthController {
         directMessages: Boolean(this.config.notify.botToken),
         defaultChannel: isWebhookUrl(this.config.notify.webhookUrl),
       },
+      /** Privacy page and imprint (decision 374): operator from the server's settings. */
+      legal: {
+        ...this.config.legal,
+        sessionDays: this.config.sessionDays,
+        /** Login only for members of one Discord server: the login also asks for the server list. */
+        discordGuild: Boolean(this.config.discord.guildId),
+      },
     };
   }
 

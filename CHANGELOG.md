@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Privacy policy and imprint (`/privacy`, `/imprint`), readable without login and linked in the footer; the operator comes from the new settings `LEGAL_NAME`, `LEGAL_EMAIL`, `LEGAL_ADDRESS` and `LEGAL_HOSTER` (decision 374).
 - Dream Team stamina on My team: a card with every bot's stamina, the tired limit, the stamina at the next game, games it stays fit, rest per bot or for all tired bots up to a target, and the history; a Stamina tab in the bot details (decision 373).
 - Dream Team automatic rest: right before each draw (cup, league game, challenge) tired bots that would play rest up to the manager's target within a daily limit and above the rescue floor (`PUT /udt/stamina/auto`, ledger kind `udt_rest_auto`); `POST /udt/stamina/rest-tired` rests all tired bots (migration 63: `udt_teams.auto_rest_json`, decision 372).
 - Dream Team stamina log: every change (games, challenges, market days, rest) with reason and tournament (migration 63: `udt_stamina_log`), `GET /udt/stamina` with the rules, each bot's forecast and the log (decision 371).

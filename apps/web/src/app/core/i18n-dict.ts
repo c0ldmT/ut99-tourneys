@@ -445,6 +445,14 @@ const en = {
   'tp.tableHint':
     'Rating after the games of this tournament and the change through them. Per game: on the match pages.',
   'footer.line': 'UT99 tournaments · ratings · bets with Neuro',
+  'legal.privacy': 'Privacy',
+  'legal.imprint': 'Imprint',
+  'legal.updated': 'As of {date}',
+  'legal.email': 'E-mail',
+  'legal.imprintLead':
+    'Information according to § 18(1) of the German Interstate Media Treaty (MStV)',
+  'legal.noImprint': 'This website has no imprint.',
+  'login.privacy': 'What the login stores:',
 
   'common.loading': 'Loading…',
   'common.save': 'Save',
@@ -4673,6 +4681,13 @@ const de: Record<TKey, string> = {
   'tp.tableHint':
     'Rating nach den Spielen dieses Turniers und die Änderung dadurch. Pro Spiel: auf den Match-Seiten.',
   'footer.line': 'UT99-Turniere · Ratings · Wetten mit Neuro',
+  'legal.privacy': 'Datenschutz',
+  'legal.imprint': 'Impressum',
+  'legal.updated': 'Stand: {date}',
+  'legal.email': 'E-Mail',
+  'legal.imprintLead': 'Angaben gemäß § 18 Abs. 1 Medienstaatsvertrag (MStV)',
+  'legal.noImprint': 'Für diese Website ist kein Impressum hinterlegt.',
+  'login.privacy': 'Was die Anmeldung speichert:',
 
   'common.loading': 'Lädt…',
   'common.save': 'Speichern',

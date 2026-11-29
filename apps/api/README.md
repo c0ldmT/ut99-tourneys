@@ -50,6 +50,9 @@ All settings are environment variables, see [.env.example](.env.example).
 | `NOTIFY_LANG` / `NOTIFY_REMIND_MIN`           | `de` / `30`                | Message language, reminder before the start      |
 | `SEASON_TZ`                                   | `Europe/Berlin`            | Time zone of the season days                     |
 | `TEST_MODE`                                   | `false`                    | Dream Team test mode (local test instance only)  |
+| `LEGAL_NAME` / `LEGAL_EMAIL`                  |                            | Operator on the privacy page                     |
+| `LEGAL_ADDRESS`                               |                            | Optional: imprint address, lines split by `\|`   |
+| `LEGAL_HOSTER`                                |                            | Optional: hosting provider on the privacy page   |
 
 ### Dream Team test mode (local)
 

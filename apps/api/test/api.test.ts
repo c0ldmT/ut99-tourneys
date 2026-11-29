@@ -37,6 +37,36 @@ describe('auth', () => {
     expect((await mario.get('/me')).status).toBe(401);
   });
 
+  it('gives the operator for the privacy page from the settings (decision 374)', async () => {
+    ({ api } = await startApi());
+    const anon = new Client(api);
+    expect((await anon.get('/config')).body.legal).toEqual({
+      name: '',
+      email: '',
+      address: [],
+      hoster: '',
+      sessionDays: 30,
+      discordGuild: false,
+    });
+    await api.close();
+    ({ api } = await startApi({
+      LEGAL_NAME: ' Max Muster ',
+      LEGAL_EMAIL: 'max@example.org',
+      LEGAL_ADDRESS: 'c/o Service | Street 1 ||12345 Town',
+      LEGAL_HOSTER: 'Host GmbH, Germany',
+      DISCORD_GUILD_ID: '123',
+      SESSION_DAYS: '14',
+    }));
+    expect((await new Client(api).get('/config')).body.legal).toEqual({
+      name: 'Max Muster',
+      email: 'max@example.org',
+      address: ['c/o Service', 'Street 1', '12345 Town'],
+      hoster: 'Host GmbH, Germany',
+      sessionDays: 14,
+      discordGuild: true,
+    });
+  });
+
   it('rejects state-changing requests without the CSRF header', async () => {
     ({ api } = await startApi());
     const res = await fetch(`${api.url}/api/auth/dev-login`, {

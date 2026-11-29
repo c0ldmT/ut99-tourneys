@@ -40,6 +40,17 @@ export interface SiteConfig {
   patchLatest?: number;
   /** Live map (decision 341): on, and still marked experimental. */
   spectate?: { enabled: boolean; experimental: boolean };
+  /** Privacy page and imprint (decision 374): the operator from the server's settings. */
+  legal?: {
+    name: string;
+    email: string;
+    /** Imprint address lines; empty = no imprint. */
+    address: string[];
+    hoster: string;
+    sessionDays: number;
+    /** The Discord login also asks for the server list (login for one server's members). */
+    discordGuild: boolean;
+  };
 }
 
 /** A patch note (`GET /patch-notes`, decision 243), newest first. */

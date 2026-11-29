@@ -95,6 +95,8 @@ rate). Network settings for players: [client-settings.md](client-settings.md).
 - Discord login: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, redirect `<PUBLIC_URL>/api/auth/discord/callback`,
   your id in `ADMIN_DISCORD_IDS`. Optional: `DISCORD_GUILD_ID`.
 - Optional notifications: `DISCORD_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`.
+- Privacy page: `LEGAL_NAME`, `LEGAL_EMAIL` (operator), optional `LEGAL_HOSTER`; with `LEGAL_ADDRESS` the footer
+  also links an imprint. These stay on the server and never go into the repository.
 - Never `DEV_LOGIN=true` on a server that is reachable from the internet.
 
 `sudo systemctl restart tourney-website` after changes.

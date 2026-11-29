@@ -5,6 +5,19 @@ import { adminOnly, modOnly, loggedIn } from './core/auth';
 
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.LoginPage) },
+  // Privacy policy and imprint, readable without login (decision 374).
+  {
+    path: 'privacy',
+    title: 'legal.privacy',
+    data: { kind: 'privacy' },
+    loadComponent: () => import('./pages/legal').then((m) => m.LegalPage),
+  },
+  {
+    path: 'imprint',
+    title: 'legal.imprint',
+    data: { kind: 'imprint' },
+    loadComponent: () => import('./pages/legal').then((m) => m.LegalPage),
+  },
   {
     path: '',
     canActivate: [loggedIn],

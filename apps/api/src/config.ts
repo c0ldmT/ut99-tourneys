@@ -25,6 +25,16 @@ export const ApiConfigSchema = z
     /** Directory for the SQLite database. ":memory:" keeps everything in memory (tests). */
     DATA_DIR: z.string().default('./data'),
     SITE_NAME: z.string().max(64).default('Neuro Arena'),
+    /**
+     * Operator of the website for the privacy page (decision 374): kept out of the repository,
+     * set on the server. Without a name the page says the operator has not been set yet.
+     */
+    LEGAL_NAME: z.string().max(120).default(''),
+    LEGAL_EMAIL: z.string().max(120).default(''),
+    /** Postal address for the imprint, lines separated by "|". Empty = no imprint page. */
+    LEGAL_ADDRESS: z.string().max(300).default(''),
+    /** Hosting provider named on the privacy page, e.g. "netcup GmbH, Karlsruhe, Germany". */
+    LEGAL_HOSTER: z.string().max(200).default(''),
     DISCORD_CLIENT_ID: z.string().default(''),
     DISCORD_CLIENT_SECRET: z.string().default(''),
     /** Only members of this Discord server may log in (optional). */
@@ -76,6 +86,14 @@ export const ApiConfigSchema = z
     dataDir: c.DATA_DIR,
     dbFile: c.DATA_DIR === ':memory:' ? ':memory:' : path.join(c.DATA_DIR, 'tourney.db'),
     siteName: c.SITE_NAME,
+    legal: {
+      name: c.LEGAL_NAME.trim(),
+      email: c.LEGAL_EMAIL.trim(),
+      address: c.LEGAL_ADDRESS.split('|')
+        .map((l) => l.trim())
+        .filter(Boolean),
+      hoster: c.LEGAL_HOSTER.trim(),
+    },
     discord: {
       clientId: c.DISCORD_CLIENT_ID,
       clientSecret: c.DISCORD_CLIENT_SECRET,

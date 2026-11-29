@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { Auth } from '../core/auth';
 import { TPipe } from '../core/i18n';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, TPipe],
+  imports: [FormsModule, RouterLink, TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="card login">
@@ -18,6 +18,9 @@ import { TPipe } from '../core/i18n';
       }
       @if (auth.config().discordLogin) {
         <a class="btn primary discord" [href]="discordUrl()">{{ 'login.discord' | t }}</a>
+        <p class="muted small">
+          {{ 'login.privacy' | t }} <a routerLink="/privacy">{{ 'legal.privacy' | t }}</a>
+        </p>
       } @else if (!auth.config().devLogin) {
         <p class="notice">{{ 'login.notConfigured' | t }}</p>
       }

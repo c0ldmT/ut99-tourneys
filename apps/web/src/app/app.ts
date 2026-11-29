@@ -287,6 +287,10 @@ import { Feedback } from './components/feedback';
               {{ 'fb.footer' | t }}
             </button>
           }
+          · <a routerLink="/privacy">{{ 'legal.privacy' | t }}</a>
+          @if (auth.config().legal?.address?.length) {
+            · <a routerLink="/imprint">{{ 'legal.imprint' | t }}</a>
+          }
         </span>
       </div>
     </footer>
