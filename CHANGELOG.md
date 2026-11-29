@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Live map in 3D: health, armour and ammo of the player followed at the bottom left, powerups and the Dream Team traits active now at the bottom right, in step with the map (decision 362).
 - Mod 0.28.0: the `st` line carries the ammo of the weapon held (`am`), a new `ts` line says when a trait episode begins (sent again with the roster line); the live state has `ammo` and `traits` per player (decision 361).
 - Live map: shots in the look of each UT weapon (shock beam and ball, pulse lightning and plasma, tracers, sniper trace, rockets and grenades with smoke, flak, ripper blades, goo, redeemer) and explosions where projectiles end, incl. the shock combo, in 2D and 3D (decision 355).
 - Live map (mod 0.27.0): the weapon held in every `pp` line - the 3D view names the followed player and their weapon and shows the weapons in the players' hands (weapon triangle, `MeshPreview.weapon`, `GET /looks/mesh?mesh=`) (decision 353); Monster Hunt monsters with their models, the mod describes each class (`ml`: mesh, skins, draw scale) (decision 354).

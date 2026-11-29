@@ -22,6 +22,23 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 362,
+    date: '2026-11-29',
+    mod: '0.28.0',
+    en: {
+      title: 'Live map: health, armour, ammo and traits',
+      items: [
+        'Following a player in 3D you now see their health, armour and the ammo of the weapon held, their powerups and the Dream Team traits active right now – in step with the picture.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: Leben, Rüstung, Munition und Traits',
+      items: [
+        'Wer in 3D einem Spieler folgt, sieht jetzt sein Leben, seine Rüstung und die Munition der Waffe in der Hand, seine Powerups und die Dream-Team-Traits, die gerade wirken – passend zum Bild.',
+      ],
+    },
+  },
+  {
     id: 360,
     date: '2026-11-29',
     en: {

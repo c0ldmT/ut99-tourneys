@@ -54,12 +54,72 @@ import {
   FX_COLOUR,
   type Boom,
 } from '../core/live-effects';
-import type { MeshPreview } from '../core/types';
+import type { LivePlayer, LiveStateView, MeshPreview } from '../core/types';
+import { hpColor, PU_AMP, PU_BELT, PU_BOOTS, PU_INVIS } from '../core/live';
+import { traitByMod } from '@tourney/udt';
 import type { Choice } from './choice';
 import { Segment } from './choice';
 
 /** A live stream without any event (positions, pings every 10 s) this long is opened again. */
 const STREAM_SILENT_MS = 25_000;
+/** Live states kept to play the vitals behind like the map (ms). */
+const STATE_KEEP_MS = 15_000;
+/** Armour at its fullest (body armour 100, thigh pads 50, shield belt 100). */
+const ARMOR_FULL = 250;
+
+interface VitalsTag {
+  key: string;
+  cls: string;
+  label: string;
+  params?: Record<string, string | number>;
+}
+interface Vitals {
+  alive: boolean;
+  health: number;
+  armor: number;
+  ammo?: number;
+  hpW: number;
+  hpC: string;
+  arW: number;
+  tags: VitalsTag[];
+}
+
+/** What the vitals show of a live player (decision 362). */
+function vitals(p: LivePlayer): Vitals {
+  const tags: VitalsTag[] = [];
+  if (p.alive) {
+    if (p.powerups & PU_AMP)
+      tags.push({
+        key: 'amp',
+        cls: 'lc-pu amp',
+        label: p.ampSec ? 'live.pu.ampSec' : 'live.pu.amp',
+        ...(p.ampSec ? { params: { n: p.ampSec } } : {}),
+      });
+    if (p.powerups & PU_BELT) tags.push({ key: 'belt', cls: 'lc-pu belt', label: 'live.pu.belt' });
+    if (p.powerups & PU_INVIS) tags.push({ key: 'invis', cls: 'lc-pu', label: 'live.pu.invis' });
+    if (p.powerups & PU_BOOTS) tags.push({ key: 'boots', cls: 'lc-pu', label: 'live.pu.boots' });
+    for (const c of p.traits ?? []) {
+      const def = traitByMod(c);
+      if (def)
+        tags.push({
+          key: `t${c}`,
+          cls: `udt-trait r-${def.rarity}`,
+          label: `udt.trait.${def.code}`,
+        });
+    }
+  }
+  return {
+    alive: p.alive,
+    health: p.health,
+    armor: p.armor,
+    ...(p.alive && p.ammo !== undefined ? { ammo: p.ammo } : {}),
+    hpW: p.alive ? Math.min(100, Math.max(0, p.health)) : 0,
+    hpC: hpColor(p.health),
+    arW: Math.min(100, Math.round((p.armor / ARMOR_FULL) * 100)),
+    tags,
+  };
+}
+
 /** A buffer longer than this is named under the map (decision 360). */
 const BEHIND_MS = 3500;
 /** Just after a live game the replay's track is asked for this often, this far apart. */
@@ -190,6 +250,34 @@ interface Colors {
                     <span>{{ 'lmap.w.' + fw.weapon | t }}</span>
                   }
                 </p>
+              }
+              <!-- decision 362: health, armour, ammo, powerups and traits of the one followed -->
+              @if (view() === '3d' && cam() !== 'free' && vitals(); as v) {
+                <div class="vitals small" [class.dead]="!v.alive">
+                  <span class="v">
+                    <span class="lbl">{{ 'live.health' | t }}</span>
+                    <b>{{ v.alive ? v.health : '–' }}</b>
+                    <i class="bar"><i [style.width.%]="v.hpW" [style.background]="v.hpC"></i></i>
+                  </span>
+                  <span class="v">
+                    <span class="lbl">{{ 'live.armor' | t }}</span>
+                    <b>{{ v.armor }}</b>
+                    <i class="bar"><i class="ar" [style.width.%]="v.arW"></i></i>
+                  </span>
+                  @if (v.ammo !== undefined) {
+                    <span class="v">
+                      <span class="lbl">{{ 'lmap.ammo' | t }}</span>
+                      <b>{{ v.ammo }}</b>
+                    </span>
+                  }
+                </div>
+                @if (v.tags.length) {
+                  <div class="tags">
+                    @for (g of v.tags; track g.key) {
+                      <span [class]="g.cls">{{ g.label | t: g.params }}</span>
+                    }
+                  </div>
+                }
               }
             </div>
             @if (view() === '3d') {
@@ -334,6 +422,84 @@ interface Colors {
     .hud span {
       color: var(--text-2);
     }
+    /* decision 362: vitals of the one followed (bottom left) and powerups, traits (bottom right) */
+    .vitals,
+    .tags {
+      position: absolute;
+      bottom: 8px;
+      margin: 0;
+      pointer-events: none;
+    }
+    .vitals {
+      left: 8px;
+      display: flex;
+      gap: 10px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--bg) 72%, transparent);
+    }
+    .vitals .v {
+      display: grid;
+      grid-template-columns: auto auto;
+      column-gap: 6px;
+      align-items: baseline;
+    }
+    .vitals .lbl {
+      color: var(--text-2);
+      font-size: var(--fs-2xs);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .vitals b {
+      font-family: var(--font-mono);
+      font-size: var(--fs-md);
+      justify-self: end;
+    }
+    .vitals .bar {
+      grid-column: 1 / -1;
+      display: block;
+      height: 3px;
+      margin-top: 2px;
+      border-radius: var(--radius-xs);
+      background: var(--panel-3);
+      overflow: hidden;
+    }
+    .vitals .bar > i {
+      display: block;
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+    .vitals .bar > i.ar {
+      background: linear-gradient(90deg, var(--info), var(--accent));
+    }
+    .vitals.dead b {
+      color: var(--danger);
+    }
+    .tags {
+      right: 8px;
+      max-width: 50%;
+      display: flex;
+      flex-wrap: wrap-reverse;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+    .tags .lc-pu {
+      background-color: color-mix(in srgb, var(--bg) 72%, transparent);
+    }
+    @media (max-width: 520px) {
+      .vitals {
+        gap: 8px;
+        padding: 3px 8px;
+      }
+      .vitals b {
+        font-size: var(--fs-sm);
+      }
+      /* above the vitals: both fit next to each other only on wider screens */
+      .tags {
+        bottom: 50px;
+        max-width: calc(100% - 16px);
+      }
+    }
     .wait {
       position: absolute;
       inset: auto 0 8px;
@@ -432,6 +598,12 @@ export class LiveMap {
   protected readonly target = signal('');
   /** Players to follow (3D), refreshed twice a second. */
   protected readonly people = signal<Choice<string>[]>([]);
+  /** The game's live state (health, armour ...; mod 0.16.0), from the match page. */
+  readonly liveState = input<LiveStateView | null>(null);
+  /** Live states as they came (local ms): the vitals play as far behind as the map. */
+  private stateLog: { at: number; s: LiveStateView }[] = [];
+  /** What the one followed has now (decision 362), live only. */
+  protected readonly vitals = signal<Vitals | null>(null);
   /** The one the 3D camera follows: name, side (a, b, none) and weapon (decision 353). */
   protected readonly followed = signal<{ name: string; side: string; weapon: string } | null>(null);
   /** How monster classes look (mod 0.27.0, decision 354), from the looks and the live data. */
@@ -515,6 +687,14 @@ export class LiveMap {
       this.target();
       this.people();
       setTimeout(() => this.revealTarget());
+    });
+    effect(() => {
+      const s = this.liveState();
+      if (!s) return;
+      const now = performance.now();
+      this.stateLog.push({ at: now, s });
+      while (this.stateLog.length > 1 && now - this.stateLog[0]!.at > STATE_KEEP_MS)
+        this.stateLog.shift();
     });
     inject(DestroyRef).onDestroy(() => this.stop());
   }
@@ -713,6 +893,19 @@ export class LiveMap {
   protected pickTarget(key: string): void {
     this.target.set(key);
     this.l3?.setCamera(this.cam(), key);
+  }
+
+  /**
+   * Health, armour, ammo, powerups and active traits of a player (decision 362), from the live
+   * state that came as long ago as the map plays behind (else they would run ahead of it).
+   */
+  private vitalsOf(name: string, now: number): Vitals | null {
+    const back = now - this.liveClock.buffer;
+    let entry = this.stateLog[0];
+    for (const e of this.stateLog) if (e.at <= back) entry = e;
+    const key = name.toLowerCase();
+    const p = entry?.s.players.find((x) => x.name.toLowerCase() === key);
+    return p ? vitals(p) : null;
   }
 
   /** The chip of the one followed is scrolled into the strip (phones), not the page. */
@@ -1241,6 +1434,8 @@ export class LiveMap {
         : null;
       const before = this.followed();
       if (JSON.stringify(fw) !== JSON.stringify(before)) this.followed.set(fw);
+      const v = d && this.live() ? this.vitalsOf(d.name, now) : null;
+      if (JSON.stringify(v) !== JSON.stringify(this.vitals())) this.vitals.set(v);
     }
   }
 

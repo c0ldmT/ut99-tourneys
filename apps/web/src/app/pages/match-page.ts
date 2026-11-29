@@ -223,6 +223,7 @@ const SUM_KEYS = [
                 [live]="!!v.game.live"
                 [sides]="d.entrants"
                 [delaySec]="snapshot()?.delaySec ?? 0"
+                [liveState]="liveState()"
               />
             } @placeholder {
               <div class="lmap-ph"></div>

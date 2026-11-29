@@ -1413,6 +1413,9 @@ export interface LivePlayer {
   /** Bits: 1 damage amplifier, 2 shield belt, 4 invisibility, 8 jump boots. */
   powerups: number;
   ampSec: number;
+  /** Mod 0.28.0: ammo of the weapon held, the Dream Team traits active now (mod codes). */
+  ammo?: number;
+  traits?: string[];
   kills: number;
   /** Monster Hunt: monsters killed. */
   monsters?: number;
