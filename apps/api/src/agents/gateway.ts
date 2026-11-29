@@ -1,12 +1,13 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   BridgeToWebsiteSchema,
   type BridgeToWebsite,
   type TournamentEvent,
 } from '@tourney/protocol';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { ServerActivity } from '../common/activity.js';
 import { LOGGER, type ApiLogger } from '../common/logger.js';
 import { EventLogService } from '../tournaments/event-log.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -39,6 +40,7 @@ export class AgentGateway {
     @Inject(LOGGER) private readonly logger: ApiLogger,
     @Inject(ServerProblems) private readonly problems: ServerProblems,
     @Inject(SpectateService) private readonly spectate: SpectateService,
+    @Optional() @Inject(ServerActivity) private readonly activity?: ServerActivity,
   ) {
     this.connections.onChange((agentId, online) => {
       for (const t of this.tournaments.byAgent(agentId)) {
@@ -94,10 +96,14 @@ export class AgentGateway {
         this.logger.warn(`agent ${agentId}: message is not JSON`);
         return;
       }
+      // a long block names the bridge's message it came with (decision 359)
+      const end = this.activity?.track(`agent ${agentId} ${msg.type}`);
       try {
         this.handle(agentId, ws, msg);
       } catch (e) {
         this.logger.error(`agent ${agentId}: ${msg.type}: ${(e as Error).stack ?? e}`);
+      } finally {
+        end?.();
       }
     });
     ws.on('close', () => {

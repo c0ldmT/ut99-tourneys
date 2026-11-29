@@ -394,7 +394,7 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
       } catch (e) {
         this.log.error(`league result ${id}: ${(e as Error).message}`);
       }
-    });
+    }, 'udt league');
     // The market's own timer is left out: the league has its timer (with pauses, tickAsync).
     this.market.onTick((fromTimer) => {
       if (!fromTimer) this.tick();

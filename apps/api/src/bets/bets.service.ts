@@ -229,7 +229,7 @@ export class BetsService {
       if (projection.phase === 'seeded' && stored.some((e) => e.type === 'seeding.set'))
         this.voidBets(tournamentId);
       this.botsBet(tournamentId);
-    });
+    }, 'bets');
     this.log.onClear((tournamentId) => this.voidBets(tournamentId));
   }
 

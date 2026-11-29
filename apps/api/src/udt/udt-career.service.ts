@@ -106,7 +106,7 @@ export class UdtCareerService implements OnModuleInit {
       } catch (e) {
         this.log.error(`udt breeder bonus ${id}: ${(e as Error).message}`);
       }
-    });
+    }, 'udt career');
   }
 
   private graduate(botId: string) {

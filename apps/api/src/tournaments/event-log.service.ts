@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ServerActivity } from '../common/activity.js';
 import { asc, eq, inArray } from 'drizzle-orm';
 import {
   projectTournament,
@@ -43,7 +44,7 @@ function matchesOf(p: TournamentProjection): number {
 @Injectable()
 export class EventLogService {
   private cache = new Map<string, TournamentEvent[]>();
-  private listeners: AppendListener[] = [];
+  private listeners: { fn: AppendListener; label: string }[] = [];
   private clearListeners: ((tournamentId: string) => void)[] = [];
 
   constructor(
@@ -51,6 +52,7 @@ export class EventLogService {
     @Inject(CLOCK) private readonly clock: ApiClock,
     @Inject(LiveHub) private readonly hub: LiveHub,
     @Inject(NeuroHub) private readonly neuro: NeuroHub,
+    @Optional() @Inject(ServerActivity) private readonly activity?: ServerActivity,
   ) {}
 
   load(tournamentId: string): TournamentEvent[] {
@@ -67,8 +69,9 @@ export class EventLogService {
     return log;
   }
 
-  onAppend(listener: AppendListener): void {
-    this.listeners.push(listener);
+  /** `label` names the listener in the log of a long block (decision 359). */
+  onAppend(listener: AppendListener, label = 'listener'): void {
+    this.listeners.push({ fn: listener, label });
   }
 
   /** Called after a log was cleared (back to draft: the bets go). */
@@ -128,10 +131,13 @@ export class EventLogService {
     this.countLive();
     const before = () => (log.length ? projectTournament(log) : undefined);
     for (const l of this.listeners) {
+      const end = this.activity?.track(`append ${l.label}`);
       try {
-        l(tournamentId, stored, projection, before);
+        l.fn(tournamentId, stored, projection, before);
       } catch {
         // A listener (notifications) must never break the log.
+      } finally {
+        end?.();
       }
     }
     return { accepted: true, events: stored, projection };

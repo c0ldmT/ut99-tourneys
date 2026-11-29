@@ -76,7 +76,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     this.log.info(
       `notifications: channel ${this.defaultWebhook() ? 'on' : 'off'}, direct messages ${n.botToken ? 'on' : 'off'}`,
     );
-    this.events.onAppend((id, stored, after, before) => this.onAppended(id, stored, after, before));
+    this.events.onAppend(
+      (id, stored, after, before) => this.onAppended(id, stored, after, before),
+      'notifications',
+    );
     if (n.remindMin > 0) {
       this.timer = setInterval(
         () =>

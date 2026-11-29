@@ -147,7 +147,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
           this.closeGames(tournamentId, e.data.matchId, e.data.game);
         else if (e.type === 'match.result') this.closeGames(tournamentId, e.data.result.matchId);
       }
-    });
+    }, 'spectate');
     this.timer = setInterval(() => this.sweep(), 15_000);
     this.timer.unref();
     this.loop = monitorEventLoopDelay({ resolution: 20 });

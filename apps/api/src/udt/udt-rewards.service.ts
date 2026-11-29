@@ -63,7 +63,7 @@ export class UdtRewardsService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.events.onAppend((id, stored, after) => this.onAppended(id, stored, after));
+    this.events.onAppend((id, stored, after) => this.onAppended(id, stored, after), 'udt rewards');
     this.udtEvents.tableOf = (season) => this.table(season);
     // The season's Dream Team champion gets a frame and a title (shop awards).
     this.shop.registerAwardProvider((season) => {

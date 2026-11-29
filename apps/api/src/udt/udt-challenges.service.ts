@@ -208,7 +208,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
         } catch (e) {
           this.log.error(`challenge result ${id}: ${(e as Error).message}`);
         }
-    });
+    }, 'udt challenges');
     this.tournaments.onRemove((t) => {
       const c = this.find(challengeIdOf(t.udtJson));
       if (c?.status === 'locked') this.callOff(c, 'removed');
