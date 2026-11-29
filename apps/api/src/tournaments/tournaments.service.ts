@@ -47,6 +47,7 @@ import { LOGGER, type ApiLogger } from '../common/logger.js';
 import { AgentConnections } from '../agents/connections.js';
 import { AgentsService } from '../agents/agents.service.js';
 import type { User } from '../auth/users.service.js';
+import { avatarPath } from '../auth/avatars.js';
 import { isWebhookUrl } from '../notify/discord-out.js';
 import { NotificationsService } from '../notify/notifications.service.js';
 import { botKey, statMode, userKey } from '../stats/facts.js';
@@ -2861,7 +2862,7 @@ export class TournamentsService {
           : {}),
         userId: u.id,
         displayName: u.displayName,
-        avatar: u.avatar,
+        avatar: avatarPath(u),
         teamId: membership.get(u.id)?.teamId ?? null,
         sub: membership.get(u.id)?.sub ?? false,
       })),
@@ -2873,7 +2874,7 @@ export class TournamentsService {
         members: v.members.map((m) => ({
           userId: m.user.id,
           displayName: m.user.displayName,
-          avatar: m.user.avatar,
+          avatar: avatarPath(m.user),
           sub: m.sub,
         })),
         // Only the team itself (and admins) see the invite code.

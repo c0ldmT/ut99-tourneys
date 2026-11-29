@@ -24,6 +24,7 @@ export const ERRORS_DE: Record<string, string> = {
   'not enough Neuro: {spendable} can be spent (rescue floor {floor})':
     'Nicht genug Neuro: Du kannst {spendable} ausgeben (Rettungsgrenze {floor}).',
   'user not found': 'Nutzer nicht gefunden.',
+  'avatar not found': 'Kein Profilbild gefunden.',
   'player {key} not found': 'Spieler {key} nicht gefunden.',
 
   // --- login and users

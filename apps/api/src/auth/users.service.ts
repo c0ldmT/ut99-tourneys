@@ -7,6 +7,7 @@ import { newJoinToken, randomId } from '../common/ids.js';
 import { conflict, badRequest, notFound } from '../common/http.js';
 import { nameKey, sanitizeName, uniqueName } from '../common/names.js';
 import { LATEST_PATCH } from '../common/patch-notes.js';
+import { avatarPath } from './avatars.js';
 
 export type User = typeof users.$inferSelect;
 
@@ -14,6 +15,7 @@ export interface PublicUser {
   id: string;
   displayName: string;
   username: string;
+  /** Through this website (decision 375), never Discord's CDN directly. */
   avatar: string | null;
   isAdmin: boolean;
 }
@@ -22,7 +24,7 @@ export const publicUser = (u: User): PublicUser => ({
   id: u.id,
   displayName: u.displayName,
   username: u.username,
-  avatar: u.avatar,
+  avatar: avatarPath(u),
   isAdmin: u.isAdmin,
 });
 

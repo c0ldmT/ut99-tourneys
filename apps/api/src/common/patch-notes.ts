@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 375,
+    date: '2026-11-29',
+    en: {
+      title: 'Privacy policy, avatars without Discord',
+      items: [
+        'The footer links the privacy policy: what the website and the game servers store, why, for how long and what your rights are. It can be read without logging in.',
+        'Avatars now come from the website itself: your browser no longer connects to Discord to show them.',
+      ],
+    },
+    de: {
+      title: 'Datenschutzerklärung, Profilbilder ohne Discord',
+      items: [
+        'Im Fußbereich steht jetzt die Datenschutzerklärung: was die Website und die Spielserver speichern, wozu, wie lange und welche Rechte du hast. Sie ist auch ohne Anmeldung lesbar.',
+        'Profilbilder kommen jetzt von der Website selbst: dein Browser verbindet sich dafür nicht mehr mit Discord.',
+      ],
+    },
+  },
+  {
     id: 373,
     date: '2026-11-29',
     en: {

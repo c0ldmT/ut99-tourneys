@@ -147,8 +147,8 @@ export class NameTag {
     [style.width.px]="size()"
     [style.height.px]="size()"
   >
-    @if (src()) {
-      <img [src]="src()" alt="" />
+    @if (src() && src() !== broken()) {
+      <img [src]="src()" alt="" (error)="broken.set(src() ?? null)" />
     } @else {
       <span class="ini" [style.font-size.px]="size() * 0.45">{{ initial() }}</span>
     }
@@ -238,4 +238,6 @@ export class Avatar {
     () => this.preview() ?? this.looks.of(this.id(), this.name())?.frame,
   );
   protected readonly initial = computed(() => this.name().trim().charAt(0).toUpperCase());
+  /** A picture that did not load: the initial shows instead. */
+  protected readonly broken = signal<string | null>(null);
 }

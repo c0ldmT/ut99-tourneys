@@ -16,6 +16,7 @@ import { ModerationService } from './moderation/moderation.service.js';
 import { AgentConnections } from './agents/connections.js';
 import { AgentGateway } from './agents/gateway.js';
 import { AuthController } from './auth/auth.controller.js';
+import { AvatarsController, AvatarsService } from './auth/avatars.js';
 import { discordApi, DISCORD, type DiscordApi } from './auth/discord.js';
 import { AuthGuard } from './auth/guard.js';
 import { SessionsService } from './auth/sessions.service.js';
@@ -106,6 +107,7 @@ class AppModule {
       module: AppModule,
       controllers: [
         AuthController,
+        AvatarsController,
         TournamentsController,
         AgentsController,
         StatsController,
@@ -151,6 +153,7 @@ class AppModule {
         },
         UsersService,
         SessionsService,
+        AvatarsService,
         LiveHub,
         LiveRecorder,
         NeuroHub,
