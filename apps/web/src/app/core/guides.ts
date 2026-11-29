@@ -77,7 +77,7 @@ export const GUIDES = {
       {
         id: 'stamina',
         title: 'udt.staminaHelp.title',
-        paras: ['loss', 'rest', 'tired', 'bench', 'traits', 'buy'].map((x) =>
+        paras: ['loss', 'rest', 'tired', 'draw', 'bench', 'traits', 'buy', 'auto'].map((x) =>
           p(`udt.staminaHelp.${x}`),
         ),
       },

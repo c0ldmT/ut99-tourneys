@@ -1,8 +1,9 @@
-import { Guide, Guides } from '../components/guide';
+import { Guide } from '../components/guide';
 import { emptyLook, lookBody, UdtBotLook, type UdtLooks } from '../components/udt-bot-look';
 import { UdtBotPanel } from '../components/udt-bot-panel';
 import { UdtKeepersPanel } from '../components/udt-keepers';
 import { UdtLeagueNext } from '../components/udt-league-next';
+import { UdtStaminaCard } from '../components/udt-stamina-card';
 import { UdtCrestMark } from '../components/udt-crest';
 import { UdtLineupBoard, type TraitDrop } from '../components/udt-lineup-board';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
@@ -45,6 +46,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
     UdtKeepersPanel,
     UdtLeagueNext,
     UdtCrestMark,
+    UdtStaminaCard,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -172,6 +174,12 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
         </div>
 
         <app-udt-league-next />
+        <udt-stamina-card
+          [roster]="v.roster"
+          [spendable]="spendable() ?? v.wallet?.spendable ?? null"
+          (changed)="load()"
+          (open)="openBot($event, 'stamina')"
+        />
         <section class="card">
           <udt-lineup-board
             [roster]="v.roster"
@@ -183,12 +191,10 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
             (trait)="assign($event)"
             (open)="openBot($event)"
           />
-          <button type="button" class="link small" (click)="guides.open('team', 'stamina')">
-            {{ 'udt.staminaHelp.title' | t }}
-          </button>
         </section>
         <udt-bot-panel
           [bot]="panelBot()"
+          [prefer]="panelTab()"
           [tag]="v.team.tag"
           [spendable]="spendable() ?? v.wallet?.spendable ?? null"
           [looks]="looks()"
@@ -265,7 +271,6 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
   `,
 })
 export class UdtTeamPage {
-  protected readonly guides = inject(Guides);
   private readonly api = inject(Api);
   private readonly i18n = inject(I18n);
   private readonly toasts = inject(Toasts);
@@ -300,6 +305,8 @@ export class UdtTeamPage {
   protected readonly weapons = computed(() => this.packs()?.weapons ?? []);
   /** The bot whose details are open (bot panel). */
   protected readonly panelId = signal<string | null>(null);
+  /** The tab the bot details open on (from the stamina card: stamina). */
+  protected readonly panelTab = signal<'stamina' | null>(null);
   protected readonly panelBot = computed(
     () => this.view()?.roster.find((b) => b.botId === this.panelId()) ?? null,
   );
@@ -392,7 +399,8 @@ export class UdtTeamPage {
     this.tick();
   }
 
-  protected openBot(id: string) {
+  protected openBot(id: string, tab: 'stamina' | null = null) {
+    this.panelTab.set(tab);
     this.panelId.set(id);
   }
 

@@ -2085,6 +2085,17 @@ udt-pack-stage .stage.lg .rays {
     box-shadow: 0 0 0 10px color-mix(in srgb, var(--neuro) 0%, transparent);
   }
 }
+/* A tired bot (stamina card, bot details – decision 373). */
+.sta-tired {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--danger);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
 .udt-bar.xp {
   height: 3px;
 }

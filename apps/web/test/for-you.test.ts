@@ -108,6 +108,16 @@ describe('For you on the hub (decision 311)', () => {
   });
 });
 
+describe('Tired bots (decision 373)', () => {
+  it('lead to the stamina card with Rest; strikers to the team', () => {
+    const [tired] = forYou(hub({}, { tired: 2 }));
+    expect(tired).toMatchObject({ id: 'squad', action: 'udt.fd.go.rest', fragment: 'stamina' });
+    const [strike] = forYou(hub({}, { tired: 2, striking: 1 }));
+    expect(strike).toMatchObject({ action: 'udt.fd.go.squad' });
+    expect(strike!.fragment).toBeUndefined();
+  });
+});
+
 describe('First steps (decision 312)', () => {
   it('lists five steps for a new manager until all are done', () => {
     const fresh = hub({ team: null, onboarding: { cup: false, market: false, pack: false } });

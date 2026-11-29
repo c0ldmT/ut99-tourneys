@@ -57,6 +57,8 @@ import type {
   UdtTrades,
   UdtTestState,
   UdtView,
+  UdtStaminaView,
+  AutoRest,
   UdtCrest,
   UdtTrophies,
   UdtAnalysis,
@@ -619,6 +621,26 @@ export class Api {
       `/udt/roster/${encodeURIComponent(botId)}/rest`,
       { points },
       { ok: 'ok.udt.rested' },
+    );
+  /** Stamina (decisions 371, 372); `bot`: only that bot's log. */
+  udtStamina = (bot?: string) =>
+    this.call<UdtStaminaView>(
+      'GET',
+      `/udt/stamina${bot ? `?bot=${encodeURIComponent(bot)}` : ''}`,
+      undefined,
+      { quiet: true, background: true },
+    );
+  /** `ok`: the toast (null: none, e.g. a changed target). */
+  udtAutoRest = (body: AutoRest, ok: string | null) =>
+    this.call<UdtStaminaView>('PUT', '/udt/stamina/auto', body, ok ? { ok } : {});
+  udtRestTired = (target: number) =>
+    this.call<UdtStaminaView>(
+      'POST',
+      '/udt/stamina/rest-tired',
+      { target },
+      {
+        ok: 'ok.udt.restedAll',
+      },
     );
   udtEditBot = (botId: string, body: UdtBotLookBody) =>
     this.call<LibraryBot>('PUT', `/udt/bots/${encodeURIComponent(botId)}`, body, {

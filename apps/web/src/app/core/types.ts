@@ -2664,6 +2664,56 @@ export type CalendarKind =
   | 'finalFour'
   | 'payday';
 
+/** Why a bot's stamina changed (decision 371). */
+export type StaminaReason = 'game' | 'challenge' | 'day' | 'rest' | 'auto';
+
+/** A change of a roster bot's stamina (decision 371). */
+export interface StaminaEntry {
+  botId: string;
+  at: string;
+  delta: number;
+  after: number;
+  reason: StaminaReason;
+  ref: string | null;
+  /** The tournament's name (games, challenges, automatic rest before its draw). */
+  title: string | null;
+  games: number | null;
+}
+
+/** The manager's automatic rest before each draw (decision 372). `target` 0: just fit. */
+export interface AutoRest {
+  on: boolean;
+  target: number;
+  /** Neuro per day at most (0: no limit of its own). */
+  daily: number;
+}
+
+/** Stamina of a manager's bots (decisions 371, 372): rules, forecast, automatic rest, log. */
+export interface UdtStaminaView {
+  rules: { perGame: number; perDay: number; tiredBelow: number };
+  nextDayAt: string;
+  /** The team's next own game within a week (cup, league, challenge). */
+  next: { kind: string; title: string | null; at: string; link: string | null } | null;
+  bots: {
+    botId: string;
+    stamina: number;
+    tired: boolean;
+    striking: boolean;
+    /** Stamina per game (iron lung: less). */
+    loss: number;
+    /** Stamina per market day (quick recovery, loyal: more). */
+    gain: number;
+    /** Neuro per point (thrifty, physio: less). */
+    restPrice: number;
+    /** Games it can play and stay fit. */
+    gamesLeft: number;
+    /** Its stamina at the next game (the market days before it), null without one. */
+    atNext: number | null;
+  }[];
+  auto: AutoRest & { spentToday: number };
+  log: StaminaEntry[];
+}
+
 export interface CalendarItem {
   id: string;
   kind: CalendarKind;

@@ -30,6 +30,8 @@ export interface ForYouItem {
   /** i18n key of the button and where it leads. */
   action: string;
   link: string;
+  /** A part of the page to scroll to (e.g. `stamina` on My team). */
+  fragment?: string;
 }
 
 /**
@@ -131,8 +133,10 @@ export function forYou(hub: UdtHub): ForYouItem[] {
       params: { n: m.striking > 0 ? m.striking : m.tired },
       sub:
         m.striking > 0 && m.tired > 0 ? { key: 'udt.fd.tiredToo', params: { n: m.tired } } : null,
-      action: 'udt.fd.go.squad',
+      // Tired bots only: "Rest", straight to the stamina card (decision 373).
+      action: m.striking > 0 ? 'udt.fd.go.squad' : 'udt.fd.go.rest',
       link: '/udt/team',
+      ...(m.striking > 0 ? {} : { fragment: 'stamina' }),
     });
   // Challenges (decision 338): answers waiting, the own game within a day, today's showcase.
   const ch = hub.challenges;

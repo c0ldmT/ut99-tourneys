@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 373,
+    date: '2026-11-29',
+    en: {
+      title: 'Dream Team: stamina at a glance, rest automatically',
+      items: [
+        'My team has a Stamina card right above the lineup: every bot with its stamina, the tired limit marked, what it will have at your next game and how many games it stays fit – plus when the next market day brings +30.',
+        'Rest one bot or all tired bots at once, up to a target you choose (just fit, 60, 80 or 100) – the price is on the button.',
+        'New: Rest automatically. Right before each draw (cup, league game, challenge) tired bots that would play rest up to your target – within a daily limit and never below your rescue floor. Stamina only counts at the draw, so nothing is bought that a market day brings free.',
+        'The history shows every change: each game, market day and rest, with the tournament. In the bot details stamina has its own tab.',
+      ],
+    },
+    de: {
+      title: 'Dream Team: Ausdauer auf einen Blick, Auto-Erholen',
+      items: [
+        'Mein Team hat eine Karte Ausdauer direkt über der Aufstellung: jeder Bot mit seiner Ausdauer, die Müdigkeitsgrenze markiert, was er beim nächsten Einsatz hat und wie viele Spiele er fit bleibt – dazu, wann der nächste Markttag +30 bringt.',
+        'Einen Bot oder alle müden auf einmal erholen, bis zu einem Ziel deiner Wahl (gerade fit, 60, 80 oder 100) – der Preis steht auf dem Knopf.',
+        'Neu: Auto-Erholen. Direkt vor jedem Auslosen (Cup, Ligaspiel, Challenge) erholen sich müde Bots, die spielen würden, bis zu deinem Ziel – im Tageslimit und nie unter deine Rettungsgrenze. Ausdauer zählt nur beim Auslosen, also wird nichts gekauft, was ein Markttag gratis bringt.',
+        'Der Verlauf zeigt jede Änderung: jedes Spiel, jeden Markttag, jedes Erholen, mit dem Turnier. In den Bot-Details hat Ausdauer einen eigenen Reiter.',
+      ],
+    },
+  },
+  {
     id: 370,
     date: '2026-11-29',
     en: {

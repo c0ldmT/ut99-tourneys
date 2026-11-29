@@ -38,7 +38,9 @@ const LATER = 'tourney.fd.';
                   <span class="fy-s">{{ s }}</span>
                 }
                 <div class="fy-row">
-                  <a class="btn primary" [routerLink]="i.link">{{ i.action | t }}</a>
+                  <a class="btn primary" [routerLink]="i.link" [fragment]="i.fragment">{{
+                    i.action | t
+                  }}</a>
                   @if (!i.urgent) {
                     <button
                       type="button"

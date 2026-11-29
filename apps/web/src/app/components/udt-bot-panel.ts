@@ -30,7 +30,7 @@ import {
 import { Api } from '../core/api';
 import { I18n, TPipe } from '../core/i18n';
 import { formatNeuro, NeuroPipe } from '../core/neuro';
-import type { UdtCamp, UdtRosterBot, UdtTraitOnBot } from '../core/types';
+import type { UdtCamp, UdtRosterBot, UdtStaminaView, UdtTraitOnBot } from '../core/types';
 import {
   rosterCard,
   rosterSalary,
@@ -45,6 +45,8 @@ import { UdtPotential } from './udt-potential';
 import { UdtPrestigeBox } from './udt-prestige';
 import { UdtSignatureBox } from './udt-signature';
 import { UdtRename } from './udt-rename';
+import { UdtStaminaLog } from './udt-stamina-log';
+import { UdtStaminaMeter } from './udt-stamina-meter';
 
 type Stat = 'accuracy' | 'alertness' | 'strafing' | 'skill';
 const STATS: readonly Stat[] = ['accuracy', 'alertness', 'strafing', 'skill'];
@@ -55,14 +57,14 @@ const SHORT: Readonly<Record<Stat, string>> = {
   skill: 'Skill',
 };
 
-type PanelTab = 'dev' | 'traits' | 'use' | 'admin';
+export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
 
 /**
  * A roster bot's details (a dialog, decision 326): the card and its facts on the left; level,
  * stamina and form always on top; then tabs – development (experience, training camp, points
  * with a preview of each step, breakthrough, prestige, settling in), traits (slots, signature),
- * use (lineup place, rest with Neuro, Monster Hunt focus) and manage (loan, renaming, look,
- * selling). A dot marks a tab with something to do; the dialog opens on the first such tab.
+ * stamina (meter, forecast, rest with Neuro, the bot's log – decision 373), use (lineup place,
+ * Monster Hunt focus) and manage (loan, renaming, look, selling). A dot marks a tab with something to do; the dialog opens on the first such tab.
  * `view`: another team's bot, read only – potential but no points, no manage tab. Every action
  * reloads the page (`changed`).
  */
@@ -78,6 +80,8 @@ type PanelTab = 'dev' | 'traits' | 'use' | 'admin';
     UdtCard,
     UdtBotLook,
     UdtRename,
+    UdtStaminaLog,
+    UdtStaminaMeter,
     UdtPotential,
     UdtPrestigeBox,
     UdtSignatureBox,
@@ -160,8 +164,15 @@ type PanelTab = 'dev' | 'traits' | 'use' | 'admin';
                 }
               </div>
               <div>
-                <span class="kl">{{ 'udt.stamina' | t }}</span
-                ><b>{{ b.stamina }}</b>
+                <span class="kl">{{ 'udt.stamina' | t }}</span>
+                <span class="kv"
+                  ><b [class.tired]="tiredNow(b)">{{ b.stamina }}</b>
+                  @if (!view() && b.stamina < 100 && tab() !== 'stamina') {
+                    <button type="button" class="restbtn" (click)="pickTab('stamina')">
+                      {{ 'udt.sta.restNow' | t }}
+                    </button>
+                  }
+                </span>
                 <div class="udt-bar">
                   <i [style.width.%]="b.stamina" [style.background]="color(b.stamina)"></i>
                 </div>
@@ -425,16 +436,35 @@ type PanelTab = 'dev' | 'traits' | 'use' | 'admin';
                     <p class="muted small">{{ 'udt.panel.noSignature' | t }}</p>
                   }
                 }
-                @case ('use') {
-                  <section>
-                    <h3>{{ 'udt.panel.lineup' | t }}</h3>
-                    <p class="small">{{ lineupText(b) }}</p>
+                @case ('stamina') {
+                  <!-- Stamina (decision 373): meter with the rest previewed, forecast, rest, log. -->
+                  <section class="sta">
+                    <div class="mt">
+                      <b class="mono" [class.tired]="tiredNow(b)">{{ b.stamina }}</b>
+                      @if (tiredNow(b)) {
+                        <span class="sta-tired">{{ 'udt.tired' | t }}</span>
+                      }
+                      @if (outlook(b); as o) {
+                        <span class="small o {{ o.tone }}">{{ o.key | t: { n: o.n } }}</span>
+                      }
+                    </div>
+                    <udt-stamina-meter
+                      [big]="true"
+                      [value]="b.stamina"
+                      [limit]="staLimit()"
+                      [to]="b.stamina < 100 ? b.stamina + restPoints() : null"
+                    />
+                    @if (staBot(); as sb) {
+                      <p class="muted small">
+                        {{ 'udt.sta.facts' | t: { loss: sb.loss, gain: sb.gain, lim: staLimit() } }}
+                      </p>
+                    }
                   </section>
-                  @if (!view() && b.stamina < 100) {
+                  @if (b.stamina < 100) {
                     <section>
                       <h3>{{ 'udt.panel.rest' | t }}</h3>
                       <label class="restslider"
-                        ><span>{{ 'udt.rest.points' | t }}</span>
+                        ><span>{{ 'udt.sta.slider' | t }}</span>
                         <input
                           type="range"
                           name="rest"
@@ -444,10 +474,13 @@ type PanelTab = 'dev' | 'traits' | 'use' | 'admin';
                           [ngModel]="restPoints()"
                           (ngModelChange)="restPoints.set(+$event)"
                         />
-                        <span class="mono">+{{ restPoints() }}</span>
+                        <span class="mono"
+                          >+{{ restPoints() }} → {{ b.stamina + restPoints() }}</span
+                        >
                       </label>
                       <button
                         type="button"
+                        class="primary buyrest"
                         [disabled]="
                           busy() ||
                           (spendable() !== null &&
@@ -460,6 +493,16 @@ type PanelTab = 'dev' | 'traits' | 'use' | 'admin';
                       </button>
                     </section>
                   }
+                  <section>
+                    <h3>{{ 'udt.sta.botLog' | t }}</h3>
+                    <udt-stamina-log [entries]="staLog()" [limit]="6" />
+                  </section>
+                }
+                @case ('use') {
+                  <section>
+                    <h3>{{ 'udt.panel.lineup' | t }}</h3>
+                    <p class="small">{{ lineupText(b) }}</p>
+                  </section>
                   <section>
                     <h3>{{ 'udt.mhFocus.title' | t }}</h3>
                     @if (view()) {
@@ -855,6 +898,46 @@ type PanelTab = 'dev' | 'traits' | 'use' | 'admin';
     .restslider input {
       flex: 1;
     }
+    .buyrest {
+      align-self: flex-start;
+    }
+    .kv {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .restbtn {
+      padding: 2px 8px;
+      min-height: 0;
+      font-size: var(--fs-xs);
+    }
+    b.tired {
+      color: var(--danger);
+    }
+    .sta {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sta .mt {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+    }
+    .sta .mt b {
+      font-size: var(--fs-xl);
+    }
+    .sta p {
+      margin: 0;
+    }
+    .o.ok {
+      color: var(--live);
+    }
+    .o.bad {
+      color: var(--danger);
+    }
     /* Phones: the small card and its facts side by side. */
     @media (max-width: 640px) {
       .left {
@@ -888,6 +971,8 @@ export class UdtBotPanel {
   readonly camp = input<UdtCamp | null>(null);
   /** Another team's bot: read only (the potential, no points or actions). */
   readonly view = input(false);
+  /** The tab to open on (else the first with something to do). */
+  readonly prefer = input<PanelTab | null>(null);
   /** The team of another team's bot (shown under the name). */
   readonly team = input<{ name: string; tag: string; manager: string } | null>(null);
   /** Trait cards in the inventory (a free slot then gets a dot). */
@@ -908,6 +993,7 @@ export class UdtBotPanel {
     return {
       dev: !view && ((b.own?.points ?? 0) > 0 || prestige > 0),
       traits: !view && b.udtTraits.length < b.slots && this.traitCards() > 0,
+      stamina: !view && this.tiredNow(b),
       use: false,
       admin: false,
     };
@@ -925,12 +1011,48 @@ export class UdtBotPanel {
         dot: d.traits,
         dotLabel: 'udt.panel.todo',
       },
+      {
+        value: 'stamina',
+        label: 'udt.panel.tab.stamina',
+        dot: d.stamina,
+        dotLabel: 'udt.tired',
+      },
       { value: 'use', label: 'udt.panel.tab.use' },
       { value: 'admin', label: 'udt.panel.tab.admin' },
     ];
-    return this.view() ? all.slice(0, 3) : all;
+    // Another team's bot: no stamina tab (its log is its manager's), nothing to manage.
+    return this.view() ? all.filter((o) => o.value !== 'stamina' && o.value !== 'admin') : all;
   });
   protected readonly restPoints = signal(1);
+  /** The bot's stamina numbers and log (own bots, decision 373). */
+  protected readonly sta = signal<UdtStaminaView | null>(null);
+  protected readonly staLimit = computed(() => this.sta()?.rules.tiredBelow ?? 40);
+  protected readonly staBot = computed(() => {
+    const b = this.bot();
+    return this.sta()?.bots.find((x) => x.botId === b?.botId) ?? null;
+  });
+  protected readonly staLog = computed(() => {
+    const b = this.bot();
+    return (this.sta()?.log ?? []).filter((e) => e.botId === b?.botId);
+  });
+  protected tiredNow(b: UdtRosterBot): boolean {
+    return b.stamina < this.staLimit();
+  }
+  /** What the coming days bring (as on My team). */
+  protected outlook(b: UdtRosterBot): { key: string; n: number; tone: string } | null {
+    const s = this.staBot();
+    if (!s) return null;
+    const lim = this.staLimit();
+    if (s.atNext !== null) {
+      if (s.atNext < lim) return { key: 'udt.sta.o.stillTired', n: s.atNext, tone: 'bad' };
+      if (b.stamina < lim) return { key: 'udt.sta.o.fitAgain', n: s.atNext, tone: 'ok' };
+      if (s.atNext > b.stamina) return { key: 'udt.sta.o.atNext', n: s.atNext, tone: '' };
+    } else if (b.stamina < lim) {
+      const after = Math.min(100, b.stamina + s.gain);
+      return { key: 'udt.sta.o.afterDay', n: after, tone: after >= lim ? 'ok' : 'bad' };
+    }
+    return { key: 'udt.sta.o.games', n: s.gamesLeft, tone: '' };
+  }
   protected readonly look = signal<LookDraft | null>(null);
   protected readonly stats = STATS;
   protected readonly cost = DEVELOP_COST;
@@ -968,7 +1090,22 @@ export class UdtBotPanel {
         tabFor = b.botId;
         this.picked = false;
       }
-      if (!this.picked) this.tab.set(d.dev ? 'dev' : d.traits ? 'traits' : 'dev');
+      if (!this.picked)
+        this.tab.set(
+          untracked(this.prefer) ??
+            (d.dev ? 'dev' : d.traits ? 'traits' : d.stamina ? 'stamina' : 'dev'),
+        );
+    });
+    // Own bots: stamina numbers and log (again after every change: a new bot object).
+    effect(() => {
+      const b = this.bot();
+      if (!b || this.view()) return;
+      untracked(() => {
+        this.api.udtStamina(b.botId).then(
+          (v) => this.sta.set(v),
+          () => undefined,
+        );
+      });
     });
     effect(() => {
       const b = this.bot();
