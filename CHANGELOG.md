@@ -275,6 +275,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- The website froze for 2-5 s at the end of every game, at each seeding and when a tournament started on a server: the bots' bet news settled the whole season's bets each time; now only each bot's latest matches (decision 364).
 - Live map: stalls of the stream of a few seconds no longer freeze the map again and again (buffer up to 10 s after stalls, named under the map); samples carry the time the website sent them and the browsers report pauses of the network and of the website apart (decision 360).
 - Website log: a long block of the event loop names the bridge message and the event log listeners that ran in it (decision 359).
 - Live map in 3D: fire, water and other textures the engine draws while the game runs show as still pictures in their colours instead of failing with 404 (`cut off`), also as model skins (decision 358).

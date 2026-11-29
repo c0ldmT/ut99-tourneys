@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { createRng } from '@tourney/bracket';
 import type { Entrant, TournamentProjection } from '@tourney/protocol';
 import { UsersService } from '../auth/users.service.js';
@@ -203,6 +203,9 @@ const toBooking = (r: typeof neuroLedger.$inferSelect): Bailout => ({
  * only, on the winner of a match. Wallets, settlement and records are derived from the stored
  * bets, rescues and event logs.
  */
+/** A bot's latest bets looked at for its bet news (the open ones are skipped). */
+const LATEST_BETS = 12;
+
 @Injectable()
 export class BetsService {
   private bookCache = new Map<
@@ -826,14 +829,13 @@ export class BetsService {
     const out = new Map<string, { won: boolean; amount: number; pick: string }>();
     const season = this.seasons.current();
     if (!season || !botIds.length) return out;
-    const settled = this.settledSeason(season.number);
+    const keys = new Set(botIds.map((id) => botKey(id)));
     const lastGame = new Map<string, string>();
     for (const f of this.stats.facts('lifetime'))
-      for (const p of f.players) if ((lastGame.get(p.key) ?? '') < p.at) lastGame.set(p.key, p.at);
+      for (const p of f.players)
+        if (keys.has(p.key) && (lastGame.get(p.key) ?? '') < p.at) lastGame.set(p.key, p.at);
     for (const id of botIds) {
-      const last = settled
-        .filter((x) => x.userId === botBettor(id) && (x.status === 'won' || x.status === 'lost'))
-        .sort((a, b) => (b.settledAt ?? '').localeCompare(a.settledAt ?? ''))[0];
+      const last = this.latestDecided(season.number, id);
       if (!last?.settledAt || last.settledAt <= (lastGame.get(botKey(id)) ?? '')) continue;
       const pick = this.book(last.tournamentId)?.proj.entrants[last.pick]?.displayName ?? last.pick;
       out.set(id, {
@@ -843,6 +845,30 @@ export class BetsService {
       });
     }
     return out;
+  }
+
+  /**
+   * A bot's latest decided bet of a season (decision 364): only the matches of its last bets are
+   * settled (pools are per match), newest first, until one is won or lost. Settling the whole
+   * season for this took seconds at the end of every game (the website froze for everybody).
+   */
+  private latestDecided(season: number, botId: string): SettledBet | undefined {
+    const recent = this.db
+      .select({ tournamentId: bets.tournamentId, matchId: bets.matchId })
+      .from(bets)
+      .where(and(eq(bets.season, season), eq(bets.botId, botId)))
+      .orderBy(desc(sql`rowid`))
+      .limit(LATEST_BETS)
+      .all();
+    let best: SettledBet | undefined;
+    for (const r of recent) {
+      const mine = this.settle(this.tournamentBets(r.tournamentId, r.matchId)).filter(
+        (x) => x.userId === botBettor(botId) && (x.status === 'won' || x.status === 'lost'),
+      );
+      for (const x of mine) if (!best || (x.settledAt ?? '') > (best.settledAt ?? '')) best = x;
+      if (best) break;
+    }
+    return best;
   }
 
   // --- Discord channel ------------------------------------------------------------------------
