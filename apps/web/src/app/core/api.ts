@@ -838,10 +838,10 @@ export class Api {
       { quiet: true, background: true },
     );
   /** Live map (decisions 353, 354): a mesh by its name (weapons in the hand, monsters). */
-  namedMesh = (mesh: string, anim: 'idle' | 'run' = 'idle') =>
+  namedMesh = (mesh: string, anim: 'idle' | 'run' | 'fire' = 'idle') =>
     this.call<MeshPreview>(
       'GET',
-      `/looks/mesh?${new URLSearchParams({ mesh, ...(anim === 'run' ? { anim } : {}) })}`,
+      `/looks/mesh?${new URLSearchParams({ mesh, ...(anim !== 'idle' ? { anim } : {}) })}`,
       undefined,
       { quiet: true, background: true },
     );

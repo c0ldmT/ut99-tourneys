@@ -12,6 +12,9 @@ import { BotsService } from './bots.service.js';
 import { lookSlots, profilesWith, STOCK_TEXTURES, type LookSlots } from './models.js';
 
 /** The class UT spawns when none is set (TourneyCore.SpawnSideBot). */
+/** The animations of a mesh preview (decisions 344, 363). */
+type MeshAnim = 'idle' | 'run' | 'fire';
+
 const DEFAULT_CLASS = 'Botpack.TMale1Bot';
 /** Parts kept in memory (meshes and textures together), the rest on disk. */
 const MEMORY_BYTES = 24 * 1024 * 1024;
@@ -91,12 +94,9 @@ export class LookPreviewService {
   }
 
   /** `anim` run: the running animation (live map in 3D, decision 344). */
-  async mesh(
-    cls: string,
-    anim: 'idle' | 'run' = 'idle',
-  ): Promise<{ stamp: string; mesh: MeshPreview }> {
+  async mesh(cls: string, anim: MeshAnim = 'idle'): Promise<{ stamp: string; mesh: MeshPreview }> {
     const { source, name } = this.model(cls);
-    const p = await this.part(source, 'mesh', anim === 'run' ? `${name}#run` : name);
+    const p = await this.part(source, 'mesh', anim === 'idle' ? name : `${name}#${anim}`);
     if (p?.kind !== 'mesh') throw notFound('3D preview of {name}', { name });
     return { stamp: source.stamp, mesh: p.mesh };
   }
@@ -107,12 +107,12 @@ export class LookPreviewService {
    */
   async namedMesh(
     name: string,
-    anim: 'idle' | 'run' = 'idle',
+    anim: MeshAnim = 'idle',
   ): Promise<{ stamp: string; mesh: MeshPreview }> {
     const source = this.source();
     if (!source || !/^\w+\.\w+$/.test(name) || name.length > 64)
       throw notFound('3D preview of {name}', { name });
-    const p = await this.part(source, 'mesh', `@${name}${anim === 'run' ? '#run' : ''}`);
+    const p = await this.part(source, 'mesh', `@${name}${anim === 'idle' ? '' : `#${anim}`}`);
     if (p?.kind !== 'mesh') throw notFound('3D preview of {name}', { name });
     return { stamp: source.stamp, mesh: p.mesh };
   }
@@ -228,10 +228,10 @@ export class LookPreviewService {
   private async ask(source: Source, kind: 'mesh' | 'texture', name: string): Promise<Part> {
     let mesh = '';
     let pkg: string | undefined;
-    let anim: 'run' | undefined;
-    if (kind === 'mesh' && name.endsWith('#run')) {
-      name = name.slice(0, -4);
-      anim = 'run';
+    let anim: 'run' | 'fire' | undefined;
+    if (kind === 'mesh' && /#(run|fire)$/.test(name)) {
+      anim = name.endsWith('#run') ? 'run' : 'fire';
+      name = name.slice(0, name.lastIndexOf('#'));
     }
     if (kind === 'mesh' && name.startsWith('@')) {
       // a mesh by its name (decisions 353, 354)

@@ -19,8 +19,8 @@ const MeshQuery = z.object({
     .max(64)
     .optional(),
   v: z.string().max(64).optional(),
-  /** Live map in 3D (decision 344): the running animation. */
-  anim: z.enum(['idle', 'run']).default('idle'),
+  /** Live map in 3D: the running animation (decision 344), a weapon's firing (decision 363). */
+  anim: z.enum(['idle', 'run', 'fire']).default('idle'),
 });
 
 /**

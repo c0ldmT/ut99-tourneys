@@ -15,7 +15,19 @@ import { readAnimation, readSkeletalMesh, type AnimationData } from './skeletal-
  */
 
 /** Idle animations the preview plays, in order of preference (UT's player meshes have them). */
-const IDLE_SEQUENCES = ['breath2', 'breath1', 'breath', 'breath3', 'look', 'stand', 'idle'];
+const IDLE_SEQUENCES = [
+  'breath2',
+  'breath1',
+  'breath',
+  'breath3',
+  'look',
+  'stand',
+  'idle',
+  // the first person weapons rest in Still (decision 363; Select would show them lowered)
+  'still',
+];
+/** Firing animations of UT's first person weapons, in order of preference (decision 363). */
+const FIRE_SEQUENCES = ['fire1', 'fire', 'shoot1', 'shoot', 'swipe', 'shootloop'];
 /** At most this many frames of the idle animation are sent. */
 const MAX_FRAMES = 48;
 const MAX_MODEL_VERTS = 4000;
@@ -81,7 +93,7 @@ export function readLodMesh(
   pkg: PackageFile,
   o: PackageObject,
   ownPackage: string,
-  anim: 'idle' | 'run' = 'idle',
+  anim: MeshAnim = 'idle',
 ): MeshPreview {
   const m = parseLodMesh(pkg, o);
   const { verts, seqs, frameVerts, animFrames, modelVerts, specialVerts } = m;
@@ -97,7 +109,9 @@ export function readLodMesh(
     throw new MissingAsset(`mesh ${o.name} is not a model mesh`);
 
   const seq =
-    (anim === 'run' ? pickRun(seqs, animFrames) : undefined) ?? pickIdle(seqs, animFrames);
+    (anim === 'run' ? pickRun(seqs, animFrames) : undefined) ??
+    (anim === 'fire' ? pickFire(seqs, animFrames) : undefined) ??
+    pickIdle(seqs, animFrames);
   const frames = Math.min(seq.frames, MAX_FRAMES);
   const packed = Buffer.alloc(frames * modelVerts * 4);
   for (let f = 0; f < frames; f++) {
@@ -282,6 +296,19 @@ const RUN_SEQUENCES = ['runlg', 'runsm', 'runlgfr', 'runsmfr', 'run', 'walklg', 
 export function pickRun(seqs: Sequence[], animFrames: number): Sequence | undefined {
   const ok = (s: Sequence) => s.start >= 0 && s.frames > 1 && s.start + s.frames <= animFrames;
   for (const name of RUN_SEQUENCES) {
+    const s = seqs.find((x) => x.name.toLowerCase() === name && ok(x));
+    if (s) return s;
+  }
+  return undefined;
+}
+
+/** The animations a preview can ask for (decisions 344, 363). */
+export type MeshAnim = 'idle' | 'run' | 'fire';
+
+/** The firing animation of a first person weapon (decision 363), if the mesh has one. */
+export function pickFire(seqs: Sequence[], animFrames: number): Sequence | undefined {
+  const ok = (s: Sequence) => s.start >= 0 && s.frames > 1 && s.start + s.frames <= animFrames;
+  for (const name of FIRE_SEQUENCES) {
     const s = seqs.find((x) => x.name.toLowerCase() === name && ok(x));
     if (s) return s;
   }
@@ -623,7 +650,7 @@ export class LookAssets {
   }
 
   /** The mesh `name` (e.g. "Commando"), looked for in package `hint` first ("Botpack"). */
-  mesh(name: string, hint?: string, anim: 'idle' | 'run' = 'idle'): MeshPreview {
+  mesh(name: string, hint?: string, anim: MeshAnim = 'idle'): MeshPreview {
     const system = filesOf(findDir(this.installDir, 'System'), '.u');
     const tryFile = (file: string | undefined): MeshPreview | undefined => {
       if (!file) return undefined;
@@ -634,7 +661,9 @@ export class LookAssets {
       // SkeletalChars (decision 352): posed and skinned here
       const sk = pkg.find(name, 'SkeletalMesh');
       return sk
-        ? readSkeletalMesh(pkg, sk, own, anim, (ref) => this.animation(pkg, ref, system))
+        ? readSkeletalMesh(pkg, sk, own, anim === 'run' ? 'run' : 'idle', (ref) =>
+            this.animation(pkg, ref, system),
+          )
         : undefined;
     };
     const first = hint ? system.get(hint.toLowerCase()) : undefined;

@@ -1,6 +1,8 @@
 import type { LevelPreview, PosSample } from '@tourney/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  VIEW_MESHES,
+  WEAPON_CODES,
   between,
   dotsOf,
   shotsAt,
@@ -242,5 +244,19 @@ describe('live map (decision 341)', () => {
       'U.Own2',
     ]);
     expect(monsterSlots({ ...look, skin: '', multi: [] }, ['U.Own0'])).toEqual(['U.Own0']);
+  });
+});
+
+describe('first person weapons (decision 363)', () => {
+  it('has UT view mesh, scale and offset for every weapon with a name', () => {
+    for (const c of WEAPON_CODES) {
+      const v = VIEW_MESHES[c];
+      expect(v, c).toBeTruthy();
+      expect(v![0]).toMatch(/^Botpack\.\w+$/);
+      expect(v![1]).toBeGreaterThan(0);
+      // in front of the eye, a little below it (UT's PlayerViewOffset)
+      expect(v![2][0]).toBeGreaterThan(0);
+      expect(v![2][2]).toBeLessThan(0);
+    }
   });
 });

@@ -30,6 +30,7 @@ import {
   trackMovers,
   monsterSlots,
   WEAPON_CODES,
+  VIEW_MESHES,
   WEAPON_MESHES,
   SHOT_SIZE,
   shotsAt,
@@ -43,7 +44,14 @@ import {
   type Shot,
   type StoredTrack,
 } from '../core/live-map';
-import type { CamMode, Lighting, Live3D, ModelParts, MonsterParts } from '../core/live-3d';
+import type {
+  CamMode,
+  Lighting,
+  Live3D,
+  ModelParts,
+  MonsterParts,
+  ViewParts,
+} from '../core/live-3d';
 import { LiveClock, LiveDiag } from '../core/live-clock';
 import {
   BEAM_PLAIN,
@@ -962,6 +970,7 @@ export class LiveMap {
       // weapons in the hand (decision 353) and monsters (decision 354)
       for (const m of looks.monsters ?? []) this.monsterLooks.set(m.cls.toLowerCase(), m);
       this.l3.weaponSource = (code) => this.weaponOf(code);
+      this.l3.viewSource = (code) => this.viewOf(code);
       this.l3.monsterSource = (cls) => this.monsterOf(cls);
     } catch {
       this.l3Canvas = undefined;
@@ -1003,6 +1012,23 @@ export class LiveMap {
     if (!w) return null;
     const mesh = await namedMesh(this.api, w[0], 'idle');
     return { mesh, slots: textureUrls(mesh.textures), scale: w[1] };
+  }
+
+  /** A first person weapon (decision 363): resting and firing, UT's offset and scale. */
+  private async viewOf(code: string): Promise<ViewParts | null> {
+    const v = VIEW_MESHES[code];
+    if (!v) return null;
+    const [still, fire] = await Promise.all([
+      namedMesh(this.api, v[0], 'idle'),
+      namedMesh(this.api, v[0], 'fire').catch(() => undefined),
+    ]);
+    return {
+      still,
+      ...(fire && fire.seq !== still.seq ? { fire } : {}),
+      slots: textureUrls(still.textures),
+      scale: v[1],
+      offset: v[2],
+    };
   }
 
   /**
@@ -1543,7 +1569,7 @@ function proto(): string {
   return (nav?.nextHopProtocol ?? '').slice(0, 16);
 }
 
-function namedMesh(api: Api, name: string, anim: 'idle' | 'run'): Promise<MeshPreview> {
+function namedMesh(api: Api, name: string, anim: 'idle' | 'run' | 'fire'): Promise<MeshPreview> {
   const key = `${name.toLowerCase()}|${anim}`;
   let m = NAMED.get(key);
   if (!m) {

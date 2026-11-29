@@ -215,6 +215,42 @@ describe('look previews (decision 176)', () => {
     expect(new LookAssets(root).mesh('Robo', 'RoboPack').weapon).toBeUndefined();
   });
 
+  it('first person weapons: resting in Still, firing (decision 363)', () => {
+    const root = install();
+    const b = new FakePackageBuilder();
+    const frame = (dz: number): [number, number, number][] => [
+      [0, 0, dz],
+      [10, 0, dz],
+      [0, 10, dz],
+    ];
+    addFakeLodMesh(b, 'Gun2m', {
+      frames: Array.from({ length: 8 }, (_, f) => frame(f)),
+      wedges: [
+        [0, 0, 0],
+        [1, 255, 0],
+        [2, 0, 255],
+      ],
+      faces: [[0, 1, 2, 0]],
+      materials: [{ slot: 0, flags: 0 }],
+      // like UT's ASMD2M: Select lowers it, Still holds it, Fire1 shoots
+      sequences: [
+        ['All', 0, 8, 10],
+        ['Select', 0, 3, 30],
+        ['Still', 3, 1, 1],
+        ['Fire1', 4, 4, 21],
+      ],
+    });
+    fs.writeFileSync(path.join(root, 'System', 'GunPack.u'), b.build());
+    const assets = new LookAssets(root);
+    const still = assets.mesh('Gun2m', 'GunPack');
+    expect([still.seq, still.frames]).toEqual(['Still', 1]);
+    expect(Buffer.from(still.verts, 'base64').readUInt32LE(0)).toBe(packVertex(0, 0, 3));
+    const fire = assets.mesh('Gun2m', 'GunPack', 'fire');
+    expect([fire.seq, fire.frames, fire.rate]).toEqual(['Fire1', 4, 21]);
+    // a mesh without a firing animation rests
+    expect(new LookAssets(root).mesh('Gun2m', 'GunPack', 'run').seq).toBe('Still');
+  });
+
   it('finds a mesh in another package, and refuses what is not there', () => {
     const root = install();
     fs.writeFileSync(path.join(root, 'System', 'Other.u'), modelPackage('Ninja'));

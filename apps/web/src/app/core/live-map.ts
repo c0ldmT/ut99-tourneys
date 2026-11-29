@@ -64,6 +64,27 @@ export const WEAPON_MESHES: Record<string, [string, number]> = {
   t: ['Botpack.Trans3loc', 1],
 };
 
+/**
+ * UT's first person weapons (decision 363) by letter: `PlayerViewMesh`, `PlayerViewScale` and the
+ * default `PlayerViewOffset` (forward, right, up; Unreal units at UT's 90° view, right-handed:
+ * the engine turns Y over for the default hand) from the weapons' default properties.
+ */
+export const VIEW_MESHES: Record<string, [string, number, [number, number, number]]> = {
+  s: ['Botpack.ASMD2M', 2, [4.4, -1.7, -1.6]],
+  n: ['Botpack.Rifle2m', 2, [5, -1.6, -1.7]],
+  m: ['Botpack.Minigun2m', 1, [2.1, -0.35, -1.7]],
+  e: ['Botpack.AutoML', 1, [3.3, -2, -3]],
+  p: ['Botpack.PulseGunR', 1, [1.5, 0, -2]],
+  d: ['Botpack.Razor2', 1.4, [3, -1.6, -2.4]],
+  f: ['Botpack.flakm', 1.2, [1.5, -1, -1.65]],
+  r: ['Botpack.Eightm', 2, [2.4, -1, -2.2]],
+  b: ['Botpack.BRifle2', 1, [1.7, -0.85, -0.95]],
+  x: ['Botpack.WarHead', 1, [1.8, 1, -1.89]],
+  h: ['Botpack.ImpactHammer', 1, [3.8, -1.6, -1.8]],
+  c: ['Botpack.chainsawM', 1, [2, -1.1, -0.9]],
+  t: ['Botpack.Transloc', 1, [5, -4.2, -7]],
+};
+
 /** Weapon letters with a name (the rest: "other"). */
 export const WEAPON_CODES = 'snmepdfrbxhct';
 

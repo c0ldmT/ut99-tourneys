@@ -110,6 +110,33 @@ export interface ModelParts {
 /** Loads the model of a player by name; team 0/1 in team games (team skins), else null. */
 export type ModelSource = (name: string, team: number | null) => Promise<ModelParts | null>;
 
+/**
+ * A first person weapon (decision 363): its resting and firing animation, textures per slot,
+ * `PlayerViewScale` and the offset from the eye (forward, right, up; Unreal units).
+ */
+export interface ViewParts {
+  still: MeshPreview;
+  fire?: MeshPreview;
+  slots: (string | null)[];
+  scale: number;
+  offset: [number, number, number];
+}
+
+interface ViewModel {
+  still: Model;
+  fire?: Model;
+  materials: Material[];
+  scale: number;
+  offset: [number, number, number];
+}
+
+/**
+ * UT's walk bob (`PlayerPawn.CheckBob`, `Bob` 0.016) and the share of it the weapon sways here:
+ * in UT the view bobs too and the weapon only lags behind it; this camera does not bob.
+ */
+const BOB = 0.016;
+const BOB_SWAY = 0.15;
+
 /** A weapon's third person model (decision 353): mesh, textures per slot, its scale. */
 export interface WeaponParts {
   mesh: MeshPreview;
@@ -191,6 +218,16 @@ export class Live3D {
   weaponSource?: (code: string) => Promise<WeaponParts | null>;
   /** Monsters' models (decision 354); without it they stay balls. */
   monsterSource?: (cls: string) => Promise<MonsterParts | null>;
+  /** First person weapons (decision 363): the source, per letter once loaded, the one shown. */
+  viewSource?: (code: string) => Promise<ViewParts | null>;
+  private readonly views = new Map<string, Promise<ViewModel | null>>();
+  private readonly loadedViews = new Map<string, ViewModel | null>();
+  private readonly viewScene = new Scene();
+  private readonly viewCam = new PerspectiveCamera(90, 1, 0.5, 2000);
+  private view?: { code: string; mesh: Mesh };
+  private bobTime = 0;
+  private kick = 0;
+  private fireT = 0;
   private readonly weapons = new Map<string, Promise<WeaponModel | null>>();
   private readonly loadedWeapons = new Map<string, WeaponModel | null>();
   /** A matrix for the weapon in the hand (reused). */
@@ -217,6 +254,11 @@ export class Live3D {
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.scene.background = new Color(colors.sky);
     this.scene.add(new AmbientLight(0xffffff, 1.6));
+    // the first person weapon's own light (decision 363)
+    this.viewScene.add(new AmbientLight(0xffffff, 1.5));
+    const key = new DirectionalLight(0xffffff, 1.1);
+    key.position.set(-1, 2, 1);
+    this.viewScene.add(key);
     const sun = new DirectionalLight(0xffffff, 1.4);
     sun.position.set(0.35, 1, 0.2);
     this.scene.add(sun);
@@ -281,6 +323,89 @@ export class Live3D {
     this.stats.figures = this.figures.size;
     this.aim(dots, now, dt);
     this.renderer.render(this.scene, this.camera);
+    this.drawView(dots, dt);
+  }
+
+  /**
+   * The weapon in front of the eyes (decision 363), as UT draws it: in its own pass over the
+   * world (never inside a wall), at UT's horizontal view of 90°, `PlayerViewOffset` from the
+   * eye, `PlayerViewScale`; bobbing with the speed like `PlayerPawn.CheckBob`, the firing
+   * animation while firing (else a small kick back).
+   */
+  private drawView(dots: readonly Dot[], dt: number): void {
+    const d =
+      this.mode === 'ego' ? dots.find((x) => x.key === this.target && !x.monster) : undefined;
+    const code = d?.weapon ?? '';
+    const vm = d && code && this.viewSource ? this.viewModel(code) : undefined;
+    if (!d || !vm) {
+      if (this.view) this.view.mesh.visible = false;
+      return;
+    }
+    if (this.view?.code !== code) {
+      if (this.view) this.viewScene.remove(this.view.mesh);
+      const mesh = new Mesh(vm.still.geometry, vm.materials);
+      mesh.scale.setScalar(vm.scale);
+      // its geometry changes with the animation: not culled by an old bounding sphere
+      mesh.frustumCulled = false;
+      this.viewScene.add(mesh);
+      this.view = { code, mesh };
+    }
+    const mesh = this.view.mesh;
+    mesh.visible = true;
+    const speed = d.speed ?? 0;
+    this.bobTime += speed < 10 ? 0.2 * dt : dt * (0.3 + 0.7 * Math.min(1, speed / 400));
+    const bob = BOB * BOB_SWAY * Math.max(speed, 30);
+    const by = 0.65 * bob * Math.sin(6 * this.bobTime);
+    const bz = bob * Math.sin(12 * this.bobTime);
+    const fire = d.firing && vm.fire ? vm.fire : undefined;
+    const model = fire ?? vm.still;
+    if (mesh.geometry !== model.geometry) mesh.geometry = model.geometry;
+    if (fire) {
+      this.fireT += dt;
+      fire.pose(this.fireT);
+    } else this.fireT = 0;
+    this.kick =
+      d.firing && !fire ? Math.min(1, this.kick + dt * 10) : Math.max(0, this.kick - dt * 4);
+    // UE (forward, right, up) → the camera's space (x right, y up, -z forward); right-handed
+    const [fwd, right, up] = vm.offset;
+    mesh.position.set(-right + by, up + bz + this.kick * 0.3, -(fwd - this.kick * 1.2));
+    const c = this.renderer.domElement;
+    const aspect = c.clientWidth / Math.max(1, c.clientHeight) || 1;
+    const fov = (2 * Math.atan(1 / aspect) * 180) / Math.PI;
+    if (this.viewCam.aspect !== aspect || this.viewCam.fov !== fov) {
+      this.viewCam.aspect = aspect;
+      this.viewCam.fov = fov;
+      this.viewCam.updateProjectionMatrix();
+    }
+    this.renderer.autoClear = false;
+    this.renderer.clearDepth();
+    this.renderer.render(this.viewScene, this.viewCam);
+    this.renderer.autoClear = true;
+  }
+
+  /** A first person weapon once it is loaded (undefined while it loads or without one). */
+  private viewModel(code: string): ViewModel | undefined {
+    let p = this.views.get(code);
+    if (!p) {
+      p = (this.viewSource?.(code) ?? Promise.resolve(null))
+        .then((parts) => {
+          if (!parts || this.disposed) return null;
+          const still = new Model(parts.still);
+          still.pose(0);
+          const fire =
+            parts.fire && parts.fire.materials.length === parts.still.materials.length
+              ? new Model(parts.fire)
+              : undefined;
+          const materials = parts.still.materials.map((m) =>
+            this.skinMaterial(m.flags, parts.slots[m.slot] ?? null),
+          );
+          return { still, fire, materials, scale: parts.scale, offset: parts.offset };
+        })
+        .catch(() => null);
+      this.views.set(code, p);
+      void p.then((v) => this.loadedViews.set(code, v));
+    }
+    return this.loadedViews.get(code) ?? undefined;
   }
 
   dispose(): void {
@@ -295,6 +420,12 @@ export class Live3D {
       if (w) {
         w.model.geometry.dispose();
         for (const m of w.materials) m.dispose();
+      }
+    for (const v of this.loadedViews.values())
+      if (v) {
+        v.still.geometry.dispose();
+        v.fire?.geometry.dispose();
+        for (const m of v.materials) m.dispose();
       }
     for (const t of this.skinTextures.values()) void t.then((x) => x?.dispose());
     this.controls.dispose();

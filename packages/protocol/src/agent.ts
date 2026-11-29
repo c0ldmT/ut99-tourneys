@@ -304,7 +304,8 @@ export const AssetRequest = envelope(
       mesh: z.string().min(1).max(64),
       pkg: z.string().max(64).optional(),
       /** Live map in 3D (decision 344): the running animation instead of the idle one. */
-      anim: z.enum(['idle', 'run']).optional(),
+      /** `fire` (decision 363): the first person weapons' firing animation. */
+      anim: z.enum(['idle', 'run', 'fire']).optional(),
     }),
     z.object({ kind: z.literal('texture'), profileId: Id, name: z.string().min(1).max(128) }),
     /** Live map (decision 341): a map's geometry (`LevelPreview`), `map` without extension. */
