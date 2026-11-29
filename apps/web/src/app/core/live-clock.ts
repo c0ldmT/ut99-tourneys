@@ -7,9 +7,13 @@
  * Without samples for a while the timeline is measured anew (the delay of the stream changed).
  */
 
-/** The buffer stays between these (ms). */
+/**
+ * The buffer stays between these (ms). Up to 10 s (decision 360): the stream stalled for 3-14 s
+ * at times (the website busy at the end of a game, the network) and 3 s froze the map each time;
+ * the buffer only grows that far after such stalls and shrinks again when they stop.
+ */
 export const BUFFER_MIN = 250;
-export const BUFFER_MAX = 3000;
+export const BUFFER_MAX = 10_000;
 /** Arrivals the buffer looks back on (ms). */
 const OFFSET_WINDOW_MS = 20_000;
 /** Without a sample to play this long the timeline is measured anew (ms). */
@@ -41,6 +45,8 @@ export class LiveClock {
   private play?: number;
   private newest = -Infinity;
   private starving = 0;
+  /** When the last sample arrived (local ms). */
+  private arrived = -Infinity;
 
   /**
    * A sample sent by the bridge at `at` (unix ms) arrived at `now` (local ms): its time on the
@@ -70,6 +76,7 @@ export class LiveClock {
     const t = this.last === -Infinity ? at : Math.max(at, this.last + this.step * 0.5);
     this.last = t;
     this.newest = Math.max(this.newest, t);
+    this.arrived = now;
     this.offs.push({ at: now, off: now - t });
     while (this.offs.length > 1 && now - this.offs[0]!.at > OFFSET_WINDOW_MS) this.offs.shift();
     this.measure();
@@ -80,16 +87,21 @@ export class LiveClock {
     let min = Infinity;
     for (const o of this.offs) min = Math.min(min, o.off);
     this.minOff = min;
-    this.target = Math.min(BUFFER_MAX, Math.max(BUFFER_MIN, this.step + this.jitterP95() + 100));
+    // the longest lateness of the window (not 95 %): a stall that comes again is ridden out whole
+    this.target = Math.min(BUFFER_MAX, Math.max(BUFFER_MIN, this.step + this.jitterAt(0.99) + 100));
     if (this.target > this.buffer) this.buffer = this.target;
     this.bufferMax = Math.max(this.bufferMax, this.buffer);
   }
 
   /** How much later than the earliest the samples arrived (95 %, ms). */
   jitterP95(): number {
+    return this.jitterAt(0.95);
+  }
+
+  private jitterAt(p: number): number {
     return pct(
       this.offs.map((o) => o.off - this.minOff),
-      0.95,
+      p,
     );
   }
 
@@ -120,8 +132,10 @@ export class LiveClock {
     if (this.play > this.newest) {
       this.starving += dt;
       this.starveMs += dt;
-      if (this.starving > STARVE_REBASE_MS) {
-        // the stream's delay grew (e.g. held back while a human plays): the latest arrivals count
+      // samples come but too late for the timeline: the stream's delay grew (e.g. held back while
+      // a human plays), the latest arrivals count. Nothing comes at all: a stall, the buffer's
+      // memory of it stays (decision 360).
+      if (this.starving > STARVE_REBASE_MS && now - this.arrived < STARVE_REBASE_MS) {
         this.offs = this.offs.filter((o) => now - o.at < 3000).slice(-8);
         if (this.offs.length) this.measure();
         this.starving = 0;
@@ -144,6 +158,13 @@ export interface LiveDiagReport {
   fps: number;
   arrivals: number;
   gapMax: number;
+  /**
+   * Decision 360: the longest pause between two samples that came about after the website sent
+   * them (the network, a proxy) and the longest pause in the website's sending; the protocol.
+   */
+  netStallMax?: number;
+  sendGapMax?: number;
+  proto?: string;
   jitterP95: number;
   bufferMs: number;
   bufferMax: number;
@@ -180,6 +201,9 @@ export class LiveDiag {
   arrivals = 0;
   private gapMax = 0;
   private lastArrival = 0;
+  private lastSent = 0;
+  private netStallMax = 0;
+  private sendGapMax = 0;
   private resyncs0 = 0;
   private starve0 = 0;
   private reconnects0 = 0;
@@ -200,10 +224,17 @@ export class LiveDiag {
     if (dt > 50) this.longFrames++;
   }
 
-  arrival(now: number): void {
+  /** A sample came at `now` (local ms); `sent`: when the website wrote it (its clock, ms). */
+  arrival(now: number, sent?: number): void {
     this.arrivals++;
     if (this.lastArrival) this.gapMax = Math.max(this.gapMax, now - this.lastArrival);
+    if (sent !== undefined && this.lastSent && this.lastArrival) {
+      const sendGap = sent - this.lastSent;
+      this.sendGapMax = Math.max(this.sendGapMax, sendGap);
+      this.netStallMax = Math.max(this.netStallMax, now - this.lastArrival - sendGap);
+    }
     this.lastArrival = now;
+    if (sent !== undefined) this.lastSent = sent;
   }
 
   /** Anything worth a report since the last one. */
@@ -229,6 +260,12 @@ export class LiveDiag {
       fps: this.visibleMs > 0 ? Math.round((this.frames * 1000 * 10) / this.visibleMs) / 10 : 0,
       arrivals: this.arrivals,
       gapMax: Math.round(this.gapMax),
+      ...(this.lastSent
+        ? {
+            netStallMax: Math.round(Math.max(0, this.netStallMax)),
+            sendGapMax: Math.round(this.sendGapMax),
+          }
+        : {}),
       jitterP95: Math.round(clock.jitterP95()),
       bufferMs: Math.round(clock.buffer),
       bufferMax: Math.round(clock.bufferMax),
@@ -257,6 +294,8 @@ export class LiveDiag {
     this.visibleMs = 0;
     this.arrivals = 0;
     this.gapMax = 0;
+    this.netStallMax = 0;
+    this.sendGapMax = 0;
     this.resyncs0 = clock.resyncs;
     this.starve0 = clock.starveMs;
     this.reconnects0 = this.reconnects;

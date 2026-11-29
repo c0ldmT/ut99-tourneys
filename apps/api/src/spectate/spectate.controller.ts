@@ -76,15 +76,19 @@ export class SpectateController {
       'X-Accel-Buffering': 'no',
     });
     res.write(': connected\n\n');
+    // each sample with the time it is written (`st`, decision 360): the browser tells pauses of
+    // the network from pauses of the website
+    const pos = (s: unknown) =>
+      `event: pos\ndata: ${JSON.stringify(s).slice(0, -1)},"st":${Date.now()}}\n\n`;
     const first = this.svc.latestOf(id, match || undefined);
-    if (first) res.write(`event: pos\ndata: ${JSON.stringify(first)}\n\n`);
+    if (first) res.write(pos(first));
     this.svc.countStream(id, 1);
     const unsubscribe = this.svc.subscribe(id, (s) => {
       if (match && s.matchId !== match) return;
       // a browser that does not keep up gets no backlog of old positions (decision 350)
       if (res.writableLength > STREAM_BACKLOG_MAX)
         return this.svc.noteStream(s, res.writableLength, true);
-      res.write(`event: pos\ndata: ${JSON.stringify(s)}\n\n`);
+      res.write(pos(s));
       this.svc.noteStream(s, res.writableLength, false);
     });
     // an event (not a comment): the browser sees it and reopens a stream that fell silent

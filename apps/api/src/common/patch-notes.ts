@@ -22,7 +22,7 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
-    id: 358,
+    id: 360,
     date: '2026-11-29',
     en: {
       title: 'Live map: replay right after the game',
@@ -30,6 +30,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
         'When a game ends, the live map turns into its replay in the same view – the 3D map keeps its textures and the players their models, no reload needed.',
         'Fire, water and other moving textures show in their colours instead of grey.',
         'On phones the players to follow scroll inside the map card instead of pushing the page wide.',
+        'When the connection stalls now and then, the map plays a few seconds behind instead of freezing each time (it says so under the map).',
       ],
     },
     de: {
@@ -38,6 +39,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
         'Endet ein Spiel, wird die Live-Karte in derselben Ansicht zur Wiedergabe – die 3D-Map behält ihre Texturen, die Spieler ihre Modelle, ohne Neuladen.',
         'Feuer, Wasser und andere bewegte Texturen erscheinen in ihren Farben statt grau.',
         'Am Handy lassen sich die Spieler zum Folgen innerhalb der Karte wischen, statt die Seite zu verbreitern.',
+        'Stockt die Verbindung zeitweise, läuft die Karte ein paar Sekunden hinterher, statt jedes Mal einzufrieren (der Hinweis steht unter der Karte).',
       ],
     },
   },

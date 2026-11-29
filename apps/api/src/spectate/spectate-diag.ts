@@ -37,6 +37,10 @@ export const SpectateDiagReportSchema = z.object({
   /** Samples that came, the longest pause between two, jitter (95 %) of their arrival. */
   arrivals: n(),
   gapMax: n(600_000),
+  /** Decision 360: pauses added after the website sent (network), of its sending; protocol. */
+  netStallMax: n(600_000).optional(),
+  sendGapMax: n(600_000).optional(),
+  proto: z.string().max(16).optional(),
   jitterP95: n(600_000),
   /** The buffer the map plays behind (now, largest), jumps to catch up, time without samples. */
   bufferMs: n(600_000),
@@ -135,6 +139,9 @@ export interface DiagSummary {
   reconnects: number;
   starveMs: number;
   jitterP95Max: number;
+  /** Decision 360: the longest pause the network added, and in the website's sending. */
+  netStallMax: number;
+  sendGapMax: number;
   texturesFailed: number;
   textureMsMax: number;
 }
@@ -315,6 +322,8 @@ export class MatchDiag {
       reconnects: rs.reduce((m, r) => m + r.reconnects, 0),
       starveMs: Math.round(rs.reduce((m, r) => m + r.starveMs, 0)),
       jitterP95Max: Math.round(rs.reduce((m, r) => Math.max(m, r.jitterP95), 0)),
+      netStallMax: Math.round(rs.reduce((m, r) => Math.max(m, r.netStallMax ?? 0), 0)),
+      sendGapMax: Math.round(rs.reduce((m, r) => Math.max(m, r.sendGapMax ?? 0), 0)),
       texturesFailed: [...last.values()].reduce((m, r) => m + (r.textures?.fail ?? 0), 0),
       textureMsMax: Math.round(
         this.assets.reduce((m, a) => (a.kind === 'texture' ? Math.max(m, a.ms) : m), 0),

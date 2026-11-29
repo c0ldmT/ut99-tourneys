@@ -272,6 +272,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Live map: stalls of the stream of a few seconds no longer freeze the map again and again (buffer up to 10 s after stalls, named under the map); samples carry the time the website sent them and the browsers report pauses of the network and of the website apart (decision 360).
 - Website log: a long block of the event loop names the bridge message and the event log listeners that ran in it (decision 359).
 - Live map in 3D: fire, water and other textures the engine draws while the game runs show as still pictures in their colours instead of failing with 404 (`cut off`), also as model skins (decision 358).
 - Live map on phones: the players to follow scroll inside the card instead of pushing the page wide; the followed name in 3D ends with an ellipsis (decision 357).

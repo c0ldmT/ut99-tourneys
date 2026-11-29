@@ -60,6 +60,8 @@ import { Segment } from './choice';
 
 /** A live stream without any event (positions, pings every 10 s) this long is opened again. */
 const STREAM_SILENT_MS = 25_000;
+/** A buffer longer than this is named under the map (decision 360). */
+const BEHIND_MS = 3500;
 /** Just after a live game the replay's track is asked for this often, this far apart. */
 const TRACK_RETRIES = 8;
 const TRACK_RETRY_MS = 2500;
@@ -261,6 +263,9 @@ interface Colors {
               @if (live() && delayed() && delaySec()) {
                 <span>{{ 'lmap.delayed' | t: { n: delaySec() } }}</span>
               }
+              @if (live() && behind()) {
+                <span>{{ 'lmap.behind' | t: { n: behind() } }}</span>
+              }
             </p>
           }
         }
@@ -444,6 +449,8 @@ export class LiveMap {
   protected readonly hasDots = signal(false);
   protected readonly monsters = signal(false);
   protected readonly delayed = signal(false);
+  /** Seconds the live map plays behind after stalls of the stream (decision 360), else 0. */
+  protected readonly behind = signal(0);
   /** The browser has no WebGL: 3D is not offered. */
   protected readonly no3d = signal(false);
   protected readonly hasMovers = computed(() => !!this.geo()?.movers.length);
@@ -642,12 +649,12 @@ export class LiveMap {
     es.addEventListener('ping', () => (this.lastEvent = performance.now()));
     es.addEventListener('pos', (ev) => {
       try {
-        const s = JSON.parse((ev as MessageEvent<string>).data) as PosSample;
+        const s = JSON.parse((ev as MessageEvent<string>).data) as PosSample & { st?: number };
         if (s.matchId !== this.matchId()) return;
         const now = performance.now();
         this.lastEvent = now;
         for (const l of s.monsterLooks ?? []) this.monsterLooks.set(l.cls.toLowerCase(), l);
-        this.diag.arrival(now);
+        this.diag.arrival(now, s.st);
         const { t, reset } = this.liveClock.push(s.at, now);
         if (reset) {
           this.samples = [];
@@ -874,7 +881,11 @@ export class LiveMap {
       this.lastFrame = now;
       this.diag.frame(dt * 1000, document.hidden);
       if (document.hidden) return;
-      if (this.live()) this.playT = this.liveClock.tick(now, dt * 1000);
+      if (this.live()) {
+        this.playT = this.liveClock.tick(now, dt * 1000);
+        const b = this.liveClock.buffer > BEHIND_MS ? Math.round(this.liveClock.buffer / 1000) : 0;
+        if (b !== this.behind()) this.behind.set(b);
+      }
       if (this.playing() && !this.live()) {
         const next = this.sec() + dt * this.speed();
         if (next >= this.length()) {
@@ -923,6 +934,7 @@ export class LiveMap {
         dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
         ...(box ? { w: box.clientWidth, h: box.clientHeight } : {}),
         ua: navigator.userAgent.slice(0, 160),
+        ...(proto() ? { proto: proto() } : {}),
       },
       this.l3?.stats,
     );
@@ -1328,6 +1340,13 @@ export class LiveMap {
 
 /** Meshes by name (decisions 353, 354), shared by every live map of the page. */
 const NAMED = new Map<string, Promise<MeshPreview>>();
+
+/** How the page came over the network (h2, h3, http/1.1; decision 360), for the diagnostics. */
+function proto(): string {
+  const nav = performance.getEntriesByType('navigation')[0] as
+    PerformanceNavigationTiming | undefined;
+  return (nav?.nextHopProtocol ?? '').slice(0, 16);
+}
 
 function namedMesh(api: Api, name: string, anim: 'idle' | 'run'): Promise<MeshPreview> {
   const key = `${name.toLowerCase()}|${anim}`;

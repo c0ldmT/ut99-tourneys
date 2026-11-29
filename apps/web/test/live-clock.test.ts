@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUFFER_MIN, LiveClock, LiveDiag } from '../src/app/core/live-clock';
+import { BUFFER_MAX, BUFFER_MIN, LiveClock, LiveDiag } from '../src/app/core/live-clock';
 
 /** Feeds samples every `step` ms of the bridge, arriving with the given extra delays. */
 function feed(
@@ -90,6 +90,39 @@ describe('live map timing (decision 350)', () => {
     const c = new LiveClock();
     feed(c, 10_000, 10, 250, () => 0);
     expect(c.push(1_700_000_000_000, 20_000).reset).toBe(true);
+  });
+
+  it('rides out stalls of several seconds that come again and again (decision 360)', () => {
+    const c = new LiveClock();
+    // every 10 s the stream stalls for 4 s, then the held samples come at once
+    const s = feed(c, 0, 160, 250, (i) => {
+      const k = i % 40;
+      return k < 16 ? (16 - k) * 250 : 0;
+    });
+    expect(c.buffer).toBeGreaterThan(3000);
+    expect(c.buffer).toBeLessThanOrEqual(BUFFER_MAX);
+    // the next rounds of the same: the map keeps playing (a frame or so without a sample)
+    const starved = c.starveMs;
+    const t0 = s.at(-1)!.arrival;
+    let k = 160;
+    for (let now = t0; now < t0 + 10_000; now += 16) {
+      while (5000 + k * 250 + 40 + Math.max(0, 16 - (k % 40)) * 250 <= now && k < 400) {
+        c.push(1_700_000_000_000 + k * 250, now);
+        k++;
+      }
+      c.tick(now, 16);
+    }
+    expect(c.starveMs - starved).toBeLessThan(250);
+  });
+
+  it('reports pauses the network added after the website sent (decision 360)', () => {
+    const c = new LiveClock();
+    const d = new LiveDiag(0);
+    // sent every 250 ms; the 5th arrives 6 s late, the others in a rush after it
+    for (let i = 0; i < 10; i++) d.arrival(i < 4 ? i * 250 : 6000 + i * 10, 100_000 + i * 250);
+    const r = d.take(30_000, c, { match: 'W1-1', view: '3d' });
+    expect(r.sendGapMax).toBe(250);
+    expect(r.netStallMax).toBeGreaterThan(5000);
   });
 
   it('reports what the page saw and starts counting anew', () => {
