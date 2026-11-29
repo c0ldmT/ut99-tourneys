@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Confirm } from '../components/confirm-dialog';
 import { Api } from '../core/api';
 import { Auth } from '../core/auth';
 import { I18n, TPipe } from '../core/i18n';
@@ -91,6 +92,13 @@ import type { PublicUser } from '../core/types';
                 @if (active(u.bannedUntil)) {
                   <span class="bad">{{ 'mod.banned' | t: { d: day(u.bannedUntil!) } }}</span>
                 }
+                @if (u.erased) {
+                  <span class="chip">{{ 'users.erased' | t }}</span>
+                } @else if (!u.ai && u.id !== auth.me()?.id) {
+                  <button type="button" class="link erase" (click)="erase(u)">
+                    {{ 'users.erase' | t }}
+                  </button>
+                }
               </td>
             </tr>
           }
@@ -110,6 +118,12 @@ import type { PublicUser } from '../core/types';
     }
     .nowrap {
       white-space: nowrap;
+    }
+    .erase {
+      font-size: inherit;
+      color: var(--danger);
+      padding: 0;
+      min-height: 0;
     }
     tr.idle td:first-child a {
       opacity: 0.65;
@@ -134,6 +148,7 @@ import type { PublicUser } from '../core/types';
 export class UsersPage {
   protected readonly auth = inject(Auth);
   private readonly api = inject(Api);
+  private readonly confirm = inject(Confirm);
   protected readonly users = signal<PublicUser[]>([]);
   protected readonly i18n = inject(I18n);
   /** Inactive: no request for this many days (decision 290). */
@@ -178,6 +193,21 @@ export class UsersPage {
     const on = (ev.target as HTMLInputElement).checked;
     try {
       await this.api.setModerator(u.id, on);
+      await this.load();
+    } catch {
+      // the Api shows the error as a toast
+    }
+  }
+
+  /** Anonymises an account on the player's request (decision 377). */
+  protected async erase(u: PublicUser) {
+    const ok = await this.confirm.ask(this.i18n.t('users.eraseAsk', { name: u.displayName }), {
+      danger: true,
+      ok: 'users.erase',
+    });
+    if (!ok) return;
+    try {
+      await this.api.eraseUser(u.id);
       await this.load();
     } catch {
       // the Api shows the error as a toast

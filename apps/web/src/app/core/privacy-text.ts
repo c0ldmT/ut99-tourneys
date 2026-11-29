@@ -138,7 +138,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
       body: [
         'Zu deinem Konto speichern wir:',
         [
-          'die Angaben von Discord (siehe oben), deinen Spielnamen und deinen persönlichen Spielschlüssel für die Spielserver,',
+          'die Angaben von Discord (siehe oben), deinen Spielnamen und deinen persönlichen Beitritts-Token für die Spielserver,',
           'Registrierung, letzte Anmeldung und letzte Aktivität (höchstens alle 10 Minuten aktualisiert),',
           'deine Einstellungen (z. B. Direktnachrichten) und Rollen (Admin, Moderator),',
           'Turnieranmeldungen, Teams, Ergebnisse und Statistiken,',
@@ -155,7 +155,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
       body: [
         'With your account we store:',
         [
-          'the details from Discord (see above), your player name and your personal game key for the game servers,',
+          'the details from Discord (see above), your player name and your personal join token for the game servers,',
           'registration, last login and last activity (updated at most every 10 minutes),',
           'your settings (e.g. direct messages) and roles (admin, moderator),',
           'tournament registrations, teams, results and statistics,',
@@ -173,7 +173,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
     de: {
       h: 'Spielserver',
       body: [
-        'Wenn du mit deinem persönlichen Link auf einen unserer Unreal-Tournament-Server gehst, verarbeitet der Server deinen Spielnamen, deinen Spielschlüssel und deine IP-Adresse. Damit du nach einem Verbindungsabbruch auch ohne Link wieder hineinkommst, merkt sich der Server deine IP-Adresse zusammen mit dem Spielschlüssel (höchstens 64 Einträge, ältere werden überschrieben). Die Protokolldateien des Spielservers können IP-Adressen und Spielnamen enthalten; sie werden beim Neustart des Spielservers überschrieben.',
+        'Wenn du mit deinem persönlichen Link auf einen unserer Unreal-Tournament-Server gehst, verarbeitet der Server deinen Spielnamen, deinen Beitritts-Token und deine IP-Adresse. Damit du nach einem Verbindungsabbruch auch ohne Link wieder hineinkommst, merkt sich der Server deine IP-Adresse zusammen mit dem Beitritts-Token (höchstens 64 Einträge, ältere werden überschrieben). Die Protokolldateien des Spielservers können IP-Adressen und Spielnamen enthalten; sie werden beim Neustart des Spielservers überschrieben.',
         'Während eines Matches meldet der Server Spielereignisse an die Website (Treffer, Punkte, Ziele und für die Live-Karte die Positionen im Level). Daraus entstehen Ergebnisse, Statistiken und Wiederholungen.',
         'Wie jeder Unreal-Tournament-Server beantwortet der Server Abfragen aus Serverlisten: Wer ihn dort aufruft, sieht die Spielnamen und Punkte der gerade Spielenden.',
         'Rechtsgrundlage ist die Nutzung der Website (Art. 6 Abs. 1 lit. b DSGVO), für das Merken der IP-Adresse unser berechtigtes Interesse an einem einfachen Wiedereinstieg (Art. 6 Abs. 1 lit. f DSGVO).',
@@ -182,7 +182,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
     en: {
       h: 'Game servers',
       body: [
-        'When you join one of our Unreal Tournament servers with your personal link, the server processes your player name, your game key and your IP address. So that you get back in without the link after a disconnect, the server remembers your IP address together with the game key (at most 64 entries, older ones are overwritten). The log files of the game server can contain IP addresses and player names; they are overwritten when the game server restarts.',
+        'When you join one of our Unreal Tournament servers with your personal link, the server processes your player name, your join token and your IP address. So that you get back in without the link after a disconnect, the server remembers your IP address together with the join token (at most 64 entries, older ones are overwritten). The log files of the game server can contain IP addresses and player names; they are overwritten when the game server restarts.',
         'During a match the server reports game events to the website (hits, scores, objectives and, for the live map, positions in the level). Results, statistics and replays are made from them.',
         'Like every Unreal Tournament server, it answers queries from server lists: whoever looks it up there sees the player names and scores of those playing right now.',
         'The legal basis is the use of the website (Art. 6(1)(b) GDPR); for remembering the IP address, our legitimate interest in an easy rejoin (Art. 6(1)(f) GDPR).',
@@ -230,7 +230,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
       body: [
         'Texte, die du schreibst, prüft ein Wortfilter. Meldungen, Verwarnungen und Sperren speichern wir mit Grund und Zeitpunkt, um die Community zu schützen (Art. 6 Abs. 1 lit. f DSGVO).',
         'Feedback und Antworten auf Season-Umfragen sind freiwillig (Art. 6 Abs. 1 lit. a DSGVO); ausgewertet werden sie ohne Namen.',
-        'Um das Spiel auszubalancieren, erstellt der Betreiber gelegentlich eine anonymisierte Kopie der Daten. Sie enthält keine Namen, Discord-IDs, Profilbilder, Spielschlüssel oder IP-Adressen (Art. 6 Abs. 1 lit. f DSGVO).',
+        'Um das Spiel auszubalancieren, erstellt der Betreiber gelegentlich eine anonymisierte Kopie der Daten. Sie enthält keine Namen, Discord-IDs, Profilbilder, Beitritts-Token oder IP-Adressen (Art. 6 Abs. 1 lit. f DSGVO).',
       ],
     },
     en: {
@@ -238,7 +238,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
       body: [
         'A word filter checks the texts you write. We store reports, warnings and bans with reason and time to protect the community (Art. 6(1)(f) GDPR).',
         'Feedback and answers to season surveys are voluntary (Art. 6(1)(a) GDPR); they are analysed without names.',
-        'To balance the game, the operator now and then makes an anonymised copy of the data. It holds no names, Discord ids, avatars, game keys or IP addresses (Art. 6(1)(f) GDPR).',
+        'To balance the game, the operator now and then makes an anonymised copy of the data. It holds no names, Discord ids, avatars, join tokens or IP addresses (Art. 6(1)(f) GDPR).',
       ],
     },
   },
@@ -272,14 +272,14 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
     de: {
       h: 'Speicherdauer',
       body: [
-        'Deine Kontodaten speichern wir, solange du dein Konto hast. Schreib uns, wenn du es löschen lassen willst: Wir entfernen dann deine Discord-Angaben, deinen Spielschlüssel und deine Einstellungen und ersetzen deinen Spielnamen durch einen neutralen Namen. Ergebnisse in Turnierbäumen, Tabellen und Statistiken bleiben so ohne Bezug zu dir erhalten, damit die Ergebnisse anderer stimmen.',
+        'Deine Kontodaten speichern wir, solange du dein Konto hast. Schreib uns, wenn du es löschen lassen willst: Wir entfernen dann deine Discord-Angaben, dein Profilbild, deinen Beitritts-Token, deine Einstellungen, dein Feedback und deine Nachrichten und ersetzen deinen Spielnamen und deine Teamnamen überall durch neutrale Namen. Ergebnisse in Turnierbäumen, Tabellen und Statistiken bleiben so ohne Bezug zu dir erhalten, damit die Ergebnisse anderer stimmen. Dass ein Konto anonymisiert wurde, protokollieren wir mit Zeitpunkt (ohne deine alten Angaben).',
         'Die Website wird jede Nacht gesichert; die Sicherungen werden nach 14 Tagen überschrieben. Gelöschte Daten verschwinden spätestens dann auch aus den Sicherungen. Protokolle löschen wir nach spätestens 30 Tagen.',
       ],
     },
     en: {
       h: 'Retention',
       body: [
-        'We keep your account data as long as you have your account. Write to us if you want it deleted: we then remove your Discord details, game key and settings and replace your player name with a neutral one. Results in brackets, tables and statistics stay without any link to you, so that the results of others remain correct.',
+        'We keep your account data as long as you have your account. Write to us if you want it deleted: we then remove your Discord details, avatar, join token, settings, feedback and messages and replace your player name and team names everywhere with neutral ones. Results in brackets, tables and statistics stay without any link to you, so that the results of others remain correct. We log that an account was anonymised, with the time (without your old details).',
         'The website is backed up every night; backups are overwritten after 14 days. Deleted data is gone from the backups by then at the latest. Logs are deleted after 30 days at the latest.',
       ],
     },
@@ -290,6 +290,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
       h: 'Deine Rechte',
       body: [
         'Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20). Einer Verarbeitung auf Grundlage unseres berechtigten Interesses kannst du widersprechen (Art. 21), eine Einwilligung jederzeit für die Zukunft widerrufen (Art. 7 Abs. 3). Eine E-Mail an {email} genügt.',
+        'Eine Kopie deiner Daten kannst du jederzeit selbst herunterladen: im Konto unter „Deine Daten“ (als JSON-Datei, auch zur Übertragung an andere).',
         'Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), zum Beispiel in dem Bundesland, in dem du wohnst.',
         'Ohne die Anmeldung mit Discord kannst du die Website nicht nutzen; eine Pflicht zur Nutzung gibt es nicht. Eine automatisierte Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt.',
       ],
@@ -298,6 +299,7 @@ const SECTIONS: { id: string; en: Text; de: Text }[] = [
       h: 'Your rights',
       body: [
         'You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18) and data portability (Art. 20). You can object to processing based on our legitimate interest (Art. 21) and withdraw consent at any time for the future (Art. 7(3)). An e-mail to {email} is enough.',
+        'You can download a copy of your data yourself at any time: in your account under "Your data" (a JSON file, also for taking it elsewhere).',
         'You can also lodge a complaint with a data protection supervisory authority (Art. 77 GDPR), for example in the state where you live.',
         'Without the Discord login you cannot use the website; there is no obligation to use it. There is no automated decision-making within the meaning of Art. 22 GDPR.',
       ],

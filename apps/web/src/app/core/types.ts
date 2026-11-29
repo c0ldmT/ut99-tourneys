@@ -456,6 +456,8 @@ export interface PublicUser {
   /** Dream Team AI manager: never logs in (decision 292). */
   ai?: boolean;
   lastSeenAt?: string | null;
+  /** Anonymised on the player's request (admin list, decision 377). */
+  erased?: boolean;
 }
 
 export type Phase = 'draft' | 'seeded' | 'checkIn' | 'running' | 'paused' | 'finished' | 'aborted';

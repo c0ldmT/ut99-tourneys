@@ -260,6 +260,11 @@ export class Api {
     this.call<PublicUser>('PATCH', `/users/${id}`, { isAdmin }, { ok: 'ok.saved' });
   setModerator = (id: string, isModerator: boolean) =>
     this.call<PublicUser>('PATCH', `/users/${id}`, { isModerator }, { ok: 'ok.saved' });
+  /** Anonymises an account on the player's request (decision 377). */
+  eraseUser = (id: string) =>
+    this.call<{ displayName: string }>('POST', `/users/${id}/erase`, undefined, {
+      ok: 'ok.erased',
+    });
 
   // --- moderation (decision 283)
   report = (kind: ModKind, ref: string, reason: string) =>

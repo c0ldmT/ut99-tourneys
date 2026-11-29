@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 377,
+    date: '2026-11-29',
+    en: {
+      title: 'Download your data, delete your account',
+      items: [
+        'Account › Your data: download everything the website stores about you as one file.',
+        'Want your account deleted? Write to the address there: your personal details are removed and your names become neutral everywhere; results in brackets and tables stay without your name.',
+      ],
+    },
+    de: {
+      title: 'Deine Daten herunterladen, Konto löschen lassen',
+      items: [
+        'Konto › Deine Daten: Lade alles, was die Website über dich speichert, als eine Datei herunter.',
+        'Konto löschen lassen? Schreib an die Adresse dort: Deine persönlichen Angaben werden entfernt und deine Namen überall neutral; Ergebnisse in Turnierbäumen und Tabellen bleiben ohne deinen Namen.',
+      ],
+    },
+  },
+  {
     id: 375,
     date: '2026-11-29',
     en: {

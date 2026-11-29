@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Account page: download your data as a JSON file (`GET /api/me/data`, decision 376). Admins anonymise an account on request in the user list (`POST /api/users/:id/erase`): personal details go, player and team names become neutral everywhere, results stay (decision 377).
 - Discord avatars are served by the website (`/api/avatars/<user>`, cached for a day), so browsers no longer load them from Discord's CDN (decision 375).
 - Privacy policy and imprint (`/privacy`, `/imprint`), readable without login and linked in the footer; the operator comes from the new settings `LEGAL_NAME`, `LEGAL_EMAIL`, `LEGAL_ADDRESS` and `LEGAL_HOSTER` (decision 374).
 - Dream Team stamina on My team: a card with every bot's stamina, the tired limit, the stamina at the next game, games it stays fit, rest per bot or for all tired bots up to a target, and the history; a Stamina tab in the bot details (decision 373).

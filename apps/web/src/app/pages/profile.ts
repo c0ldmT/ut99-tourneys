@@ -140,6 +140,21 @@ const NATIVE: Readonly<Record<string, string>> = { de: 'Deutsch', en: 'English' 
           </div>
         </section>
 
+        <!-- Data protection rights (decision 376): the download, deletion on request. -->
+        <section class="card">
+          <h2>{{ 'profile.data' | t }}</h2>
+          <p class="muted small">{{ 'profile.dataHint' | t }}</p>
+          <div class="inline">
+            <a class="btn" href="/api/me/data" download>{{ 'profile.dataDownload' | t }}</a>
+            <a routerLink="/privacy">{{ 'legal.privacy' | t }}</a>
+          </div>
+          @if (auth.config().legal?.email; as mail) {
+            <p class="muted small del">
+              {{ 'profile.deleteHint' | t }} <a [href]="'mailto:' + mail">{{ mail }}</a>
+            </p>
+          }
+        </section>
+
         <p class="out">
           <button type="button" class="link" (click)="logout()">{{ 'nav.logout' | t }}</button>
         </p>
@@ -156,6 +171,9 @@ const NATIVE: Readonly<Record<string, string>> = { de: 'Deutsch', en: 'English' 
     }
     .phead h1 {
       margin: 0;
+    }
+    .del {
+      margin: 10px 0 0;
     }
     .acct {
       max-width: 760px;

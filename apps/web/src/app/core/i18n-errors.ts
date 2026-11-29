@@ -25,6 +25,11 @@ export const ERRORS_DE: Record<string, string> = {
     'Nicht genug Neuro: Du kannst {spendable} ausgeben (Rettungsgrenze {floor}).',
   'user not found': 'Nutzer nicht gefunden.',
   'avatar not found': 'Kein Profilbild gefunden.',
+  'you cannot anonymise your own account': 'Dein eigenes Konto kannst du nicht anonymisieren.',
+  'AI managers have no personal data': 'KI-Manager haben keine persönlichen Daten.',
+  'the account is already anonymised': 'Das Konto ist schon anonymisiert.',
+  'the player plays in a running tournament':
+    'Der Spieler spielt gerade in einem laufenden Turnier.',
   'player {key} not found': 'Spieler {key} nicht gefunden.',
 
   // --- login and users

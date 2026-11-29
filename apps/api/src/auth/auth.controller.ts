@@ -269,6 +269,8 @@ export class AuthController {
       const ai = u.discordId.startsWith('ai:');
       return {
         ...publicUser(u),
+        // Anonymised on the player's request (decision 377).
+        ...(u.discordId.startsWith('deleted:') ? { erased: true } : {}),
         isModerator: u.isModerator,
         warnings: u.warnings,
         textBanUntil: u.textBanUntil,
