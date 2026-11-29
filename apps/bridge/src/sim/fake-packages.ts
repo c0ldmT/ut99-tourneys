@@ -210,8 +210,11 @@ export function addFakeTexture(
   pixels: number[],
   colors: [number, number, number][],
   masked = false,
-  /** Another texture class (FireTexture, WetTexture, ...) and more properties. */
-  extra: { className?: string; props?: FakeProp[] } = {},
+  /**
+   * Another texture class (FireTexture, WetTexture, ...) and more properties; `empty`: the mip
+   * keeps no pixels (fractal textures the engine draws while the game runs).
+   */
+  extra: { className?: string; props?: FakeProp[]; empty?: boolean } = {},
 ): number {
   const pal = b.add(`${name}Pal`, 'Palette', (n) => {
     const native = new Bytes().ci(256);
@@ -225,13 +228,9 @@ export function addFakeTexture(
     const native = new Bytes().ci(1);
     // the mip's skip position, from version 63 on
     if (b.version >= 63) native.i32(0);
-    native
-      .ci(w * h)
-      .raw(Buffer.from(pixels))
-      .i32(w)
-      .i32(h)
-      .u8(Math.log2(w))
-      .u8(Math.log2(h));
+    if (extra.empty) native.ci(0);
+    else native.ci(w * h).raw(Buffer.from(pixels));
+    native.i32(w).i32(h).u8(Math.log2(w)).u8(Math.log2(h));
     return FakePackageBuilder.props(
       n,
       [

@@ -278,6 +278,16 @@ describe('look previews (decision 176)', () => {
     });
     const ramp = Array.from({ length: 256 }, (_, i): [number, number, number] => [i, 0, 0]);
     addFakeTexture(old, 'BlueFire', 2, 2, [0, 0, 3, 0], ramp, false, { className: 'FireTexture' });
+    // decision 358: fire and water whose package keeps no pixels at all, sized by UClamp/VClamp
+    addFakeTexture(old, 'Flame', 64, 64, [], ramp, true, {
+      className: 'FireTexture',
+      empty: true,
+      props: [
+        { name: 'UClamp', int: 32 },
+        { name: 'VClamp', int: 16 },
+      ],
+    });
+    addFakeTexture(old, 'Pool', 8, 8, [], ramp, false, { className: 'WaveTexture', empty: true });
     fs.writeFileSync(path.join(root, 'Textures', 'Mine.utx'), old.build());
     const pkg = PackageFile.open(path.join(root, 'Textures', 'Mine.utx'));
     expect(pkg.version).toBe(61);
@@ -292,8 +302,20 @@ describe('look previews (decision 176)', () => {
     expect([...readPng(assets.texture('Mine.WetBeams1')).plte!.subarray(3, 6)]).toEqual([
       70, 80, 90,
     ]);
-    // a fire texture whose package picture is dark: the middle of its palette
-    expect([...readPng(assets.texture('Mine.BlueFire')).raw]).toEqual([0, 160, 160, 0, 160, 160]);
+    // a fire texture whose package picture is dark: a still fire in its palette, hot below
+    const fire = readPng(assets.texture('Mine.BlueFire'));
+    expect([fire.w, fire.h]).toEqual([2, 2]);
+    const row = (p: ReturnType<typeof readPng>, y: number) =>
+      [...p.raw.subarray(y * (p.w + 1) + 1, (y + 1) * (p.w + 1))].reduce((a, b) => a + b, 0);
+    expect(row(fire, 1)).toBeGreaterThan(row(fire, 0));
+    // without pixels in the package (was "cut off"): the size the engine draws it at
+    const flame = readPng(assets.texture('Mine.Flame'));
+    expect([flame.w, flame.h]).toEqual([32, 16]);
+    expect(row(flame, 15)).toBeGreaterThan(row(flame, 0));
+    expect([...flame.raw].filter((v, i) => i % 33 !== 0 && v === 0)).toEqual([]);
+    const pool = readPng(assets.texture('Mine.Pool'));
+    expect([pool.w, pool.h]).toEqual([8, 8]);
+    expect(new Set(pool.raw).size).toBeGreaterThan(3);
   });
 
   it('writes RGBA PNGs and stamps the installation', () => {

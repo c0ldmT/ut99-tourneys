@@ -322,6 +322,8 @@ export function readTexture(pkg: PackageFile, o: PackageObject): Buffer {
     },
     16,
   );
+  const fractal = FRACTAL_CLASSES.has(o.className.toLowerCase());
+  if (fractal && format === TEXF_P8) return fractalTexture(pkg, o, props, mips, r.buf, masked);
   // The largest mip map up to 512 × 512 (bigger ones would be too much for the link).
   const mip = mips.find((m) => m.w > 0 && m.h > 0 && m.w <= MAX_TEXTURE && m.h <= MAX_TEXTURE);
   if (!mip) throw new MissingAsset(`texture ${o.name} has no image up to ${MAX_TEXTURE} px`);
@@ -333,15 +335,7 @@ export function readTexture(pkg: PackageFile, o: PackageObject): Buffer {
     const pal = palRef > 0 ? pkg.objects[palRef - 1] : undefined;
     if (!pal) throw new Error(`texture ${o.name} has no palette`);
     const colors = readPalette(pkg, pal);
-    let pixels = data.subarray(0, w * h);
-    // Fire and water textures are drawn while the game runs; what the package keeps is mostly
-    // dark. A colour from the middle of their palette shows what they are (live map, 345).
-    if (FRACTAL_CLASSES.has(o.className.toLowerCase())) {
-      let sum = 0;
-      for (const v of pixels) sum += v;
-      if (sum < pixels.length * 16) pixels = Buffer.alloc(w * h, FRACTAL_FILL);
-    }
-    return encodePng(w, h, { palette: colors, masked }, pixels);
+    return encodePng(w, h, { palette: colors, masked }, data.subarray(0, w * h));
   }
   if (format === TEXF_RGBA8) {
     if (data.length < w * h * 4) throw new Error(`texture ${o.name} is cut off`);
@@ -374,6 +368,84 @@ const FRACTAL_CLASSES = new Set([
 const TEXTURE_CLASSES = new Set(['texture', 'scriptedtexture', ...FRACTAL_CLASSES]);
 /** Palette index for a fractal texture without a picture: the middle of its colour ramp. */
 const FRACTAL_FILL = 160;
+/** A fractal texture drawn here is at most this big (it is a stand-in, not the real thing). */
+const FRACTAL_MAX = 128;
+
+/**
+ * Fire, water and other fractal textures (decisions 345, 358): the engine draws them while the
+ * game runs (from `UClamp` × `VClamp`, SurrealEngine `UFractalTexture::Load`); what the package
+ * keeps is a dark starting state or nothing at all ("cut off" before). A still picture in the
+ * texture's own palette stands in: fire glows up from the bottom, water ripples, the rest is
+ * the middle of the ramp with a little grain. A package picture with something on it is kept.
+ */
+function fractalTexture(
+  pkg: PackageFile,
+  o: PackageObject,
+  props: Map<string, PropertyValue>,
+  mips: { start: number; n: number; w: number; h: number }[],
+  buf: Buffer,
+  masked: boolean,
+): Buffer {
+  const palRef = num(props.get('Palette'));
+  const pal = palRef > 0 ? pkg.objects[palRef - 1] : undefined;
+  const colors = pal ? readPalette(pkg, pal) : greyRamp();
+  const mip = mips.find((m) => m.w > 0 && m.h > 0 && m.w <= MAX_TEXTURE && m.h <= MAX_TEXTURE);
+  if (mip && mip.n >= mip.w * mip.h) {
+    const px = buf.subarray(mip.start, mip.start + mip.w * mip.h);
+    let sum = 0;
+    for (const v of px) sum += v;
+    if (sum >= px.length * 16) return encodePng(mip.w, mip.h, { palette: colors, masked }, px);
+  }
+  const size = (clamp: string, own: string, m?: number) =>
+    Math.min(FRACTAL_MAX, Math.max(1, num(props.get(clamp)) || m || num(props.get(own)) || 64));
+  const w = size('UClamp', 'USize', mip?.w);
+  const h = size('VClamp', 'VSize', mip?.h);
+  return encodePng(w, h, { palette: colors, masked }, fractalPixels(o.className, w, h));
+}
+
+/** A grey ramp, for a fractal texture without its palette. */
+function greyRamp(): Buffer {
+  const out = Buffer.alloc(256 * 4);
+  for (let i = 0; i < 256; i++) out.fill(i, i * 4, i * 4 + 3);
+  return out;
+}
+
+/** Smooth grain in 0..1 (cells of 8 pixels, the same every time). */
+function grain(x: number, y: number): number {
+  const at = (i: number, j: number) => {
+    const n = Math.imul(i * 374761393 + j * 668265263, 1274126177) >>> 0;
+    return ((n ^ (n >>> 13)) & 1023) / 1023;
+  };
+  const gx = x / 8;
+  const gy = y / 8;
+  const i = Math.floor(gx);
+  const j = Math.floor(gy);
+  const fx = gx - i;
+  const fy = gy - j;
+  const top = at(i, j) * (1 - fx) + at(i + 1, j) * fx;
+  const bottom = at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx;
+  return top * (1 - fy) + bottom * fy;
+}
+
+/** Palette indices of the stand-in picture (index 0 is left out: transparent when masked). */
+export function fractalPixels(className: string, w: number, h: number): Buffer {
+  const kind = className.toLowerCase();
+  const out = Buffer.alloc(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let v: number;
+      if (kind === 'firetexture') {
+        // hot at the bottom, flickering tongues upwards
+        const up = h > 1 ? 1 - y / (h - 1) : 0.5;
+        v = 235 - up * 190 + (grain(x, y * 0.5) - 0.5) * 90;
+      } else if (kind === 'watertexture' || kind === 'wavetexture') {
+        const a = (x / w) * Math.PI * 4 + Math.sin((y / h) * Math.PI * 2) * 2;
+        v = 140 + Math.sin(a) * 40 + (grain(x, y) - 0.5) * 30;
+      } else v = FRACTAL_FILL + (grain(x, y) - 0.5) * 40;
+      out[y * w + x] = Math.max(1, Math.min(255, Math.round(v)));
+    }
+  return out;
+}
 
 function readPalette(pkg: PackageFile, o: PackageObject): Buffer {
   const { r } = pkg.readObject(o);

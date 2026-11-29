@@ -272,6 +272,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Live map in 3D: fire, water and other textures the engine draws while the game runs show as still pictures in their colours instead of failing with 404 (`cut off`), also as model skins (decision 358).
 - Live map on phones: the players to follow scroll inside the card instead of pushing the page wide; the followed name in 3D ends with an ellipsis (decision 357).
 - Live map: after a live game its replay follows at once in the same view (3D with textures and models, no reload); tracks are stored when the game ends, textures share one URL live and in the replay, a stored track is no longer unpacked for each texture (decision 356).
 - Live map stutter: positions play on the bridge's timeline behind a buffer that follows the measured jitter and catches up by itself (no reload); a silent stream is opened again; streams that fall behind skip old positions; dead players' 3D figures are reused instead of rebuilt each life (decision 350).
