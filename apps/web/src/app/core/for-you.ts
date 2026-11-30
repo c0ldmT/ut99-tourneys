@@ -98,7 +98,14 @@ export function forYou(hub: UdtHub): ForYouItem[] {
       urgent: false,
       title: 'udt.fd.cup',
       params: { name: cup.name },
-      sub: cup.at ? { key: 'udt.fd.cupAt', params: { at: cup.at } } : null,
+      // Decision 393: a cup with more players than places says so (the draw gives the places).
+      sub: cup.humans
+        ? cup.at
+          ? { key: 'udt.fd.cupAtCrowd', params: { at: cup.at, n: cup.humans, size: cup.size ?? 0 } }
+          : { key: 'udt.fd.cupCrowd', params: { n: cup.humans, size: cup.size ?? 0 } }
+        : cup.at
+          ? { key: 'udt.fd.cupAt', params: { at: cup.at } }
+          : null,
       action: 'udt.fd.go.cup',
       link: '/udt/events',
     });

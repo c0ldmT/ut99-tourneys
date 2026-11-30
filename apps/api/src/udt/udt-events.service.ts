@@ -741,9 +741,29 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       open: coming.filter((t) => t.phase === 'draft' && t.registrationOpen).length,
       entered: coming.filter((t) => mine.has(t.id)).length,
       next: next
-        ? { id: next.id, name: next.name, at: next.scheduledAt, entered: mine.has(next.id) }
+        ? {
+            id: next.id,
+            name: next.name,
+            at: next.scheduledAt,
+            entered: mine.has(next.id),
+            ...this.crowdOf(next),
+          }
         : null,
     };
+  }
+
+  /**
+   * Decision 393: players' entries and places of an open cup when more players entered than
+   * there are places (the hub says so on its card); nothing otherwise.
+   */
+  private crowdOf(t: { id: string; phase: string }): { humans?: number; size?: number } {
+    if (t.phase !== 'draft') return {};
+    const row = this.tournaments.get(t.id);
+    if (!row) return {};
+    const size = this.settingsOf(row).size;
+    const ai = this.udt.aiIds();
+    const humans = this.entries(t.id).filter((u) => !ai.has(u)).length;
+    return humans > size ? { humans, size } : {};
   }
 
   private entries(tournamentId: string): string[] {
@@ -1369,7 +1389,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
   myBots(
     t: TournamentRow,
     userId: string,
-  ): { names: string[]; ids: string[]; picked: boolean; tired: string[] } | null {
+  ): {
+    names: string[];
+    ids: string[];
+    picked: boolean;
+    tired: string[];
+    /** Decision 393: where the team stands if the cup were drawn now (only with more players than places). */
+    standing?: { rank: number; inNow: boolean; size: number };
+  } | null {
     const rules = this.rules(t);
     const season = this.udt.seasonNumber();
     if (t.kind !== 'udt' || rules.league || rules.challenge || season === null) return null;
@@ -1378,14 +1405,24 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     if (!team) return null;
     const picks = this.picksOf(userId, cupRef(t.id));
     if (t.phase === 'draft') {
-      if (!rules.finale && !this.entries(t.id).includes(userId)) return null;
-      const l = this.lineup(userId, this.settingsOf(t), rules, undefined, undefined, picks);
+      const all = this.entries(t.id);
+      if (!rules.finale && !all.includes(userId)) return null;
+      const s = this.settingsOf(t);
+      const l = this.lineup(userId, s, rules, undefined, undefined, picks);
       const tiredBelow = this.udt.clubFx(season, userId).tiredBelow;
+      // Decision 393: the standing only where more players entered than there are places.
+      const ai = this.udt.aiIds();
+      const humans = all.filter((u) => !ai.has(u));
+      const rank =
+        !rules.finale && humans.length > s.size
+          ? this.queue(t.id, humans, () => this.standing(season)).indexOf(userId) + 1
+          : 0;
       return {
         names: l.bots.map((b) => b.name),
         ids: l.bots.map((b) => b.botId),
         picked: !!picks,
         tired: l.bots.filter((b) => b.stamina < tiredBelow).map((b) => b.name),
+        ...(rank ? { standing: { rank, inNow: rank <= s.size, size: s.size } } : {}),
       };
     }
     const e = this.log.projection(t.id)?.entrants[udtEntrantId(userId)];

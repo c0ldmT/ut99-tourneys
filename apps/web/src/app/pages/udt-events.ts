@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { UdtPickDialog } from '../components/udt-pick-dialog';
+import { UdtDrawHelp } from '../components/udt-draw-help';
 import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { Auth } from '../core/auth';
@@ -19,7 +20,7 @@ import { UdtNav } from '../core/udt';
 /** Dream Team tournaments: sign the team up, see which lineup would play (and why not). */
 @Component({
   selector: 'app-udt-events',
-  imports: [Guide, RouterLink, TPipe, NeuroPipe, UdtNav, UdtPickDialog],
+  imports: [Guide, RouterLink, TPipe, NeuroPipe, UdtNav, UdtPickDialog, UdtDrawHelp],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <udt-nav (changed)="load()" />
@@ -53,7 +54,12 @@ import { UdtNav } from '../core/udt';
               <a [routerLink]="['/t', e.id]" class="disp name">{{ e.name }}</a>
               <div class="muted small">
                 {{ e.teamSize === 1 ? '1v1' : e.teamSize + 'v' + e.teamSize }} ·
-                {{ e.game === 'mh' ? 'Monster Hunt' : 'Deathmatch' }} · {{ e.entries }}/{{ e.size }}
+                {{ e.game === 'mh' ? 'Monster Hunt' : 'Deathmatch' }} ·
+                @if (crowded(e)) {
+                  {{ 'udt.draw.crowd' | t: { n: e.humans ?? 0, size: e.size } }}
+                } @else {
+                  {{ e.entries }}/{{ e.size }}
+                }
                 @if (e.aiEntries) {
                   ({{ 'udt.events.aiIn' | t: { n: e.aiEntries } }})
                 }
@@ -95,6 +101,29 @@ import { UdtNav } from '../core/udt';
               <span class="udt-mark own">{{ 'udt.events.entered' | t }}</span>
             }
           </div>
+          @if (crowded(e) && e.forecast; as f) {
+            <!-- Decision 393: the standing of a cup with more players than places, the rule behind "?". -->
+            <div class="draw">
+              <span class="dchip" [class.in]="f.inNow">{{
+                f.inNow
+                  ? ('udt.draw.in' | t: { n: f.rank, size: e.size })
+                  : ('udt.draw.wait' | t: { n: f.rank - e.size })
+              }}</span>
+              <udt-draw-help />
+              <p class="small muted">
+                {{ 'udt.draw.inHint' | t }}
+                @if (!f.inNow) {
+                  {{ 'udt.draw.waitHint' | t }}
+                }
+              </p>
+            </div>
+          } @else if (e.missed) {
+            <div class="draw">
+              <span class="dchip out">{{ 'udt.draw.missed' | t }}</span>
+              <udt-draw-help />
+              <p class="small muted">{{ 'udt.draw.missedHint' | t }}</p>
+            </div>
+          }
           @if (e.qualified; as q) {
             <p class="small muted">
               {{ 'udt.events.qualified' | t: { n: q.length } }}
@@ -198,6 +227,16 @@ import { UdtNav } from '../core/udt';
     .ev.done {
       opacity: 0.7;
     }
+    .draw {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 6px;
+    }
+    .draw p {
+      flex-basis: 100%;
+      margin: 2px 0 0;
+    }
     .between {
       justify-content: space-between;
       align-items: flex-start;
@@ -265,6 +304,11 @@ export class UdtEventsPage {
       this.autoEnter.set(!!r.team.autoEnter);
       this.events.set(r.events);
     });
+  }
+
+  /** Decision 393: more players entered than there are places (the standing shows). */
+  protected crowded(e: UdtEvent): boolean {
+    return e.phase === 'draft' && (e.humans ?? 0) > e.size;
   }
 
   protected when(iso: string) {

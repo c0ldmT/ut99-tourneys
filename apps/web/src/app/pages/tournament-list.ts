@@ -470,6 +470,14 @@ function storedFilter(): TournamentFilter {
                         'udt.pick.tired' | t: { n: mb.tired.length }
                       }}</span>
                     }
+                    @if (mb.standing; as f) {
+                      <!-- Decision 393: the standing in a cup with more players than places. -->
+                      <span class="dchip" [class.in]="f.inNow">{{
+                        f.inNow
+                          ? ('udt.draw.in' | t: { n: f.rank, size: f.size })
+                          : ('udt.draw.wait' | t: { n: f.rank - f.size })
+                      }}</span>
+                    }
                     @if (t.phase === 'draft') {
                       <button type="button" class="link small pick" (click)="pick(t, mb)">
                         {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}

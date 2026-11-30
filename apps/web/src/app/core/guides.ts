@@ -108,6 +108,7 @@ export const GUIDES = {
     more: [
       { id: 'auto', title: 'guide.cups.mAuto', paras: [p('udt.events.autoHint')] },
       { id: 'limits', title: 'guide.cups.mLimits', paras: [p('guide.cups.mLimitsd')] },
+      { id: 'draw', title: 'guide.cups.mDraw', paras: [p('guide.cups.mDrawd')] },
     ],
   },
   market: {

@@ -31,6 +31,7 @@ import { SeedingEditor } from '../components/seeding-editor';
 import { TeamPanel } from '../components/team-panel';
 import { TeamRoster } from '../components/team-roster';
 import { UdtPickDialog } from '../components/udt-pick-dialog';
+import { UdtDrawHelp } from '../components/udt-draw-help';
 import { UdtCupAnalysisCard } from '../components/udt-cup-analysis';
 import { Api } from '../core/api';
 import { Toasts } from '../core/toast';
@@ -79,6 +80,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     UdtMark,
     NeuroPipe,
     UdtPickDialog,
+    UdtDrawHelp,
     UdtCupAnalysisCard,
   ],
   providers: [TournamentStream],
@@ -304,6 +306,23 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               <p class="muted small">
                 {{ 'tp.udtRegistered' | t: { n: t.registrations.length, size: t.settings.size } }}
               </p>
+              @if (t.signup?.myBots?.standing; as f) {
+                <!-- Decision 393: the standing in a cup with more players than places. -->
+                <div class="draw">
+                  <span class="dchip" [class.in]="f.inNow">{{
+                    f.inNow
+                      ? ('udt.draw.in' | t: { n: f.rank, size: f.size })
+                      : ('udt.draw.wait' | t: { n: f.rank - f.size })
+                  }}</span>
+                  <udt-draw-help />
+                  <p class="small muted">
+                    {{ 'udt.draw.inHint' | t }}
+                    @if (!f.inNow) {
+                      {{ 'udt.draw.waitHint' | t }}
+                    }
+                  </p>
+                </div>
+              }
               @if (
                 !t.me.registered && t.registrations.length >= t.settings.size && aiTeams(t) > 0
               ) {
@@ -348,9 +367,8 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                     <a class="btn" routerLink="/udt/team">{{ 'tp.udtLineup' | t }}</a>
                   }
                 </div>
-              } @else if (
-                t.registrationOpen && (t.registrations.length < t.settings.size || aiTeams(t) > 0)
-              ) {
+              } @else if (t.registrationOpen) {
+                <!-- Decision 392: players may enter a full cup, the draw gives the places. -->
                 <div class="row">
                   <button class="primary udt" (click)="act(api.register(t.id))" [disabled]="busy()">
                     {{ 'tp.udtEnter' | t }}
@@ -825,20 +843,35 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
 
       @if (t.phase === 'draft' && (!teamMode() || udtMode()) && !t.udt?.finale && !leagueMode()) {
         <div class="card">
-          <h2>
+          <h2 class="regs">
             {{ (udtMode() ? 'tp.udtTeams' : 'tp.players') | t }} ({{ t.registrations.length }})
+            @if (drawLine(t) > 0) {
+              <udt-draw-help />
+            }
           </h2>
           @if (!t.registrations.length) {
             <p class="muted">{{ (udtMode() ? 'tp.udtNoTeams' : 'tp.noPlayers') | t }}</p>
           }
-          <ul class="players">
-            @for (r of t.registrations; track r.userId) {
-              <li>
+          <ul class="players" [class.drawn]="drawLine(t) > 0">
+            @for (r of t.registrations; track r.userId; let i = $index) {
+              @if (i === drawLine(t)) {
+                <!-- Decision 393: players below the line wait (a draw now gives them no place). -->
+                <li class="dline" aria-hidden="true">
+                  <span>{{ 'udt.draw.line' | t }}</span>
+                </li>
+              }
+              <li [class.wait]="r.inNow === false">
                 @if (r.label) {
                   <b>{{ r.label }}</b
                   ><span class="muted small">&nbsp;· {{ r.displayName }}</span>
+                  @if (r.inNow) {
+                    <span class="dchip in sm">{{ 'udt.draw.inShort' | t }}</span>
+                  }
                   @if (r.ai) {
                     <span class="udt-mark" style="margin-left: 6px">{{ 'udt.ai' | t }}</span>
+                    @if (drawLine(t) > 0) {
+                      <span class="muted small">&nbsp;{{ 'udt.draw.aiFills' | t }}</span>
+                    }
                   }
                 } @else {
                   {{ r.displayName }}
@@ -1381,6 +1414,41 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       columns: 3 180px;
       padding-left: 18px;
     }
+    .players.drawn {
+      columns: auto;
+    }
+    .players .wait {
+      color: var(--text-2);
+    }
+    .dline {
+      list-style: none;
+      margin: 6px 0 6px -18px;
+      border-top: 1px dashed var(--line);
+      color: var(--muted);
+      font-size: var(--fs-xs);
+      text-transform: uppercase;
+    }
+    .dchip.sm {
+      min-height: 0;
+      margin-left: 6px;
+      padding: 0 8px;
+      font-size: var(--fs-2xs);
+    }
+    .draw {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 6px;
+    }
+    .draw p {
+      flex-basis: 100%;
+      margin: 2px 0 0;
+    }
+    h2.regs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
     tr.me td {
       background: var(--me-bg);
     }
@@ -1687,6 +1755,14 @@ export class TournamentPage {
 
   protected humanTeams(t: TournamentDetail): number {
     return t.registrations.filter((r) => !r.ai).length;
+  }
+
+  /**
+   * Decision 393: index of the first player a draw now leaves out (the "next in line" line of
+   * the list); -1 when every player has a place.
+   */
+  protected drawLine(t: TournamentDetail): number {
+    return t.registrations.findIndex((r) => r.inNow === false);
   }
 
   protected aiTeams(t: TournamentDetail): number {

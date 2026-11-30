@@ -112,7 +112,15 @@ export interface UdtHub {
     live: boolean;
     open: number;
     entered: number;
-    next: { id: string; name: string; at: string | null; entered: boolean } | null;
+    next: {
+      id: string;
+      name: string;
+      at: string | null;
+      entered: boolean;
+      /** Decision 393: players' entries and places when more players entered than fit. */
+      humans?: number;
+      size?: number;
+    } | null;
   } | null;
   transfers: { tradesIn: number; marketAt: string | null };
   /** The challenges area (decision 337); null while they are off. */
@@ -669,6 +677,8 @@ export interface TournamentDetail {
     label?: string;
     /** Dream Team: an AI manager's team. */
     ai?: boolean;
+    /** Decision 392: before the draw of a cup, whether a draw now gives the player a place. */
+    inNow?: boolean;
     userId: string;
     displayName: string;
     avatar: string | null;
@@ -1994,7 +2004,13 @@ export interface UdtEvent {
   entries: number;
   /** AI teams among the entries (they make room for humans). */
   aiEntries?: number;
+  /** Decision 392: players' entries (more than `size` may enter, the draw gives the places). */
+  humans?: number;
   entered: boolean;
+  /** Decision 392: the standing now in an open cup (null: not entered or drawn already). */
+  forecast?: { rank: number; inNow: boolean } | null;
+  /** Decision 392: entered, but not drawn (no room at the draw). */
+  missed?: boolean;
   /** Finished: the own team's place (null: not entered or not placed). */
   place?: number | null;
   open: boolean;
@@ -2018,6 +2034,15 @@ export interface MyBots {
   ids: string[];
   picked: boolean;
   tired: string[];
+  /** Decision 393: where the team stands if the cup were drawn now (more players than places). */
+  standing?: DrawStanding;
+}
+
+/** Decision 393: the standing in a cup with more players than places (`rank` > size: waiting). */
+export interface DrawStanding {
+  rank: number;
+  inNow: boolean;
+  size: number;
 }
 
 export interface UdtTableRow {
@@ -2056,6 +2081,8 @@ export interface UdtSettings {
   starterBudget: number;
   starterExtra: number;
   tradeEnabled: boolean;
+  /** Decision 392: places in full cups by the fair share at the draw. */
+  fairDraw?: boolean;
   tradeFeePct: number;
   tradeBalancePct: number;
   tradeLockDays: number;

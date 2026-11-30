@@ -797,7 +797,7 @@ const en = {
   'tp.udtDropped': 'Not in the bracket: {list}.',
   'tp.udtDropped.busy': '{name} (its bots play in {list})',
   'tp.udtDropped.lineup': '{name} (its lineup cannot play)',
-  'tp.udtDropped.full': '{name} (the bracket was full)',
+  'tp.udtDropped.full': '{name} (not drawn)',
   'tp.udtSeed': 'Draw the bracket',
   'tp.udtSeedAgain': 'Draw again',
   'tp.udtSignup': 'Dream Team sign-up',
@@ -805,7 +805,7 @@ const en = {
     'The bracket is full of AI teams: when you enter, the AI team that entered last makes room.',
   'tp.udtHint':
     'Managers enter their Dream Team here or on the Dream Team events page: the lineup plays, you watch and cheer.',
-  'tp.udtRegistered': '{n} of {size} teams in; empty places get free library bots.',
+  'tp.udtRegistered': '{n} teams entered for {size} places; empty places get free library bots.',
   'tp.udtEnter': 'Enter my Dream Team',
   'tp.udtIn': 'Your Dream Team is in.',
   'tp.udtWithdraw': 'Take my team out',
@@ -1633,6 +1633,42 @@ const en = {
     'Extra points: {free} of {extra} left (skill 3 with average values uses the rest)',
   'udt.found.submit': 'Found team',
   'udt.vh.button': 'What the values do',
+  'udt.draw.button': 'How are the places given?',
+  'udt.draw.s1.t': 'Entering is always possible',
+  'udt.draw.s1.d':
+    'Also when more teams entered than there are places. When you enter does not matter.',
+  'udt.draw.s2.t': 'Fair share at the start',
+  'udt.draw.s2.d':
+    'At the start the places go first to the teams that got fewer places this season than their fair share of the cups they entered.',
+  'udt.draw.s3.t': 'Lot and moving up',
+  'udt.draw.s3.d':
+    "With the same standing the cup's lot decides (every cup draws anew). A team that cannot play at the start (bots busy, lineup) is skipped, the next one moves up.",
+  'udt.draw.s4.t': 'Players before AI',
+  'udt.draw.s4.d': 'AI teams only take places no player wants. Free places get library bots.',
+  'udt.draw.example':
+    'Example: 10 teams entered, 8 places. The two left out last time are in this time; two others are further ahead in the next cup.',
+  'udt.draw.new':
+    'New teams start on equal terms: from their first entry they get their fair share.',
+  'udt.draw.in': 'Standing now: in · place {n} of {size}',
+  'udt.draw.inShort': 'in',
+  'udt.draw.wait': 'Standing now: next in line {n}',
+  'udt.draw.missed': 'Not drawn',
+  'udt.draw.inHint': 'The places are given fairly at the start. You need not do anything.',
+  'udt.draw.waitHint': 'If someone drops out before, you move up.',
+  'udt.draw.missedHint':
+    'Others had their turn this time. In the next cup you stand further ahead.',
+  'udt.draw.crowd': '{n} entries · {size} places',
+  'udt.draw.line': 'Next in line',
+  'udt.draw.aiFills': 'fills a free place',
+  'udt.fd.cupCrowd': '{n} entries for {size} places',
+  'udt.fd.cupAtCrowd': 'Starts {when} · {n} entries for {size} places',
+  'udt.settings.cups': 'Cups',
+  'udt.settings.fairDraw': 'Give places fairly',
+  'udt.settings.fairDrawHint':
+    'On: players may enter full cups, the places go at the draw to those furthest behind their fair share (players before AI). Off: first come, first served.',
+  'guide.cups.mDraw': 'Who plays when more want to than there are places?',
+  'guide.cups.mDrawd':
+    "Anyone can enter, also a full cup. At the start the places go first to the teams that got fewer places this season than their fair share; with the same standing the cup's lot decides, and a team that cannot play is skipped. AI teams only take places no player wants. The cup's card shows your standing now; new teams start on equal terms.",
   'udt.vh.lead':
     'Skill and the three values go into every game of the bot. Skill sets how good a bot is; the values tune it within its skill.',
   'udt.vh.skill.t': 'Skill 0–7 (Novice to Godlike)',
@@ -1699,7 +1735,7 @@ const en = {
   'udt.kind.udt_rest': 'Rest with Neuro',
   'udt.events.auto': 'Enter automatically when possible',
   'udt.events.autoHint':
-    'Your team enters every open Dream Team tournament it can play, also while you are away: the right number of bots that can play, within the value cap and star limit. High stakes (ticket) and the finale are left out. A bracket full of AI teams makes room. If your team cannot play a cup yet (too few bots, over the value cap, bots in another cup), it enters as soon as it can while the sign-up is open. A cup you leave by hand stays left.',
+    'Your team enters every open Dream Team tournament it can play, also while you are away: the right number of bots that can play, within the value cap and star limit. High stakes (ticket) and the finale are left out. More teams than places? The places are given fairly at the start, players before AI. If your team cannot play a cup yet (too few bots, over the value cap, bots in another cup), it enters as soon as it can while the sign-up is open. A cup you leave by hand stays left.',
   'udt.staminaHelp.title': 'How stamina works',
   'udt.mhFocus.title': 'Monster Hunt focus',
   'udt.mhFocus.-2': 'Hunter',
@@ -2319,7 +2355,7 @@ const en = {
   'udt.events.place': 'Place {n}',
   'udt.events.plays': 'Would play',
   'udt.events.busyIn':
-    'Your bots play in {list}: drawn now, your team would drop out (one tournament at a time). Automatic sign-up waits until they are free.',
+    'Your bots play in {list}: if they are not free at the start, your team is skipped and the next one moves up (one tournament at a time).',
   'udt.events.enter': 'Sign up',
   'udt.events.leave': 'Withdraw',
   'udt.events.none': 'No Dream Team tournaments yet.',
@@ -5129,7 +5165,7 @@ const de: Record<TKey, string> = {
   'tp.udtDropped': 'Nicht im Bracket: {list}.',
   'tp.udtDropped.busy': '{name} (Bots spielen in {list})',
   'tp.udtDropped.lineup': '{name} (Aufstellung kann nicht spielen)',
-  'tp.udtDropped.full': '{name} (Bracket war voll)',
+  'tp.udtDropped.full': '{name} (nicht ausgelost)',
   'tp.udtSeed': 'Bracket auslosen',
   'tp.udtSeedAgain': 'Neu auslosen',
   'tp.udtSignup': 'Dream-Team-Anmeldung',
@@ -5138,7 +5174,7 @@ const de: Record<TKey, string> = {
   'tp.udtHint':
     'Manager melden hier oder unter Dream Team › Events ihr Dream Team an: Die Aufstellung spielt, du schaust zu und fieberst mit.',
   'tp.udtRegistered':
-    '{n} von {size} Teams angemeldet; freie Plätze bekommen freie Bibliotheks-Bots.',
+    '{n} Teams für {size} Plätze angemeldet; freie Plätze bekommen freie Bibliotheks-Bots.',
   'tp.udtEnter': 'Mein Dream Team anmelden',
   'tp.udtIn': 'Dein Dream Team ist angemeldet.',
   'tp.udtWithdraw': 'Team abmelden',
@@ -5973,6 +6009,43 @@ const de: Record<TKey, string> = {
     'Extrapunkte: {free} von {extra} übrig (Skill 3 mit durchschnittlichen Werten nutzt den Rest)',
   'udt.found.submit': 'Team gründen',
   'udt.vh.button': 'Was die Werte bringen',
+  'udt.draw.button': 'Wie werden die Plätze vergeben?',
+  'udt.draw.s1.t': 'Anmelden geht immer',
+  'udt.draw.s1.d':
+    'Auch wenn mehr Teams angemeldet sind, als Plätze da sind. Wann du dich anmeldest, spielt keine Rolle.',
+  'udt.draw.s2.t': 'Fairer Anteil beim Start',
+  'udt.draw.s2.d':
+    'Beim Start bekommen zuerst die Teams einen Platz, die in dieser Season weniger Plätze bekommen haben, als ihnen bei den Cups, für die sie angemeldet waren, fair zusteht.',
+  'udt.draw.s3.t': 'Los und Nachrücken',
+  'udt.draw.s3.d':
+    'Bei gleichem Stand entscheidet das Los des Cups (jeder Cup lost neu). Wer zum Start nicht spielen kann (Bots belegt, Aufstellung), wird übersprungen – der Nächste rückt nach.',
+  'udt.draw.s4.t': 'Spieler vor KI',
+  'udt.draw.s4.d':
+    'KI-Teams bekommen nur Plätze, die kein Spieler will. Freie Plätze bekommen Bibliotheks-Bots.',
+  'udt.draw.example':
+    'Beispiel: 10 Teams angemeldet, 8 Plätze. Die zwei, die zuletzt draußen waren, sind diesmal dabei; zwei andere stehen beim nächsten Cup weiter vorn.',
+  'udt.draw.new':
+    'Neue Teams starten gleichberechtigt: Ab ihrer ersten Anmeldung bekommen sie ihren fairen Anteil.',
+  'udt.draw.in': 'Stand jetzt: dabei · Platz {n} von {size}',
+  'udt.draw.inShort': 'dabei',
+  'udt.draw.wait': 'Stand jetzt: Nachrücker {n}',
+  'udt.draw.missed': 'Nicht ausgelost',
+  'udt.draw.inHint': 'Die Plätze werden beim Start fair vergeben. Du musst nichts tun.',
+  'udt.draw.waitHint': 'Fällt vorher jemand aus, rückst du nach.',
+  'udt.draw.missedHint':
+    'Diesmal waren andere an der Reihe. Beim nächsten Cup stehst du weiter vorn.',
+  'udt.draw.crowd': '{n} Anmeldungen · {size} Plätze',
+  'udt.draw.line': 'Nachrücker',
+  'udt.draw.aiFills': 'füllt einen freien Platz',
+  'udt.fd.cupCrowd': '{n} Anmeldungen für {size} Plätze',
+  'udt.fd.cupAtCrowd': 'Beginnt {when} · {n} Anmeldungen für {size} Plätze',
+  'udt.settings.cups': 'Cups',
+  'udt.settings.fairDraw': 'Plätze fair vergeben',
+  'udt.settings.fairDrawHint':
+    'An: Spieler können sich auch für volle Cups anmelden, die Plätze gehen bei der Auslosung zuerst an die, die am weitesten hinter ihrem fairen Anteil liegen (Spieler vor KI). Aus: wer zuerst kommt.',
+  'guide.cups.mDraw': 'Wer spielt, wenn mehr wollen, als Plätze da sind?',
+  'guide.cups.mDrawd':
+    'Anmelden kann sich jeder, auch für einen vollen Cup. Beim Start bekommen zuerst die Teams einen Platz, die in dieser Season weniger Plätze bekommen haben, als ihnen fair zusteht; bei gleichem Stand entscheidet das Los des Cups, und wer nicht spielen kann, wird übersprungen. KI-Teams bekommen nur Plätze, die kein Spieler will. Die Karte des Cups zeigt deinen Stand jetzt; neue Teams starten gleichberechtigt.',
   'udt.vh.lead':
     'Skill und die drei Werte gehen in jedes Spiel des Bots ein. Der Skill legt fest, wie gut ein Bot ist; die Werte schärfen ihn innerhalb seiner Stufe nach.',
   'udt.vh.skill.t': 'Skill 0–7 (Novice bis Godlike)',
@@ -6040,7 +6113,7 @@ const de: Record<TKey, string> = {
   'udt.kind.udt_rest': 'Erholung mit Neuro',
   'udt.events.auto': 'Automatisch anmelden, wenn möglich',
   'udt.events.autoHint':
-    'Dein Team meldet sich bei jedem offenen Dream-Team-Turnier an, das es spielen kann – auch wenn du nicht auf der Seite bist: die richtige Zahl spielfähiger Bots, innerhalb von Wertgrenze und Star-Limit. High Stakes (Ticket) und das Finale bleiben außen vor. Ist das Bracket mit KI-Teams voll, machen sie Platz. Kann dein Team einen Cup noch nicht spielen (zu wenige Bots, über der Wertgrenze, Bots in einem anderen Cup), meldet es sich an, sobald es geht – solange die Anmeldung offen ist. Einen Cup, den du selbst verlässt, lässt es aus.',
+    'Dein Team meldet sich bei jedem offenen Dream-Team-Turnier an, das es spielen kann – auch wenn du nicht auf der Seite bist: die richtige Zahl spielfähiger Bots, innerhalb von Wertgrenze und Star-Limit. High Stakes (Ticket) und das Finale bleiben außen vor. Sind mehr Teams angemeldet als Plätze da sind, werden die Plätze beim Start fair vergeben – Spieler vor KI. Kann dein Team einen Cup noch nicht spielen (zu wenige Bots, über der Wertgrenze, Bots in einem anderen Cup), meldet es sich an, sobald es geht – solange die Anmeldung offen ist. Einen Cup, den du selbst verlässt, lässt es aus.',
   'udt.staminaHelp.title': 'So funktioniert Ausdauer',
   'udt.mhFocus.title': 'Monster-Hunt-Fokus',
   'udt.mhFocus.-2': 'Jäger',
@@ -6666,7 +6739,7 @@ const de: Record<TKey, string> = {
   'udt.events.place': 'Platz {n}',
   'udt.events.plays': 'Würde spielen',
   'udt.events.busyIn':
-    'Deine Bots spielen in {list}: Bei einer Auslosung jetzt fiele dein Team raus (ein Turnier gleichzeitig). Die automatische Anmeldung wartet, bis sie frei sind.',
+    'Deine Bots spielen in {list}: Sind sie zum Start nicht frei, wird dein Team übersprungen und der Nächste rückt nach (ein Turnier gleichzeitig).',
   'udt.events.enter': 'Anmelden',
   'udt.events.leave': 'Abmelden',
   'udt.events.none': 'Noch keine Dream-Team-Turniere.',

@@ -278,7 +278,14 @@ export interface SignupProvider {
   mine?(
     t: TournamentRow,
     userId: string,
-  ): { names: string[]; ids: string[]; picked: boolean; tired: string[] } | null;
+  ): {
+    names: string[];
+    ids: string[];
+    picked: boolean;
+    tired: string[];
+    /** Decision 393: the standing in a cup with more players than places. */
+    standing?: { rank: number; inNow: boolean; size: number };
+  } | null;
 }
 
 const TournamentFields = z.object({

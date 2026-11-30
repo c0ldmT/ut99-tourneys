@@ -65,6 +65,12 @@ import { SETTINGS_STYLES, type SettingsForm } from './settings-shared';
           />
         </label>
       </div>
+      <h3>{{ 'udt.settings.cups' | t }}</h3>
+      <label class="switch"
+        ><input type="checkbox" name="fairDraw" [(ngModel)]="fairDraw" /><span class="tr"></span
+        >{{ 'udt.settings.fairDraw' | t }}</label
+      >
+      <p class="small muted">{{ 'udt.settings.fairDrawHint' | t }}</p>
       <h3>{{ 'udt.settings.trade' | t }}</h3>
       <label class="switch"
         ><input type="checkbox" name="tradeOn" [(ngModel)]="trade.tradeEnabled" /><span
@@ -242,6 +248,8 @@ export class SettingsUdt {
   protected udtOffers = 8;
   protected udtBudget = 1500;
   protected udtExtra = 50;
+  /** Decision 393: places in full cups by the fair share (392). */
+  protected fairDraw = true;
   /** Trait report (decision 237): empty = the running season. */
   protected reportSeason: number | null = null;
 
@@ -340,6 +348,7 @@ export class SettingsUdt {
       this.udtOffers = s.udt.offersPerDay;
       this.udtBudget = s.udt.starterBudget;
       this.udtExtra = s.udt.starterExtra ?? 50;
+      this.fairDraw = s.udt.fairDraw ?? true;
       this.trade = pickTrade(s.udt);
       this.ai = pickAi(s.udt);
       // Plain fields (ngModel): without zone.js the view must be told about them.
@@ -358,6 +367,7 @@ export class SettingsUdt {
         offersPerDay: Math.round(Number(this.udtOffers)),
         starterBudget: Math.round(Number(this.udtBudget)),
         starterExtra: Math.max(0, Math.round(Number(this.udtExtra))),
+        fairDraw: this.fairDraw,
         ...Object.fromEntries(
           Object.entries(this.trade).map(([k, v]) => [
             k,

@@ -319,6 +319,19 @@ describe('Unreal Dream Team: events', () => {
       false,
       false,
     ]);
+    // decision 393: the lists and the tournament page carry the standing with the team's bots,
+    // the hub says how many entered for how many places
+    const st = await Promise.all(
+      all.map(
+        async (c) =>
+          ((await c.get('/tournaments')).body as any[]).find((x) => x.id === a).myBots.standing,
+      ),
+    );
+    expect(st.map((x) => x.rank).sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(st.filter((x) => x.inNow).every((x) => x.rank <= 4 && x.size === 4)).toBe(true);
+    const mine = (await mario.get(`/tournaments/${a}`)).body.signup.myBots.standing;
+    expect(mine).toEqual(st[0]);
+    expect((await mario.get('/udt/hub')).body.cups.next).toMatchObject({ humans: 6, size: 4 });
     const seededA = await admin.post(`/tournaments/${a}/seed`, { mode: 'auto', rngSeed: 's' });
     expect(seededA.status, JSON.stringify(seededA.body)).toBe(200);
     const inA = Object.keys(seededA.body.projection.entrants).filter((k) => k.startsWith('udt-'));
