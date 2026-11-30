@@ -59,6 +59,11 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   played; 2D draws a skull and rising numbers, 3D `core/live-gore.ts` bursts the body into UT's gib meshes (or chunks)
   with blood and shows the numbers as sprites.
 
+- Items (decisions 388, 389, mod 0.30.0): `it` lines name an item by its location and say how long until it is back; samples
+  `items`, tracks `items` (changes only). `core/live-pickups.ts` matches them to the map's items and plays them on the
+  timeline; 2D fades taken items (power items with a ring and the seconds), 3D `core/live-pickups-3d.ts` draws UT's
+  pickup meshes (or shapes) and hides taken ones.
+
 ## Removing the experimental mark
 
 Set `SPECTATE_EXPERIMENTAL` in `apps/api/src/spectate/spectate.ts` to `false`. The website config
@@ -79,17 +84,18 @@ Own files (delete):
   `apps/web/src/app/core/live-3d-geometry.ts`, `apps/web/src/app/components/live-map.ts`,
   `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`,
   `apps/web/test/live-3d.test.ts`, `apps/web/src/app/core/live-clock.ts`, `apps/web/test/live-clock.test.ts`, `apps/web/src/app/core/live-effects.ts`, `apps/web/test/live-effects.test.ts`,
-  `apps/web/src/app/core/live-fx.ts`, `apps/web/src/app/core/live-gore.ts`, `apps/web/test/live-fx.test.ts`
+  `apps/web/src/app/core/live-fx.ts`, `apps/web/src/app/core/live-gore.ts`, `apps/web/test/live-fx.test.ts`,
+  `apps/web/src/app/core/live-pickups.ts`, `apps/web/src/app/core/live-pickups-3d.ts`, `apps/web/test/live-pickups.test.ts`
 - `mods/ut99-tournament/Classes/TourneyTracker.uc`
 - this file
 
 Hooks (remove the lines):
 
-- protocol: `index.ts` (export), `mod.ts` (five schemas in the unions), `agent.ts` (`spectateHz`,
+- protocol: `index.ts` (export), `mod.ts` (six schemas in the unions), `agent.ts` (`spectateHz`,
   asset kind `level`, `level` in `asset.data`, `MatchPos`, `anim` of a mesh request; may stay)
 - bridge: `director.ts` (`spectateHz` option, `posBoard`, `setSpectateHz`, `spec` in the snapshot,
   `pp`/`mp` case, `clampHz`, `ms` in the live context), `live-board.ts` (`who`, `ms?`),
-  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh, `bridgeLoad.noteAsset`), `cli.ts` (`level`), `director.ts` also the `pj` and `mv` cases,
+  `website/agent.ts` (`spectateHz` map, `pos` event, `level` asset, `anim` of a mesh, `bridgeLoad.noteAsset`), `cli.ts` (`level`), `director.ts` also the `pj`, `mv` and `it` cases,
   `index.ts` (export), `sim/mod-simulator.ts` (positions), `ut99/look-preview.ts` (textures
   also from Maps, the running animation `pickRun`; may stay), `sim/fake-packages.ts` (struct and string
   properties may stay), `test/harness.ts` (`spectateHz`)

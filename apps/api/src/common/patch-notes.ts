@@ -22,6 +22,23 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 389,
+    date: '2026-11-30',
+    mod: '0.30.0',
+    en: {
+      title: 'Items on the live map',
+      items: [
+        'Live map: taken items fade in 2D; amp, belt, armour and keg show a ring and the seconds until they are back. In 3D the items lie with their UT models and disappear while they are away. Replays show it too.',
+      ],
+    },
+    de: {
+      title: 'Items auf der Live-Karte',
+      items: [
+        'Live-Karte: Genommene Items werden in 2D blass; Amp, Gürtel, Rüstung und Keg zeigen einen Ring und die Sekunden bis zum Respawn. In 3D liegen die Items mit ihren UT-Modellen und fehlen, solange sie weg sind. Auch in der Wiedergabe.',
+      ],
+    },
+  },
+  {
     id: 387,
     date: '2026-11-30',
     en: {

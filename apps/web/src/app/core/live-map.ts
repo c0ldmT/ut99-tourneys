@@ -481,6 +481,11 @@ export interface StoredTrack {
   movers?: [number, ...[string, number, number, number, number, number, number][]][];
   /** Decision 381 (mod 0.29.0): hits, [sec, i, damage, i, damage, …]. */
   damage?: number[][];
+  /**
+   * Decision 388 (mod 0.30.0): items away and back, [sec, x, y, z, back] (back: the sec it lies
+   * there again, 0 there, -1 gone for good).
+   */
+  items?: [number, number, number, number, number][];
 }
 
 /**

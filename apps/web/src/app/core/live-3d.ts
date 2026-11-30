@@ -38,6 +38,8 @@ import type { MeshPreview } from './types';
 import type { Dot, Shot } from './live-map';
 import { Effects3D } from './live-effects';
 import { Gore3D, type GibParts } from './live-gore';
+import type { ItemStates, MapItem } from './live-pickups';
+import { Pickups3D, type PickupParts } from './live-pickups-3d';
 import type { LoadStats } from './live-clock';
 
 /**
@@ -70,6 +72,9 @@ export interface Live3dColors {
   hit: string;
   hitBig: string;
   display: string;
+  /** Decision 388: items, power items. */
+  item: string;
+  power: string;
 }
 
 /** Unreal units: a player's collision cylinder and eye height. */
@@ -230,6 +235,10 @@ export class Live3D {
   gibSource?: (name: string) => Promise<GibParts | null>;
   /** Deaths and hits (decision 382). */
   private readonly gore: Gore3D;
+  /** The map's items (decision 389) and their states for the next frame (null: all there). */
+  private pickups?: Pickups3D;
+  private itemStates: ItemStates | null = null;
+  private itemT = 0;
   /** First person weapons (decision 363): the source, per letter once loaded, the one shown. */
   viewSource?: (code: string) => Promise<ViewParts | null>;
   private readonly views = new Map<string, Promise<ViewModel | null>>();
@@ -292,6 +301,35 @@ export class Live3D {
     this.controls.enabled = false;
   }
 
+  /**
+   * The map's items (decision 389), with UT's pickup meshes from `source` (none: shapes in the
+   * item colours).
+   */
+  setItems(
+    items: readonly MapItem[],
+    source?: (name: string) => Promise<PickupParts | null>,
+  ): void {
+    this.pickups?.dispose();
+    this.pickups = new Pickups3D(
+      this.scene,
+      items,
+      {
+        item: this.colors.item,
+        power: this.colors.power,
+        ink: this.colors.ink,
+        font: this.colors.display,
+      },
+      source,
+      (flags, url) => this.skinMaterial(flags, url),
+    );
+  }
+
+  /** The items' states for the frames from now (`t` ms of their timeline; null: all there). */
+  setItemStates(states: ItemStates | null, t: number): void {
+    this.itemStates = states;
+    this.itemT = t;
+  }
+
   /** A player (monster) died there (decision 382): gibs and blood. */
   death(x: number, y: number, z: number, monster: boolean, boss: boolean): void {
     this.gore.death(x, y, z, monster, boss);
@@ -343,6 +381,7 @@ export class Live3D {
     }
     this.effects.frame(dots, shots, booms, now, dt);
     this.gore.frame(now, dt);
+    this.pickups?.frame(this.itemStates, this.itemT, dt);
     for (const [k, f] of this.figures) {
       if (f.seen === now) continue;
       // dead or gone: hidden, and dropped only after a while (a respawn takes it again)
@@ -463,6 +502,7 @@ export class Live3D {
     for (const g of [this.bodyGeo, this.visorGeo, this.flashGeo, this.ballGeo]) g.dispose();
     this.effects.dispose();
     this.gore.dispose();
+    this.pickups?.dispose();
     this.renderer.dispose();
   }
 

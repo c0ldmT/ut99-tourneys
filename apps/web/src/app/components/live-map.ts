@@ -21,9 +21,7 @@ import {
   dotsOf,
   fit,
   heightOf,
-  ITEM_KINDS,
   mapGeometry,
-  POWER_KINDS,
   addMovers,
   moversAt,
   moverShapes,
@@ -54,6 +52,17 @@ import type {
   ViewParts,
 } from '../core/live-3d';
 import { LiveClock, LiveDiag } from '../core/live-clock';
+import {
+  awayFor,
+  itemEvents,
+  itemsAt,
+  LiveItems,
+  mapItems,
+  trackItemEvents,
+  type ItemEvent,
+  type ItemStates,
+  type MapItem,
+} from '../core/live-pickups';
 import { DEATH_MS, fade, FxTracker, HIT_MS, trackHits } from '../core/live-fx';
 import {
   BEAM_PLAIN,
@@ -356,11 +365,17 @@ interface Colors {
               }
               @if (view() === '2d') {
                 <span><i class="sw it"></i>{{ 'lmap.items' | t }}</span>
+                @if (itemsKnown()) {
+                  <span>{{ 'lmap.itemsAway' | t }}</span>
+                }
                 @if (hasMovers()) {
                   <span><i class="sw mv"></i>{{ 'lmap.movers' | t }}</span>
                 }
               } @else {
                 <span>{{ (cam() === 'free' ? 'lmap.freeHint' : 'lmap.simple') | t }}</span>
+                @if (itemsKnown()) {
+                  <span>{{ 'lmap.itemsAway3d' | t }}</span>
+                }
               }
               @if (live() && delayed() && delaySec()) {
                 <span>{{ 'lmap.delayed' | t: { n: delaySec() } }}</span>
@@ -674,6 +689,14 @@ export class LiveMap {
   /** Lifts and doors (decision 349) live; of the stored track in a replay (decision 351). */
   private moverTrack: MoverTrack = new Map();
   private replayMovers: MoverTrack = new Map();
+  /** The map's items (decision 389), live whether they lie there, in a replay from the track. */
+  private items: MapItem[] = [];
+  private liveItems = new LiveItems();
+  private itemCache = new Map<string, number>();
+  private replayItems: ItemEvent[] = [];
+  private rings = new Map<number, { back: number; total: number }>();
+  /** The mod sends which items are away (mod 0.30.0): the legend says how they look. */
+  protected readonly itemsKnown = signal(false);
   private source?: EventSource;
   private frame = 0;
   private lastFrame = 0;
@@ -772,6 +795,10 @@ export class LiveMap {
     this.hitT = Number.NEGATIVE_INFINITY;
     this.shotSample = undefined;
     this.replayMovers = new Map();
+    this.liveItems = new LiveItems();
+    this.itemCache = new Map();
+    this.replayItems = [];
+    this.itemsKnown.set(false);
     this.liveClock = new LiveClock();
     this.diag = new LiveDiag(performance.now());
     this.moverTrack = new Map();
@@ -807,6 +834,8 @@ export class LiveMap {
         this.sec.set(0);
         if (level) this.setLevel(level);
         this.replayMovers = trackMovers(tr, (name) => this.moverStart(name));
+        this.replayItems = trackItemEvents(tr, this.items);
+        this.itemsKnown.set(this.replayItems.length > 0);
       } else {
         const level = await this.api.spectateLevel(id, match, undefined, undefined, game ?? 0);
         if (gen !== this.loadGen) return;
@@ -821,6 +850,8 @@ export class LiveMap {
 
   private setLevel(level: LevelPreview): void {
     this.level = level;
+    this.items = mapItems(level.actors);
+    this.itemCache = new Map();
     this.close3d();
     const g = mapGeometry(level);
     this.geo.set(g);
@@ -858,7 +889,11 @@ export class LiveMap {
         if (reset) {
           this.samples = [];
           this.moverTrack = new Map();
+          this.liveItems.reset();
         }
+        // items away and back (mod 0.30.0, decision 389)
+        this.liveItems.push(itemEvents(this.items, t, s.items, this.itemCache), !!s.items);
+        if (this.liveItems.known && !this.itemsKnown()) this.itemsKnown.set(true);
         const prevT = this.samples.at(-1)?.t ?? 0;
         const sample = { t, dots: dotsOf(s), ...(s.shots ? { shots: s.shots } : {}) };
         // in order of the timeline (a late one goes where it belongs)
@@ -968,9 +1003,13 @@ export class LiveMap {
           hit: v('--neuro-text'),
           hitBig: v('--danger'),
           display: v('--font-display') || cs.fontFamily,
+          item: v('--neuro'),
+          power: v('--neuro-text'),
         },
         this.lighting(),
       );
+      // the map's items with UT's pickup meshes (decision 389)
+      this.l3.setItems(this.items, (name) => this.gibOf(name));
       this.l3.sideA = this.sides()[0]?.id ?? '';
       this.l3.setCamera(this.cam(), this.target());
       // UT models (decision 344): the bots' looks of the tournament, players the standard one
@@ -1029,7 +1068,7 @@ export class LiveMap {
     return { mesh, slots: textureUrls(mesh.textures), scale: w[1] };
   }
 
-  /** A gib mesh of UT (decision 382) with its own textures. */
+  /** A gib (decision 382) or pickup mesh (decision 389) of UT with its own textures. */
   private async gibOf(name: string) {
     const mesh = await namedMesh(this.api, name, 'idle');
     return { mesh, slots: textureUrls(mesh.textures) };
@@ -1242,6 +1281,7 @@ export class LiveMap {
     const X = (x: number) => x * tf.scale + tf.ox;
     const Y = (y: number) => y * tf.scale + tf.oy;
     const r = Math.max(4, Math.min(9, 40 * tf.scale));
+    this.drawItems(ctx, X, Y, tf.scale, c);
     this.drawMovers(ctx, g, X, Y, c);
     const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
@@ -1524,6 +1564,8 @@ export class LiveMap {
     const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
     this.l3.setMovers(this.moversNow());
+    const items = this.itemStatesNow();
+    this.l3.setItemStates(items.states, items.t);
     const shots = this.shotsNow(dots);
     const ev = this.fxFrame(dots, now);
     for (const d of ev.deaths) this.l3.death(d.x, d.y, d.z, d.monster, d.boss);
@@ -1556,7 +1598,88 @@ export class LiveMap {
     }
   }
 
-  /** Floors and items, drawn once per size (the dots move over them). */
+  /** Every item's state now (decision 389); null: the mod sent none, all lie there. */
+  private itemStatesNow(): { states: ItemStates | null; t: number } {
+    if (this.live())
+      return this.liveItems.known
+        ? { states: this.liveItems.at(this.playT), t: this.playT }
+        : { states: null, t: 0 };
+    const t = this.sec() * 1000;
+    return { states: this.replayItems.length ? itemsAt(this.replayItems, t) : null, t };
+  }
+
+  /**
+   * The items (2D): a square, power items with a frame; one that was taken faded, power items
+   * then with a ring running out and the seconds until they are back (decision 389); gone for
+   * good not at all. Ammo is left out (too many to read).
+   */
+  private drawItems(
+    ctx: CanvasRenderingContext2D,
+    X: (x: number) => number,
+    Y: (y: number) => number,
+    scale: number,
+    c: Colors,
+  ): void {
+    const { states, t } = this.itemStatesNow();
+    const s = Math.max(3, Math.min(6, 24 * scale));
+    ctx.font = `700 10px ${c.font}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    this.items.forEach((it, i) => {
+      if (it.ammo) return;
+      const away = states ? awayFor(states, i, t) : 0;
+      if (away < 0) return;
+      const x = X(it.x);
+      const y = Y(it.y);
+      ctx.fillStyle = it.power ? c.power : c.item;
+      ctx.globalAlpha = away > 0 ? 0.2 : it.power ? 0.95 : 0.55;
+      ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      if (it.power && away === 0) {
+        ctx.strokeStyle = c.power;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - s, y - s, s * 2, s * 2);
+      }
+      ctx.globalAlpha = 1;
+      if (!it.power || away <= 0) return;
+      // the ring runs out until it is back (UT's respawn times: at most 2 minutes)
+      const total = this.ringTotal(i, states?.get(i) ?? 0, away, RESPAWN_GUESS[it.kind] ?? 30);
+      const r = Math.max(8, s + 4);
+      // the whole ring faint, the time left bright
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.strokeStyle = c.power;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * (away / total));
+      ctx.strokeStyle = c.power;
+      ctx.globalAlpha = 0.9;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      const label = String(Math.ceil(away));
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = c.ink;
+      ctx.strokeText(label, x, y + r + 8);
+      ctx.fillStyle = c.power;
+      ctx.fillText(label, x, y + r + 8);
+    });
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  /**
+   * The full ring of an item that is away: the time it had when first seen away, if that was
+   * about when it was taken (game speed may make it shorter than UT's default); seen later (a
+   * viewer who just came, a seek), UT's default.
+   */
+  private ringTotal(i: number, back: number, away: number, guess: number): number {
+    let r = this.rings.get(i);
+    if (r?.back !== back)
+      this.rings.set(i, (r = { back, total: away >= guess * 0.75 ? away : guess }));
+    return Math.max(r.total, away);
+  }
+
+  /** Floors and walls, drawn once per size (the items and dots are drawn over them). */
   private floors(
     g: MapGeometry,
     tf: { scale: number; ox: number; oy: number },
@@ -1606,22 +1729,6 @@ export class LiveMap {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    const s = Math.max(3, Math.min(6, 24 * tf.scale));
-    for (const a of g.actors) {
-      if (!ITEM_KINDS.has(a.kind)) continue;
-      const x = a.x * tf.scale + tf.ox;
-      const y = a.y * tf.scale + tf.oy;
-      const power = POWER_KINDS.has(a.kind);
-      ctx.fillStyle = power ? c.power : c.item;
-      ctx.globalAlpha = power ? 0.95 : 0.55;
-      ctx.fillRect(x - s / 2, y - s / 2, s, s);
-      if (power) {
-        ctx.strokeStyle = c.power;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x - s, y - s, s * 2, s * 2);
-      }
-      ctx.globalAlpha = 1;
-    }
     this.floorsCache = { key, canvas };
     return canvas;
   }
@@ -1652,6 +1759,16 @@ export class LiveMap {
     };
   }
 }
+
+/** UT's respawn times of the power items (seconds), for their ring when the start was missed. */
+const RESPAWN_GUESS: Record<string, number> = {
+  amp: 120,
+  invis: 120,
+  belt: 60,
+  keg: 100,
+  redeemer: 60,
+  armor: 30,
+};
 
 /** Meshes by name (decisions 353, 354), shared by every live map of the page. */
 const NAMED = new Map<string, Promise<MeshPreview>>();
