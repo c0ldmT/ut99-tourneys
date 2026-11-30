@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 380,
+    date: '2026-11-30',
+    en: {
+      title: 'Cup live page, match statistics',
+      items: [
+        'The box to join the server now sits right under the live match, for every server and with all hints (Linux, token); the second box on the right is gone.',
+        'The bets of the match shown get a card of their own under it: full names, the biggest bets first, all of them on demand.',
+        'After a game the statistics are a table per team: frags, share, headshots, spree, multi kills and damage; weapon, first blood and items under the name.',
+        'My team: the lineup comes first, the stamina right below it.',
+      ],
+    },
+    de: {
+      title: 'Cup-Live-Seite, Spielstatistik',
+      items: [
+        'Der Kasten zum Verbinden steht jetzt direkt unter dem Live-Match, für jeden Server und mit allen Hinweisen (Linux, Token); der zweite Kasten rechts ist weg.',
+        'Die Wetten des gezeigten Matches bekommen darunter eine eigene Karte: volle Namen, die größten Einsätze zuerst, alle auf Wunsch.',
+        'Nach einem Spiel ist die Statistik eine Tabelle je Team: Frags, Anteil, Headshots, Serie, Multikills und Schaden; Waffe, First Blood und Items unter dem Namen.',
+        'Mein Team: Die Aufstellung kommt zuerst, die Ausdauer direkt darunter.',
+      ],
+    },
+  },
+  {
     id: 377,
     date: '2026-11-29',
     en: {

@@ -174,12 +174,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
         </div>
 
         <app-udt-league-next />
-        <udt-stamina-card
-          [roster]="v.roster"
-          [spendable]="spendable() ?? v.wallet?.spendable ?? null"
-          (changed)="load()"
-          (open)="openBot($event, 'stamina')"
-        />
+        <!-- The lineup first, its stamina right below (users 30.11.). -->
         <section class="card">
           <udt-lineup-board
             [roster]="v.roster"
@@ -192,6 +187,12 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
             (open)="openBot($event)"
           />
         </section>
+        <udt-stamina-card
+          [roster]="v.roster"
+          [spendable]="spendable() ?? v.wallet?.spendable ?? null"
+          (changed)="load()"
+          (open)="openBot($event, 'stamina')"
+        />
         <udt-bot-panel
           [bot]="panelBot()"
           [prefer]="panelTab()"
