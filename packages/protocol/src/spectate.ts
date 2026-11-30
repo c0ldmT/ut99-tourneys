@@ -89,6 +89,21 @@ export const ModMoversSchema = z.object({
 });
 
 /**
+ * Mod 0.30.0: the map's items (weapons, ammo, health, armour, powerups) as they lie in the level,
+ * when one went away or came back, and every 5 s those that are away (for viewers who just came);
+ * `k` counts the lines of a sample. `i`: entries separated by ";", each "x y z r" (the item's
+ * location; r 0 there, -1 gone for good, else tenths of a second until it is back).
+ */
+export const ModItemsSchema = z.object({
+  t: z.literal('it'),
+  mid: str(16),
+  g: int.positive(),
+  n: int.min(0).max(2),
+  k: int.min(0).max(15),
+  i: str(240),
+});
+
+/**
  * Mod 0.24.0, Monster Hunt: a monster (at most 24 per sample, those with an enemy and bosses
  * first): its actor name (unique in the level), class, position, yaw, boss, health.
  */
@@ -199,6 +214,21 @@ export const PosSampleSchema = z.object({
       }),
     )
     .max(64)
+    .optional(),
+  /**
+   * Mod 0.30.0 (decision 388): items that went away or came back, and now and then those away:
+   * their location, `r` 0 there, -1 gone for good, else seconds until they are back.
+   */
+  items: z
+    .array(
+      z.object({
+        x: z.number().int(),
+        y: z.number().int(),
+        z: z.number().int(),
+        r: z.number().min(-1),
+      }),
+    )
+    .max(128)
     .optional(),
   /** Mod 0.25.0: projectiles in flight (velocity in Unreal units a second). */
   shots: z

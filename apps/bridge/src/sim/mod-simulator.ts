@@ -89,6 +89,19 @@ interface Joined {
 const INSTANT = ['s', 'n', 'm', 'e'];
 const PROJECTILE = ['r', 'f', 'g', 'p', 'd', 'b', 'k', 'x'];
 
+/**
+ * Items of the demo arena (mod 0.30.0, decision 388): location, respawn seconds and when in a
+ * cycle of 60 s it is taken.
+ */
+const ARENA_ITEMS: [number, number, number, number, number][] = [
+  [0, 0, -280, 40, 5],
+  [1500, 0, 424, 30, 12],
+  [-3200, 600, 40, 25, 20],
+  [0, 1500, 424, 20, 8],
+  [-1500, 0, 40, 15, 30],
+  [700, 0, 40, 12, 3],
+];
+
 export class ModSimulator {
   readonly b: SimBehaviour;
   private socket?: net.Socket;
@@ -121,6 +134,10 @@ export class ModSimulator {
   private posTimer?: TimerHandle;
   /** Position lines sent so far (tests look at them). */
   posSent = 0;
+  /** The demo items' state as last sent (mod 0.30.0): seconds until back, 0 there. */
+  private itemsSent = new Map<number, boolean>();
+  private itemsOf = '';
+  private itemTick = 0;
   /** Statistics lines sent so far (tests look at them). */
   readonly statsSent: ModToBridge[] = [];
   /** Every line received from the bridge (tests inspect it). */
@@ -440,6 +457,27 @@ export class ModSimulator {
     this.posTimer = this.later(250, step);
   }
 
+  /**
+   * The demo items (mod 0.30.0): taken once a minute each, back after their respawn time; sent
+   * when they change and every 5 s those away, like the mod.
+   */
+  private sendItems(m: { mid: string; g: number }, n: number, t: number): void {
+    if (this.itemsOf !== `${m.mid}/${m.g}/${n}`) {
+      this.itemsOf = `${m.mid}/${m.g}/${n}`;
+      this.itemsSent.clear();
+    }
+    const refresh = ++this.itemTick % 20 === 0;
+    const out: string[] = [];
+    ARENA_ITEMS.forEach(([x, y, z, respawn, takenAt], k) => {
+      const since = (((t - takenAt) % 60) + 60) % 60;
+      const away = since < respawn;
+      if (away === (this.itemsSent.get(k) ?? false) && !(refresh && away)) return;
+      this.itemsSent.set(k, away);
+      out.push(`${x} ${y} ${z} ${away ? Math.max(1, Math.round((respawn - since) * 10)) : 0}`);
+    });
+    if (out.length) this.send({ t: 'it', mid: m.mid, g: m.g, n, k: 0, i: out.join(';') });
+  }
+
   private sendPositions(m: { mid: string; g: number }): void {
     const n = this.race?.n ?? 0;
     const who = this.gamePlayers(this.race?.rs);
@@ -516,6 +554,7 @@ export class ModSimulator {
       k: 0,
       m: `ElevatorMover0 0 0 ${Math.round(-330 + up * 320)} 0 0 0`,
     });
+    this.sendItems(m, n, t);
     // monster looks (mod 0.27.0): once in a while, before the monsters; the boss is bigger and
     // has its own skin (a look of its own, mod 0.28.1)
     if (this.race && this.posSent % 40 < who.length) {

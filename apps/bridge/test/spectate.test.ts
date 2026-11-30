@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../src/clock.js';
 import type { LiveContext } from '../src/live-board.js';
 import { fakeArena, fakeLevelPackage } from '../src/sim/fake-level.js';
-import { bridgeLoad, PosBoard } from '../src/spectate.js';
+import { bridgeLoad, parseItems, PosBoard } from '../src/spectate.js';
 import { LookAssets } from '../src/ut99/look-preview.js';
 import {
   mapFile,
@@ -457,6 +457,57 @@ describe('live map: positions (decision 341)', () => {
     board.handle(pj(0, 'g 0 6 6 6 0 0 0'), ctx(clock), who, false);
     expect(out).toHaveLength(2);
     expect(out[1]!.shots?.map((x) => x.x)).toEqual([5]);
+  });
+
+  it('adds the items of it lines to the sample and keeps them while nobody is alive (mod 0.30.0)', () => {
+    const clock = new FakeClock();
+    const out: PosSample[] = [];
+    const board = new PosBoard(clock, (s) => out.push(s));
+    const who = () => ({ name: 'P0', side: 'a', bot: true });
+    const pp = {
+      t: 'pp',
+      mid: 'W1-1',
+      g: 1,
+      n: 0,
+      i: 0,
+      x: 0,
+      y: 0,
+      z: 0,
+      yw: 0,
+      pi: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      f: 0,
+    } as const;
+    const itl = (k: number, i: string) => ({ t: 'it', mid: 'W1-1', g: 1, n: 0, k, i }) as const;
+    expect(parseItems('1 2 3 300;4 5 6 0;7 8 9 -1;bad;1 2')).toEqual([
+      { x: 1, y: 2, z: 3, r: 30 },
+      { x: 4, y: 5, z: 6, r: 0 },
+      { x: 7, y: 8, z: 9, r: -1 },
+    ]);
+    // nobody alive: the items wait for the next sample
+    board.handle(itl(0, '0 0 -280 400'), ctx(clock), who, false);
+    clock.advance(100);
+    expect(out).toHaveLength(0);
+    board.handle(pp, ctx(clock), who, false);
+    board.handle(itl(0, '700 0 40 120'), ctx(clock), who, false);
+    clock.advance(100);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.items).toEqual([
+      { x: 0, y: 0, z: -280, r: 40 },
+      { x: 700, y: 0, z: 40, r: 12 },
+    ]);
+    // the same line number again starts the next sample; one without items has none
+    board.handle(pp, ctx(clock), who, false);
+    board.handle(itl(0, '1 1 1 0'), ctx(clock), who, false);
+    board.handle(itl(0, '2 2 2 0'), ctx(clock), who, false);
+    clock.advance(100);
+    expect(out.slice(1).map((s) => s.items?.map((x) => x.x))).toEqual([[1]]);
+    // the rest goes with the next sample that has someone in it
+    board.handle(pp, ctx(clock), who, false);
+    clock.advance(100);
+    expect(out.slice(1).map((s) => s.items?.map((x) => x.x))).toEqual([[1], [2]]);
   });
 
   it('adds the movers of mv lines to the sample (mod 0.26.0)', () => {

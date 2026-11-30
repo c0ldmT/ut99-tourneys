@@ -14,7 +14,7 @@ import {
 import type { LevelPreview, PosSample } from '@tourney/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SettingsService } from '../src/settings/settings.service.js';
-import { SpectateService } from '../src/spectate/spectate.service.js';
+import { itemChange, SpectateService } from '../src/spectate/spectate.service.js';
 import { Client, RULES, startApi, startSeason, tournamentBody } from './helpers.js';
 
 const KEY = 'test-shared-key';
@@ -284,6 +284,20 @@ describe('live map (experimental, decision 341)', () => {
     const name = encodeURIComponent((lv.body as LevelPreview).textures[0]!);
     const tex = await admin.get(`/tournaments/${id}/spectate/texture?match=${match}&name=${name}`);
     expect(tex.status).toBe(200);
+  });
+
+  it('stores an item in the track when it goes away or comes back (decision 388)', () => {
+    const state = new Map<string, number>();
+    const at = (sec: number, r: number) => itemChange(state, sec, { x: 1, y: 2, z: 3, r });
+    expect(at(10, 30)).toEqual([10, 1, 2, 3, 40]);
+    // sent again every 5 s while away: no change
+    expect(at(15, 25.2)).toBeNull();
+    // back, taken again, gone for good
+    expect(at(40, 0)).toEqual([40, 1, 2, 3, 0]);
+    expect(at(41, 0)).toBeNull();
+    expect(at(45, 20)).toEqual([45, 1, 2, 3, 65]);
+    expect(at(46, -1)).toEqual([46, 1, 2, 3, -1]);
+    expect(at(50, -1)).toBeNull();
   });
 
   it('keeps diagnostics per game: bridge, website and the browsers (decision 350)', async () => {

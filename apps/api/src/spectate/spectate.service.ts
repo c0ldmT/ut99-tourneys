@@ -57,7 +57,16 @@ interface Track {
   damage: number[][];
   /** Poses since the last row (the last pose of a mover that stopped is kept). */
   moverPending: Map<string, MoverRow>;
+  /**
+   * Mod 0.30.0 (decision 388): items when they went away or came back, [sec, x, y, z, back]
+   * (back: the sec it is there again, 0 there now, -1 gone for good).
+   */
+  items: ItemRow[];
+  /** Each item's state as last stored, by location. */
+  itemState: Map<string, number>;
 }
+
+type ItemRow = [number, number, number, number, number];
 
 type MoverRow = [string, number, number, number, number, number, number];
 
@@ -76,10 +85,31 @@ export interface StoredTrack {
   movers?: Track['movers'];
   /** Decision 381: hits (mod 0.29.0; tracks before have none). */
   damage?: number[][];
+  /** Decision 388: items away and back (mod 0.30.0; tracks before have none). */
+  items?: ItemRow[];
 }
 
 /** Event loop readings kept for the diagnostics (one a second). */
 const LOOP_KEEP = 120;
+
+/**
+ * An item's state of a sample (decision 388) as a track row if it changed (noted in `state`, by
+ * location): the mod sends those away again every 5 s, the same time back (within a second) is
+ * no change. `back`: the sec it is there again, 0 there, -1 gone for good.
+ */
+export function itemChange(
+  state: Map<string, number>,
+  sec: number,
+  it: NonNullable<PosSample['items']>[number],
+): ItemRow | null {
+  const back = it.r > 0 ? Math.round((sec + it.r) * 10) / 10 : it.r;
+  const key = `${it.x} ${it.y} ${it.z}`;
+  const was = state.get(key) ?? 0;
+  const same = back > 0 && was > 0 ? Math.abs(back - was) < 1 : back === was;
+  if (same) return null;
+  state.set(key, back);
+  return [sec, it.x, it.y, it.z, back];
+}
 
 const safe = (s: string) => s.replace(/[^\w.~-]/g, '_').slice(0, 96);
 
@@ -268,6 +298,8 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
         damage: [],
         lastMovSec: -Infinity,
         moverPending: new Map(),
+        items: [],
+        itemState: new Map(),
       };
       this.tracks.set(key, tr);
     }
@@ -284,6 +316,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     // hits go into the track from every sample (the positions only every TRACK_STEP_SEC)
     const hits = s.pawns.flatMap((p) => (p.dmg ? [p.i, p.dmg] : []));
     if (hits.length && tr.damage.length < TRACK_MAX) tr.damage.push([s.sec, ...hits]);
+    for (const it of s.items ?? []) this.itemRow(tr, s.sec, it);
     for (const m of s.movers ?? [])
       tr.moverPending.set(m.id, [
         m.id,
@@ -306,6 +339,16 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
           ),
         ]);
     }
+  }
+
+  /**
+   * An item's state of a sample into the track (decision 388) when it changed: the mod sends
+   * those away again every 5 s; the same time back (within a second) is no change.
+   */
+  private itemRow(tr: Track, sec: number, it: NonNullable<PosSample['items']>[number]): void {
+    if (tr.items.length >= TRACK_MAX) return;
+    const row = itemChange(tr.itemState, sec, it);
+    if (row) tr.items.push(row);
   }
 
   /** The movers that moved since the last row, as a row of the track (decision 351). */
@@ -373,6 +416,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       monsters: tr.monsters,
       ...(tr.movers.length ? { movers: tr.movers } : {}),
       ...(tr.damage.length ? { damage: tr.damage } : {}),
+      ...(tr.items.length ? { items: tr.items } : {}),
     };
     this.noteMeta(key, out);
     const file = this.trackFile(tr.tournamentId, tr.matchId, tr.game, tr.run);

@@ -16,6 +16,10 @@
 // Mod 0.29.0: damage. A pawn's pp line carries d, what it lost of health and armour since
 // its line of the sample before (hits as numbers over its head on the website); nothing in the
 // first sample of a life.
+// Mod 0.30.0: items. The level's items (weapons, ammo, health, armour, powerups as they lie at the
+// start) are listed once a game (run); when one goes away (taken, respawns later) or comes back
+// it goes out in an it line with its location and the tenths of a second until it is back (0
+// there, -1 gone for good), and every 5 s those that are away again (for viewers who just came).
 //=============================================================================
 class TourneyTracker extends Info;
 
@@ -26,6 +30,8 @@ const MAXMOVERS = 128; // movers followed in a level
 const MAXMV = 24;      // mover entries per sample
 const PROJTEXT = 180; // characters of projectiles per pj line (the line stays below 255 bytes)
 const MAXLOOKS = 32;  // monster looks described per game (run)
+const MAXITEMS = 128; // items followed in a level
+const MAXIT = 32;     // item entries per sample
 
 var TourneyCore Core;
 var TourneyMsg Msg;   // own line builder (the core's is not touched)
@@ -57,6 +63,18 @@ var Pawn HpPawn[32];  // mod 0.29.0: health plus armour per slot as last sent, a
 var int HpLast[32];
 var int HpDeaths[32]; // its deaths then: a respawn between two samples (1-2 a second) is a new life
 var int HpGame;
+var Inventory ItActor[128]; // mod 0.30.0: the level's items, where they lie, their state as last
+var int ItX[128];           // sent (0 there, 1 away, 2 gone for good, 3 not sent yet) and since
+var int ItY[128];           // when (game seconds) it is away
+var int ItZ[128];
+var int ItSent[128];
+var float ItAway[128];
+var int ItCount;
+var int ItNext;       // where the next sample goes on (more than MAXIT items to send)
+var int ItRefreshLeft; // items the refresh has still to look at
+var int ItTick;
+var int ItGame;       // game and run the items were listed for
+var bool bItRefresh;
 
 function Init(TourneyCore C, int Hz)
 {
@@ -64,8 +82,10 @@ function Init(TourneyCore C, int Hz)
 	if (Msg == None)
 		Msg = Spawn(class'TourneyMsg');
 	Hz = Clamp(Hz, 1, 10);
-	// (re)connected: the monster looks go out again (lines sent while the link was down are lost)
+	// (re)connected: the monster looks go out again (lines sent while the link was down are lost),
+	// and the items that are away
 	MlUnsent();
+	bItRefresh = True;
 	if (Hz == SampleHz)
 		return;
 	SampleHz = Hz;
@@ -120,6 +140,7 @@ event Timer()
 		SendMonsters();
 	SendProjectiles();
 	SendMovers();
+	SendItems();
 }
 
 // Position (Unreal units), view (yaw and pitch, 0-255 for a full turn), velocity and flags:
@@ -658,6 +679,157 @@ function SendMonsterLook(int k)
 	Core.Link.SendLine(Msg.Finish());
 }
 
+// The level's items as they lie: not held, not thrown out (a dropped weapon goes away for
+// good), waiting to be picked up or to respawn, and where (they do not move). Anew each game
+// (run).
+function ListItems()
+{
+	local Inventory Inv;
+
+	ItCount = 0;
+	ItTick = 0;
+	ItNext = 0;
+	ItRefreshLeft = 0;
+	foreach AllActors(class'Inventory', Inv)
+	{
+		if (ItCount >= MAXITEMS)
+			break;
+		// a held item put down (a mutator's replacement without an inventory spot is one too,
+		// lying still) is listed; one falling from a corpse is not
+		if (Inv.bDeleteMe || Inv.Owner != None || Inv.bTossedOut)
+			continue;
+		if (Inv.bHeldItem && Inv.Physics == PHYS_Falling)
+			continue;
+		if (!Inv.IsInState('Pickup') && !Inv.IsInState('Sleeping'))
+			continue;
+		ItActor[ItCount] = Inv;
+		ItX[ItCount] = int(Inv.Location.X);
+		ItY[ItCount] = int(Inv.Location.Y);
+		ItZ[ItCount] = int(Inv.Location.Z);
+		ItSent[ItCount] = 3;
+		ItAway[ItCount] = Level.TimeSeconds;
+		// there, as the website assumes: nothing to send
+		if (ItemState(ItCount) == 0)
+			ItSent[ItCount] = 0;
+		ItCount++;
+	}
+}
+
+// 0 there, 1 away (respawns), 2 gone for good (picked up without a respawn, destroyed, hidden).
+function int ItemState(int i)
+{
+	local Inventory Inv;
+
+	Inv = ItActor[i];
+	if (Inv == None || Inv.bDeleteMe || Inv.Owner != None)
+		return 2;
+	if (Inv.IsInState('Sleeping'))
+		return 1;
+	if (Inv.bHidden)
+		return 2;
+	return 0;
+}
+
+// Items that went away or came back since they were last sent, and every 5 s those away; at
+// most MAXIT a sample, taking turns from where the last sample stopped. Each: location, tenths
+// of a second until it is back (real time: the respawn counts in game time), 0 there, -1 gone.
+// Several it lines per sample (k counts them). Nothing while the link is down (a line lost
+// there would not be repaired).
+function SendItems()
+{
+	local int i, j, k, St, R, Sent;
+	local float Rest;
+	local string Text, One;
+	local Inventory Inv;
+	local bool bSend;
+
+	if (ItGame != Core.GameNo * 10 + Core.LiveRun())
+	{
+		ItGame = Core.GameNo * 10 + Core.LiveRun();
+		ListItems();
+	}
+	if (ItCount == 0 || !Core.Link.bOpen)
+		return;
+	ItTick++;
+	if (ItTick >= Max(1, 5 * SampleHz))
+	{
+		ItTick = 0;
+		bItRefresh = True;
+	}
+	if (bItRefresh && ItRefreshLeft <= 0)
+		ItRefreshLeft = ItCount;
+	for (j = 0; j < ItCount; j++)
+	{
+		if (Sent >= MAXIT)
+			break;
+		i = ItNext + j;
+		if (i >= ItCount)
+			i -= ItCount;
+		St = ItemState(i);
+		Inv = ItActor[i];
+		bSend = St != ItSent[i] || (bItRefresh && St != 0);
+		if (St == 1)
+		{
+			if (ItSent[i] != 1)
+				ItAway[i] = Level.TimeSeconds;
+			// still asleep after its time: taken again the moment it came back (as often as that)
+			else if (Level.TimeSeconds - ItAway[i] > Inv.RespawnTime + 2.0)
+			{
+				while (ItAway[i] + Inv.RespawnTime + 0.3 <= Level.TimeSeconds)
+					ItAway[i] += Inv.RespawnTime + 0.3;
+				bSend = True;
+			}
+		}
+		if (!bSend)
+			continue;
+		R = 0;
+		if (St == 2)
+			R = -1;
+		else if (St == 1)
+		{
+			// UT plays the respawn effect 0.3 s before it is there
+			Rest = Inv.RespawnTime + 0.3 - (Level.TimeSeconds - ItAway[i]);
+			R = Max(1, int(10.0 * Rest / FMax(Level.TimeDilation, 0.1) + 0.5));
+		}
+		One = string(ItX[i]) @ ItY[i] @ ItZ[i] @ R;
+		if (Text != "" && Len(Text) + Len(One) + 1 > PROJTEXT)
+		{
+			SendItemLine(k, Text);
+			k++;
+			Text = "";
+		}
+		if (Text == "")
+			Text = One;
+		else
+			Text = Text $ ";" $ One;
+		ItSent[i] = St;
+		Sent++;
+	}
+	// the next sample goes on from here; the refresh ends when it got round all of them
+	ItNext = ItNext + j;
+	if (ItNext >= ItCount)
+		ItNext -= ItCount;
+	if (bItRefresh)
+	{
+		ItRefreshLeft -= j;
+		if (ItRefreshLeft <= 0)
+			bItRefresh = False;
+	}
+	if (Text != "")
+		SendItemLine(k, Text);
+}
+
+function SendItemLine(int k, string Text)
+{
+	Msg.Begin("it");
+	Msg.AddStr("mid", Core.MatchId);
+	Msg.AddInt("g", Core.GameNo);
+	Msg.AddInt("n", Core.LiveRun());
+	Msg.AddInt("k", k);
+	Msg.AddStr("i", Text);
+	Core.Link.SendLine(Msg.Finish());
+}
+
 event Destroyed()
 {
 	if (Msg != None)
@@ -670,4 +842,5 @@ defaultproperties
 {
 	bHidden=True
 	RemoteRole=ROLE_None
+	ItGame=-1
 }

@@ -8,7 +8,7 @@ import type { LiveContext } from './live-board.js';
  * bots, `mp` monsters) of one sample go to the website as one `match.pos`. The mod sends a sample
  * in one burst; the board waits a moment after its first line, or until a slot comes again.
  */
-export type PosLine = Extract<ModToBridge, { t: 'pp' | 'mp' | 'pj' | 'mv' | 'ml' }>;
+export type PosLine = Extract<ModToBridge, { t: 'pp' | 'mp' | 'pj' | 'mv' | 'ml' | 'it' }>;
 
 /** The burst of one sample is over after this many ms. */
 export const POS_GATHER_MS = 60;
@@ -18,9 +18,13 @@ type Monster = NonNullable<PosSample['monsters']>[number];
 type Shot = NonNullable<PosSample['shots']>[number];
 type MoverPos = NonNullable<PosSample['movers']>[number];
 type MonsterLook = NonNullable<PosSample['monsterLooks']>[number];
+type ItemState = NonNullable<PosSample['items']>[number];
 
 /** Movers of a sample at most. */
 export const MAX_MOVERS = 64;
+
+/** Item entries of a sample at most (mod 0.30.0 sends 32). */
+export const MAX_ITEMS = 128;
 
 /** Projectiles of a sample at most (mod 0.25.0 sends 16). */
 export const MAX_SHOTS = 32;
@@ -88,6 +92,9 @@ export class PosBoard {
   private shotLines = new Set<number>();
   private movers = new Map<string, MoverPos>();
   private moverLines = new Set<number>();
+  /** Items that went away or came back (mod 0.30.0), by location; kept until a sample goes. */
+  private items = new Map<string, ItemState>();
+  private itemLines = new Set<number>();
   /** Monster classes described (mod 0.27.0) since the last sample. */
   private looks = new Map<string, MonsterLook>();
   private timer?: TimerHandle;
@@ -116,6 +123,8 @@ export class PosBoard {
     this.shotLines.clear();
     this.movers.clear();
     this.moverLines.clear();
+    this.items.clear();
+    this.itemLines.clear();
     this.looks.clear();
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.timer = undefined;
@@ -182,6 +191,13 @@ export class PosBoard {
       this.moverLines.add(msg.k);
       for (const m of parseMovers(msg.m))
         if (this.movers.size < MAX_MOVERS) this.movers.set(m.id, m);
+    } else if (msg.t === 'it') {
+      // items (mod 0.30.0, decision 388): the same line number again is the next sample
+      if (this.itemLines.has(msg.k)) this.flush();
+      this.itemLines.add(msg.k);
+      for (const it of parseItems(msg.i))
+        if (this.items.size < MAX_ITEMS || this.items.has(itemKey(it)))
+          this.items.set(itemKey(it), it);
     } else if (msg.t === 'pj') {
       // shots (mod 0.25.0): the same line number again is the next sample
       if (this.shotLines.has(msg.k)) this.flush();
@@ -212,7 +228,9 @@ export class PosBoard {
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.timer = undefined;
     const ctx = this.ctx;
+    this.itemLines.clear();
     if (!ctx || (!this.pawns.size && !this.monsters.size)) {
+      // items stay for the next sample (a change must not get lost while nobody is alive)
       this.shots = [];
       this.shotLines.clear();
       this.movers.clear();
@@ -234,10 +252,12 @@ export class PosBoard {
       ...(this.monsters.size ? { monsters: [...this.monsters.values()] } : {}),
       ...(this.shots.length ? { shots: this.shots } : {}),
       ...(this.movers.size ? { movers: [...this.movers.values()] } : {}),
+      ...(this.items.size ? { items: [...this.items.values()] } : {}),
       ...(this.looks.size ? { monsterLooks: [...this.looks.values()] } : {}),
       ...(diag ? { diag } : {}),
     };
     this.looks.clear();
+    this.items.clear();
     this.pawns.clear();
     this.monsters.clear();
     this.shots = [];
@@ -300,6 +320,23 @@ export function parseShots(text: string): Shot[] {
       vy: vy * 10,
       vz: vz * 10,
     });
+  }
+  return out;
+}
+
+const itemKey = (it: ItemState) => `${it.x} ${it.y} ${it.z}`;
+
+/**
+ * The items of an it line (mod 0.30.0): "x y z r" separated by ";" (r 0 there, -1 gone, else
+ * tenths of a second until back; here seconds).
+ */
+export function parseItems(text: string): ItemState[] {
+  const out: ItemState[] = [];
+  for (const part of text.split(';')) {
+    const f = part.trim().split(/\s+/).map(Number);
+    if (f.length !== 4 || !f.every(Number.isInteger)) continue;
+    const [x, y, z, r] = f as [number, number, number, number];
+    out.push({ x, y, z, r: r < 0 ? -1 : r / 10 });
   }
   return out;
 }

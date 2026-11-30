@@ -223,6 +223,12 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 > of the sample before carries `d`, the amount (nothing in the first sample of a life; a pickup in between counts
 > against it). The website shows the hits as numbers rising over the players' heads, live and in replays.
 
+> Mod 0.30.0: items on the live map (decision 388) - the tracker lists the level's items once a game (run) and sends an
+> `it` line when one goes away (taken, respawns later) or comes back: its location and the tenths of a second until it is
+> back (real time; 0 there, -1 gone for good), and every 5 s those that are away again. The website fades taken items
+> in 2D (power items with a ring and the seconds until they are back), hides them in 3D, where the items now show with
+> UT's pickup meshes.
+
 > Mod 0.28.1: monsters with a look of their own on the live map (decision 367) - a monster the mapper gave its own skin,
 > size or mesh (like a boss three times as big) gets an `ml` line of its own with `l` (1-31), and its `mp` lines carry
 > that `l`; the first look of a class seen has none. Before, every monster showed its class's defaults.
@@ -261,7 +267,7 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 | `TourneyGRI` | Tournament state replicated to all clients (phase, match, scores, ready, bracket, standings, vote maps) |
 | `TourneyClient` | One per player, client side a HUD mutator: banner, ready/vote panels, bracket, standings, follow hint; opens the vote window; carries the calls between client and server |
 | `TourneyVoteWindow`, `TourneyVoteClient` | UWindow map vote dialog (click up to 3 maps, then "Vote") |
-| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`); since 0.25.0 also shots (weapon, aim of instant hits, projectiles), since 0.26.0 movers, since 0.27.0 the weapon held and monster looks (`ml`), since 0.28.1 single monsters' own looks, since 0.29.0 hits (`d`) |
+| `TourneyTracker` | Mod 0.24.0, live map (experimental): positions of players, bots and monsters a few times a second, only while the bridge asks for them (`spec`); since 0.25.0 also shots (weapon, aim of instant hits, projectiles), since 0.26.0 movers, since 0.27.0 the weapon held and monster looks (`ml`), since 0.28.1 single monsters' own looks, since 0.29.0 hits (`d`), since 0.30.0 items (`it`) |
 
 **Clients download the package** (it is in `ServerPackages`; the bridge adds it to `Tourney.ini`). Clients
 whose HUD did not register get the old text versions (progress messages, console). The HUD is drawn only while
@@ -454,6 +460,7 @@ the test quicker. "You + bot" against a bot team is enough.
 | 81 | **Ammo and active traits on the live map** (mod 0.28.0, experimental) | Mod 0.28.0 built, bridge and website updated, live map on. 1) Dream Team game in 3D, camera Follow or Eyes on a bot: at the bottom left health, armour and ammo of the weapon held (the ammo goes down while it fires, is gone for the impact hammer, everything goes when it dies); at the bottom right the powerups (amp with seconds, belt, invisibility, boots). 2) A bot with an episode trait (vulture, berserker, last stand, momentum ...): its chip shows while the episode runs and goes when it ends or the bot dies; the trait log after the game as before. 3) Camera Eyes: the weapon held in front of the eyes, bottom right like in UT (pulse gun in the middle), the right size and angle, swaying while the bot runs, its firing animation while it fires; it changes with the weapon. 4) Logs without `line too long` or `Accessed None`; older mods still work (no ammo, no traits) |
 | 82 | **Monsters with their own look on the live map** (mod 0.28.1, experimental) | Mod 0.28.1 built, bridge and website updated, live map on. 1) MH-Canyon (Icy Canyon) in 3D: the boss Ice Skaarj (`IceSkaarj9`) three times as big and with its watery skin (`Liquids.liquid4`) like in the game, the other Ice Skaarj normal; the flies (`DrawScale` 2) bigger than usual. 2) A map without such monsters: all monsters as before. 3) Watching for more than 30 s and coming in late: the looks stay the same. 4) Logs without `line too long` or `Accessed None` |
 | 83 | **Hits on the live map** (mod 0.29.0, experimental) | Mod 0.29.0 built, bridge and website updated, live map on. 1) Bot game in 2D and 3D: a bot that is hit shows the damage as a number rising over its name (big hits from 50 on red), in 2D a skull where it died, in 3D it bursts into gibs with blood. 2) A health pack or armour picked up: no number. 3) After the game the replay shows the numbers too. 4) Logs without `line too long` or `Accessed None` |
+| 84 | **Items on the live map** (mod 0.30.0, experimental) | Mod 0.30.0 built, bridge and website updated, live map on. 1) Bot game on a map with power items (e.g. Deck16][: amp, belt, armour, keg) in 2D: an item a bot picks up turns pale; the amp, belt, armour and keg get a ring that runs out and the seconds until they are back (amp 120, belt 60, keg 100, armour 30 at normal speed); it is solid again when it respawns in the game. Weapons with weapon stay stay solid. 2) 3D: the items lie on the map with UT's models and turn; a taken one is gone until it is back, power items show the seconds over their place. 3) Open the match page in the middle of a game: items away show within 5 s. 4) After the game the replay shows them going away and coming back (also when seeking). 5) Monster Hunt: items as above. 6) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
 
 ## SmartStockBots (optional)
 
