@@ -989,4 +989,13 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, ref)
   );
   `,
+  // 65: cups a manager left by hand (decision 390): "enter automatically" keeps out of them.
+  `
+  CREATE TABLE udt_auto_skips (
+    user_id TEXT NOT NULL,
+    tournament_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, tournament_id)
+  );
+  `,
 ];

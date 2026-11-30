@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, notInArray } from 'drizzle-orm';
 import { ADAPTER_MH } from '@tourney/adapter-ut99';
 import {
   botEntrant,
@@ -36,7 +36,7 @@ import { randomId } from '../common/ids.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { CLOCK, type ApiClock } from '../config.js';
 import { DB, type Db } from '../db/database.js';
-import { tournaments, udtEntries, udtPicks } from '../db/schema.js';
+import { tournaments, udtAutoSkips, udtEntries, udtPicks } from '../db/schema.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   TournamentsService,
@@ -96,6 +96,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       void this.activity.task('cupSignups', () => {
         try {
           this.closeStale();
+          // decision 390: teams that can play by now enter the cups still open
+          this.autoFillOpen();
         } catch {
           // tried again in a minute
         }
@@ -111,7 +113,10 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     });
     // The tournament page signs up through the Dream Team: the manager enters the team.
     this.tournaments.registerSignupProvider('udt', {
-      enter: (t, user) => this.signUp(user, t.id),
+      enter: (t, user) => {
+        this.signUp(user, t.id);
+        this.unskip(user.id, t.id);
+      },
       leave: (t, userId) => this.withdraw(t.id, userId),
       entries: (id) => this.labelledEntries(id),
       info: (t, user) => {
@@ -348,15 +353,25 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     if (season === null || !this.udt.enabled()) return 0;
     let n = 0;
     let locked: LockedTournament[] | undefined;
+    let skips: Set<string> | undefined;
     for (const id of this.udt.autoEntrants(season)) {
       if (onlyUser && id !== onlyUser) continue;
       const user = this.users.byId(id);
       if (!user) continue;
       // Read once for all managers (each entry changes no drawn tournament).
       locked ??= lockedTournaments(this.db, this.log);
+      skips ??= new Set(
+        this.db
+          .select()
+          .from(udtAutoSkips)
+          .all()
+          .map((r) => `${r.userId}|${r.tournamentId}`),
+      );
       for (const e of this.events(user, tournamentId, locked)) {
         if (!e.open || e.entered || e.ticketNow > 0 || !e.lineup || e.lineup.problems.length)
           continue;
+        // left by hand (decision 390): stays out
+        if (skips.has(`${id}|${e.id}`)) continue;
         // Its bots play elsewhere: it would drop out at the draw (decision 200).
         if (e.lineup.busyIn.length) continue;
         try {
@@ -368,6 +383,43 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return n;
+  }
+
+  /**
+   * Decision 389: teams with "enter automatically" that could not play when a cup opened (too
+   * few bots, over the value cap or star limit, bots in another cup) enter once they can: tried
+   * every minute while a cup is open. Cups a manager left by hand stay out; their marks go with
+   * the cup's sign-up.
+   */
+  autoFillOpen(): number {
+    const open = this.db
+      .select({ id: tournaments.id })
+      .from(tournaments)
+      .where(
+        and(
+          eq(tournaments.kind, 'udt'),
+          eq(tournaments.phase, 'draft'),
+          eq(tournaments.registrationOpen, true),
+        ),
+      )
+      .all()
+      .map((r) => r.id);
+    this.db
+      .delete(udtAutoSkips)
+      .where(notInArray(udtAutoSkips.tournamentId, open.length ? open : ['-']))
+      .run();
+    const season = this.udt.seasonNumber();
+    if (!open.length || season === null || !this.udt.enabled()) return 0;
+    if (!this.udt.autoEntrants(season).length) return 0;
+    return this.autoFill();
+  }
+
+  /** A manager entered a cup by hand: "enter automatically" may enter it again later. */
+  private unskip(userId: string, tournamentId: string): void {
+    this.db
+      .delete(udtAutoSkips)
+      .where(and(eq(udtAutoSkips.userId, userId), eq(udtAutoSkips.tournamentId, tournamentId)))
+      .run();
   }
 
   /** The event log (the AI service reads the drawn tournaments through it). */
@@ -965,6 +1017,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
   /** Signs the manager's team up (draft, registration open, the lineup can play). */
   enter(user: User, id: string) {
     this.signUp(user, id);
+    this.unskip(user.id, id);
     return this.events(user);
   }
 
@@ -1208,6 +1261,12 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     const t = this.row(id);
     if (t.phase !== 'draft') throw conflict('the bracket is seeded: ask an organizer');
     this.dropEntry(id, userId);
+    // out by hand (or by an admin): "enter automatically" does not enter it again (decision 390)
+    this.db
+      .insert(udtAutoSkips)
+      .values({ userId, tournamentId: id, createdAt: new Date(this.clock.now()).toISOString() })
+      .onConflictDoNothing()
+      .run();
     this.tournaments.changed(id);
   }
 

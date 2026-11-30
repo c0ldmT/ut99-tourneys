@@ -1669,7 +1669,7 @@ const en = {
   'udt.kind.udt_rest': 'Rest with Neuro',
   'udt.events.auto': 'Enter automatically when possible',
   'udt.events.autoHint':
-    'Your team enters every open Dream Team tournament it can play, also while you are away: the right number of bots that can play, within the value cap and star limit. High stakes (ticket) and the finale are left out. A bracket full of AI teams makes room.',
+    'Your team enters every open Dream Team tournament it can play, also while you are away: the right number of bots that can play, within the value cap and star limit. High stakes (ticket) and the finale are left out. A bracket full of AI teams makes room. If your team cannot play a cup yet (too few bots, over the value cap, bots in another cup), it enters as soon as it can while the sign-up is open. A cup you leave by hand stays left.',
   'udt.staminaHelp.title': 'How stamina works',
   'udt.mhFocus.title': 'Monster Hunt focus',
   'udt.mhFocus.-2': 'Hunter',
@@ -5979,7 +5979,7 @@ const de: Record<TKey, string> = {
   'udt.kind.udt_rest': 'Erholung mit Neuro',
   'udt.events.auto': 'Automatisch anmelden, wenn möglich',
   'udt.events.autoHint':
-    'Dein Team meldet sich bei jedem offenen Dream-Team-Turnier an, das es spielen kann – auch wenn du nicht auf der Seite bist: die richtige Zahl spielfähiger Bots, innerhalb von Wertgrenze und Star-Limit. High Stakes (Ticket) und das Finale bleiben außen vor. Ist das Bracket mit KI-Teams voll, machen sie Platz.',
+    'Dein Team meldet sich bei jedem offenen Dream-Team-Turnier an, das es spielen kann – auch wenn du nicht auf der Seite bist: die richtige Zahl spielfähiger Bots, innerhalb von Wertgrenze und Star-Limit. High Stakes (Ticket) und das Finale bleiben außen vor. Ist das Bracket mit KI-Teams voll, machen sie Platz. Kann dein Team einen Cup noch nicht spielen (zu wenige Bots, über der Wertgrenze, Bots in einem anderen Cup), meldet es sich an, sobald es geht – solange die Anmeldung offen ist. Einen Cup, den du selbst verlässt, lässt es aus.',
   'udt.staminaHelp.title': 'So funktioniert Ausdauer',
   'udt.mhFocus.title': 'Monster-Hunt-Fokus',
   'udt.mhFocus.-2': 'Jäger',

@@ -531,6 +531,20 @@ export const udtPicks = sqliteTable(
 );
 
 /**
+ * Cups a manager left by hand (decision 390): the switch "enter automatically" does not enter
+ * them again. Rows of cups no longer open are removed by the sign-up sweep.
+ */
+export const udtAutoSkips = sqliteTable(
+  'udt_auto_skips',
+  {
+    userId: text('user_id').notNull(),
+    tournamentId: text('tournament_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.tournamentId] })],
+);
+
+/**
  * Trait cards of a season: in the manager's inventory (`botId` null) or on one of their roster
  * bots. A bot sold to the market loses its traits.
  */

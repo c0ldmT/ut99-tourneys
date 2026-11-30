@@ -2,7 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunningApi } from '../src/app.js';
 import { DB, type Db } from '../src/db/database.js';
 import { eq } from 'drizzle-orm';
-import { bots, udtBots, udtRoster, udtSignatures, udtTraits } from '../src/db/schema.js';
+import {
+  bots,
+  udtAutoSkips,
+  udtBots,
+  udtRoster,
+  udtSignatures,
+  udtTraits,
+} from '../src/db/schema.js';
+import { UdtEventsService } from '../src/udt/udt-events.service.js';
 import { StatsService } from '../src/stats/stats.service.js';
 import { Client, startApi, startSeason, tournamentBody } from './helpers.js';
 
@@ -201,6 +209,48 @@ describe('Unreal Dream Team: events', () => {
     );
     expect(sim.status).toBe(400);
     expect(JSON.stringify(sim.body)).toMatch(/not simulated/);
+  });
+
+  it('enter automatically: later into cups the team can play by now, not into those left by hand (decision 390)', async () => {
+    const { admin, mario } = await setup();
+    const duo = (await admin.post('/tournaments', udtCup(2))).body.id as string;
+    const solo = (await admin.post('/tournaments', udtCup(1))).body.id as string;
+    expect((await mario.req('PUT', '/udt/auto-enter', { on: true })).status).toBe(200);
+    const entered = async () =>
+      ((await mario.get('/udt/events')).body as { id: string; entered: boolean }[])
+        .filter((e) => e.entered)
+        .map((e) => e.id)
+        .sort();
+    // one bot: the 1v1 only; Mario leaves it by hand
+    expect(await entered()).toEqual([solo]);
+    expect((await mario.req('DELETE', `/udt/events/${solo}/enter`)).status).toBe(200);
+    const events = api!.app.get(UdtEventsService);
+    expect(events.autoFillOpen()).toBe(0);
+    // a second bot (bought, back from a loan ...): the 2v2 fits now, the 1v1 stays left
+    const db = api!.app.get<Db>(DB);
+    const marioId = (await mario.get('/me')).body.id as string;
+    const lib = (await admin.post('/bots', { name: 'Second', skill: 2 })).body.id as string;
+    db.insert(udtRoster)
+      .values({
+        season: 1,
+        botId: lib,
+        userId: marioId,
+        price: 900,
+        acquiredAt: 'x',
+        xp: 0,
+        bench: 0,
+      })
+      .run();
+    expect(events.autoFillOpen()).toBe(1);
+    expect(await entered()).toEqual([duo]);
+    // entering by hand lifts the mark; a closed sign-up drops the marks of its cup
+    expect((await mario.post(`/udt/events/${solo}/enter`)).status).toBe(200);
+    expect(db.select().from(udtAutoSkips).all()).toHaveLength(0);
+    expect((await mario.req('DELETE', `/udt/events/${duo}/enter`)).status).toBe(200);
+    expect(db.select().from(udtAutoSkips).all()).toHaveLength(1);
+    await admin.req('PATCH', `/tournaments/${duo}`, { registrationOpen: false });
+    events.autoFillOpen();
+    expect(db.select().from(udtAutoSkips).all()).toHaveLength(0);
   });
 
   it('the tournament page signs up through the Dream Team: one count, one season', async () => {

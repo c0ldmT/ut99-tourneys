@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 390,
+    date: '2026-11-30',
+    en: {
+      title: 'Enter automatically, also later',
+      items: [
+        'With "enter automatically" your team now also enters cups it could not play when they opened, as soon as it can (enough bots, within the limits). A cup you leave by hand stays left.',
+      ],
+    },
+    de: {
+      title: 'Automatisch anmelden, auch später',
+      items: [
+        'Mit „Automatisch anmelden“ meldet sich dein Team jetzt auch bei Cups an, die es beim Öffnen noch nicht spielen konnte – sobald es geht (genug Bots, innerhalb der Grenzen). Einen Cup, den du selbst verlässt, lässt es aus.',
+      ],
+    },
+  },
+  {
     id: 389,
     date: '2026-11-30',
     mod: '0.30.0',
