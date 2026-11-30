@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 394,
+    date: '2026-12-01',
+    en: {
+      title: 'Your standing in full cups',
+      items: [
+        'Cups with more teams than places show your standing now on the cups page, the tournament page and in Matches: "in, place 3 of 8" or "next in line 2". The round "?" explains how the places are given.',
+        'After the start you get a direct message on Discord (if direct messages are on): your team is in, or others had their turn this time - then you are further ahead in the next cup.',
+      ],
+    },
+    de: {
+      title: 'Dein Stand in vollen Cups',
+      items: [
+        'Cups mit mehr Teams als Plätzen zeigen auf der Cups-Seite, der Turnierseite und unter Matches deinen Stand jetzt: „dabei · Platz 3 von 8“ oder „Nachrücker 2“. Das runde „?“ erklärt, wie die Plätze vergeben werden.',
+        'Nach dem Start bekommst du eine Direktnachricht in Discord (wenn Direktnachrichten an sind): Dein Team ist dabei – oder diesmal waren andere an der Reihe, dann stehst du beim nächsten Cup weiter vorn.',
+      ],
+    },
+  },
+  {
     id: 392,
     date: '2026-11-30',
     en: {

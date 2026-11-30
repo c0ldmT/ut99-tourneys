@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notify/notifications.service.js';
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, notInArray } from 'drizzle-orm';
 import { ADAPTER_MH } from '@tourney/adapter-ut99';
@@ -84,6 +85,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     @Inject(UdtCareerService) private readonly career: UdtCareerService,
     @Inject(UsersService) private readonly users: UsersService,
     @Inject(EventLogService) private readonly log: EventLogService,
+    @Inject(NotificationsService) private readonly notify: NotificationsService,
   ) {}
 
   onModuleInit(): void {
@@ -1060,7 +1062,18 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     }
     if (main.length + fill.length < 2)
       throw conflict('not enough teams and free library bots for a bracket');
-    if (draw) this.logDraw(t.id, draw, playing);
+    if (draw) {
+      this.logDraw(t.id, draw, playing);
+      // Decision 394: more players than places - each of them hears whether the team is in.
+      const left = draw.could.filter((u) => !playing.has(u));
+      if (left.length)
+        this.notify.cupDraw(t.id, {
+          drawn: draw.could.filter((u) => playing.has(u)),
+          left,
+          places: settings.size,
+          ticket: !!rules.ticket,
+        });
+    }
     return { entrants: main, fill, dropped };
   }
 

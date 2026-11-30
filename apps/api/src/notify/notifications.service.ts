@@ -358,6 +358,28 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Decision 394: the draw of a Dream Team cup with more players than places - every player who
+   * could play hears whether the team is in (direct messages only).
+   */
+  cupDraw(
+    tournamentId: string,
+    d: { drawn: readonly string[]; left: readonly string[]; places: number; ticket: boolean },
+  ): void {
+    this.safely('cup draw', () => {
+      const t = this.db.select().from(tournaments).where(eq(tournaments.id, tournamentId)).get();
+      if (!t) return;
+      const info = this.info(t);
+      const entries = d.drawn.length + d.left.length;
+      this.dm(d.drawn, () =>
+        M.dmCupDraw(this.lang, info, { drawn: true, entries, places: d.places, ticket: false }),
+      );
+      this.dm(d.left, () =>
+        M.dmCupDraw(this.lang, info, { drawn: false, entries, places: d.places, ticket: d.ticket }),
+      );
+    });
+  }
+
   // ------------------------------------------------------------------------------------------
   // Challenges (decision 339): the channel (accepted, bets open, result, record), direct
   // messages (new, answer, reminder before the lock, expired, called off)

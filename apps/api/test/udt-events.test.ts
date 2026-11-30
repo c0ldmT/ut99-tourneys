@@ -11,7 +11,9 @@ import {
   udtRoster,
   udtSignatures,
   udtTraits,
+  users,
 } from '../src/db/schema.js';
+import type { DiscordOut } from '../src/notify/discord-out.js';
 import { UdtEventsService } from '../src/udt/udt-events.service.js';
 import { StatsService } from '../src/stats/stats.service.js';
 import { Client, startApi, startSeason, tournamentBody } from './helpers.js';
@@ -22,8 +24,8 @@ afterEach(async () => {
   api = undefined;
 });
 
-async function setup() {
-  ({ api } = await startApi());
+async function setup(env: Record<string, string> = {}, discordOut?: DiscordOut) {
+  ({ api } = await startApi(env, discordOut ? { discordOut } : {}));
   const admin = await Client.login(api, 'Boss', true);
   const mario = await Client.login(api, 'Mario');
   const tim = await Client.login(api, 'Tim');
@@ -286,6 +288,49 @@ describe('Unreal Dream Team: events', () => {
       204,
     );
     expect((await admin.get(`/tournaments/${id}`)).body.registrations).toHaveLength(0);
+  });
+
+  it('fair draw: after the draw of a cup with more players than places each one hears by direct message whether the team is in (decision 394)', async () => {
+    const dms: { to: string; text: string }[] = [];
+    const out: DiscordOut = {
+      webhook: () => {},
+      dm: (to, text) => void dms.push({ to, text }),
+      idle: async () => {},
+    };
+    const { admin, mario, tim } = await setup({ DISCORD_BOT_TOKEN: 't', NOTIFY_LANG: 'de' }, out);
+    const all = [mario, tim];
+    for (const [i, n] of ['Ida', 'Jon', 'Kai', 'Lea'].entries()) {
+      const c = await Client.login(api!, n);
+      await c.post('/udt/team', { name: `Team ${n}`, tag: `[T${i}]`, starter: { name: `S${n}` } });
+      all.push(c);
+    }
+    const db = api!.app.get<Db>(DB);
+    for (const [i, c] of all.entries()) {
+      const id = (await c.get('/me')).body.id as string;
+      db.update(users)
+        .set({ discordId: `30000000000000000${i}`, notifyDm: true })
+        .where(eq(users.id, id))
+        .run();
+    }
+    const cup = (await admin.post('/tournaments', udtCup(1))).body.id as string;
+    for (const c of all) expect((await c.post(`/udt/events/${cup}/enter`)).status).toBe(200);
+    const seeded = await admin.post(`/tournaments/${cup}/seed`, { mode: 'auto', rngSeed: 's' });
+    expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
+    await new Promise((r) => setTimeout(r, 20));
+    const draw = dms.filter((d) => d.text.includes('6 Teams wollten, 4 Plätze'));
+    expect(draw).toHaveLength(6);
+    expect(draw.filter((d) => d.text.includes('dein Team ist dabei'))).toHaveLength(4);
+    expect(draw.filter((d) => d.text.includes('andere an der Reihe'))).toHaveLength(2);
+    // a cup with room sends nothing
+    db.update(tournaments).set({ phase: 'finished' }).where(eq(tournaments.id, cup)).run();
+    const small = (await admin.post('/tournaments', udtCup(1))).body.id as string;
+    for (const c of all.slice(0, 3))
+      expect((await c.post(`/udt/events/${small}/enter`)).status).toBe(200);
+    const before = dms.length;
+    expect(
+      (await admin.post(`/tournaments/${small}/seed`, { mode: 'auto', rngSeed: 's' })).status,
+    ).toBe(200);
+    expect(dms.slice(before).filter((d) => d.text.includes('Plätze'))).toHaveLength(0);
   });
 
   it('fair draw: players enter a full cup, the draw gives the places to those furthest behind their fair share (decision 392)', async () => {

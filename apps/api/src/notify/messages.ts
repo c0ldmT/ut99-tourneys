@@ -96,6 +96,11 @@ const T = {
     chAccepted: '✅ **{to}** nimmt deine Challenge an: {when}.{held} {link}',
     chHeld: ' Beide Einsätze ({stake}) liegen in Treuhand.',
     chDeclined: '❌ **{to}** lehnt deine Challenge ab. Dein Einsatz ist zurück.',
+    cupDrawn:
+      '🎟️ Du spielst in **{name}**: {n} Teams wollten, {size} Plätze – dein Team ist dabei. {link}',
+    cupNotDrawn:
+      '🎟️ **{name}**: {n} Teams wollten, {size} Plätze – diesmal waren andere an der Reihe. Beim nächsten Cup stehst du weiter vorn.{back} {link}',
+    cupBack: ' Dein Ticket ist zurück.',
     chReminder:
       '⏰ Deine Challenge gegen **{opp}** beginnt {when}. Die Aufstellung wird {lock} festgeschrieben – jetzt prüfen: {link}',
     chExpired:
@@ -217,6 +222,11 @@ const T = {
     chAccepted: '✅ **{to}** accepts your challenge: {when}.{held} {link}',
     chHeld: ' Both stakes ({stake}) are held.',
     chDeclined: '❌ **{to}** declines your challenge. Your stake is back.',
+    cupDrawn:
+      '🎟️ You play in **{name}**: {n} teams wanted to, {size} places – your team is in. {link}',
+    cupNotDrawn:
+      '🎟️ **{name}**: {n} teams wanted to, {size} places – others had their turn this time. In the next cup you stand further ahead.{back} {link}',
+    cupBack: ' Your ticket is back.',
     chReminder:
       '⏰ Your challenge against **{opp}** starts {when}. The lineup locks {lock} – check it now: {link}',
     chExpired: '⌛ Your challenge to **{to}** expired without an answer. Your stake is back.',
@@ -369,6 +379,23 @@ export const dmReminder = (lang: Lang, t: TournamentInfo) =>
   fill(lang, 'dmReminder', {
     name: md(t.name),
     when: when(t.scheduledAt ?? '', 'R'),
+    link: t.link,
+  });
+
+/**
+ * Decision 394: after the draw of a cup with more players than places, whether the team is in
+ * (`ticket`: a high stakes ticket went back to one left out).
+ */
+export const dmCupDraw = (
+  lang: Lang,
+  t: TournamentInfo,
+  d: { drawn: boolean; entries: number; places: number; ticket: boolean },
+) =>
+  fill(lang, d.drawn ? 'cupDrawn' : 'cupNotDrawn', {
+    name: md(t.name),
+    n: d.entries,
+    size: d.places,
+    back: d.ticket ? fill(lang, 'cupBack', {}) : '',
     link: t.link,
   });
 
