@@ -129,6 +129,8 @@ export interface Dot {
   hit?: { x: number; y: number; z: number };
   /** Monsters: the key of their look (`lookKey`, decision 367). */
   look?: string;
+  /** Mod 0.29.0, live: health and armour lost since the sample before (decision 381). */
+  dmg?: number;
 }
 
 /** Where a mover is: location (Unreal units) and rotation (pitch, yaw, roll; 65536 a turn). */
@@ -419,6 +421,7 @@ export function dotsOf(s: PosSample): Dot[] {
     firing: (p.flags & 4) !== 0,
     ...(p.weapon ? { weapon: p.weapon } : {}),
     ...(p.hit ? { hit: { x: p.hit[0], y: p.hit[1], z: p.hit[2] } } : {}),
+    ...(p.dmg ? { dmg: p.dmg } : {}),
   }));
   for (const m of s.monsters ?? [])
     out.push({
@@ -476,6 +479,8 @@ export interface StoredTrack {
   monsters: [number, ...[string, number, number, number, number][]][];
   /** Decision 351: lifts and doors when they moved, [sec, [id, x, y, z, pitch, yaw, roll], …]. */
   movers?: [number, ...[string, number, number, number, number, number, number][]][];
+  /** Decision 381 (mod 0.29.0): hits, [sec, i, damage, i, damage, …]. */
+  damage?: number[][];
 }
 
 /**

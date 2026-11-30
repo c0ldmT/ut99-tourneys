@@ -54,6 +54,7 @@ import type {
   ViewParts,
 } from '../core/live-3d';
 import { LiveClock, LiveDiag } from '../core/live-clock';
+import { DEATH_MS, fade, FxTracker, HIT_MS, trackHits } from '../core/live-fx';
 import {
   BEAM_PLAIN,
   BEAM_STYLE,
@@ -192,6 +193,10 @@ interface Colors {
   wall: string;
   font: string;
   mover: string;
+  /** Decision 382: hit numbers (big ones in their own colour), their font, the skull. */
+  hit: string;
+  hitBig: string;
+  display: string;
 }
 
 /**
@@ -658,6 +663,9 @@ export class LiveMap {
   private playT = 0;
   private lastEvent = 0;
   private watchdog?: ReturnType<typeof setInterval>;
+  /** Deaths and hits (decision 382) and where their hits were taken up to (timeline). */
+  private readonly fx = new FxTracker();
+  private hitT = Number.NEGATIVE_INFINITY;
   /** Explosions where projectiles ended (decision 355), on the samples' timeline. */
   private booms: Boom[] = [];
   /** The sample whose projectiles were compared last. */
@@ -760,6 +768,8 @@ export class LiveMap {
     else this.stop();
     this.samples = [];
     this.booms = [];
+    this.fx.reset();
+    this.hitT = Number.NEGATIVE_INFINITY;
     this.shotSample = undefined;
     this.replayMovers = new Map();
     this.liveClock = new LiveClock();
@@ -955,6 +965,9 @@ export class LiveMap {
           sky: v('--panel-3'),
           plain: v('--muted'),
           font: cs.fontFamily,
+          hit: v('--neuro-text'),
+          hitBig: v('--danger'),
+          display: v('--font-display') || cs.fontFamily,
         },
         this.lighting(),
       );
@@ -973,6 +986,7 @@ export class LiveMap {
       this.l3.weaponSource = (code) => this.weaponOf(code);
       this.l3.viewSource = (code) => this.viewOf(code);
       this.l3.monsterSource = (look) => this.monsterOf(look);
+      this.l3.gibSource = (name) => this.gibOf(name);
     } catch {
       this.l3Canvas = undefined;
       this.no3d.set(true);
@@ -1013,6 +1027,12 @@ export class LiveMap {
     if (!w) return null;
     const mesh = await namedMesh(this.api, w[0], 'idle');
     return { mesh, slots: textureUrls(mesh.textures), scale: w[1] };
+  }
+
+  /** A gib mesh of UT (decision 382) with its own textures. */
+  private async gibOf(name: string) {
+    const mesh = await namedMesh(this.api, name, 'idle');
+    return { mesh, slots: textureUrls(mesh.textures) };
   }
 
   /** A first person weapon (decision 363): resting and firing, UT's offset and scale. */
@@ -1228,6 +1248,7 @@ export class LiveMap {
     // lower ones first: the one on the upper floor is drawn on top
     dots.sort((a, b) => a.z - b.z);
     this.drawShots(ctx, dots, this.shotsNow(dots), X, Y, r, now, c);
+    this.fxFrame(dots, now);
     ctx.font = `600 11px ${c.font}`;
     ctx.textAlign = 'center';
     const sideA = this.sides()[0]?.id;
@@ -1275,6 +1296,70 @@ export class LiveMap {
         ctx.fillText(name, x, y - rr - 5);
       }
     }
+    this.drawFx(ctx, X, Y, r, now, c);
+  }
+
+  /**
+   * Deaths and hits of the frame (decision 382): the new ones since the frame before. Hits come
+   * with the live samples that played since then, in a replay from the stored track.
+   */
+  private fxFrame(dots: readonly Dot[], now: number) {
+    let t: number;
+    const hits: { key: string; amount: number }[] = [];
+    if (this.live()) {
+      t = this.playT;
+      for (const s of this.samples) {
+        if (s.t <= this.hitT || s.t > t) continue;
+        for (const d of s.dots) if (d.dmg) hits.push({ key: d.key, amount: d.dmg });
+      }
+    } else {
+      t = this.sec() * 1000;
+      // only while it plays on (a seek or a stop shows nothing new)
+      if (t > this.hitT && t - this.hitT < 2000)
+        hits.push(...trackHits(this.track()?.damage, this.hitT / 1000, t / 1000));
+    }
+    this.hitT = t;
+    return this.fx.frame(dots, t, hits, now);
+  }
+
+  /** 2D: a skull where one died (2.5 s), hits rising as numbers over the name (decision 382). */
+  private drawFx(
+    ctx: CanvasRenderingContext2D,
+    X: (x: number) => number,
+    Y: (y: number) => number,
+    r: number,
+    now: number,
+    c: Colors,
+  ): void {
+    for (const d of this.fx.deaths) {
+      const age = now - d.born;
+      const a = fade(age, DEATH_MS, 0.35);
+      if (a <= 0) continue;
+      // pops in, then floats up a little
+      const pop = Math.min(1, age / 140);
+      const size = Math.max(18, r * 2.6) * (d.boss ? 1.25 : 1) * (0.6 + 0.4 * pop);
+      ctx.globalAlpha = a;
+      drawSkull(ctx, X(d.x), Y(d.y) - (age / DEATH_MS) * 6, size, c.text, c.ink);
+    }
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    for (const h of this.fx.hits) {
+      const age = now - h.born;
+      const a = fade(age, HIT_MS, 0.5);
+      if (a <= 0) continue;
+      const k = age / HIT_MS;
+      const big = h.amount >= 50;
+      ctx.globalAlpha = a;
+      ctx.font = `italic 800 ${big ? 17 : 14}px ${c.display}`;
+      const x = X(h.x) + h.lean * 10;
+      const y = Y(h.y) - r - 20 - 26 * (1 - (1 - k) * (1 - k));
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = c.ink;
+      ctx.fillStyle = big ? c.hitBig : c.hit;
+      ctx.strokeText(String(h.amount), x, y);
+      ctx.fillText(String(h.amount), x, y);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Where the lifts and doors are now: live, or in the replay (decision 351). */
@@ -1440,6 +1525,9 @@ export class LiveMap {
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
     this.l3.setMovers(this.moversNow());
     const shots = this.shotsNow(dots);
+    const ev = this.fxFrame(dots, now);
+    for (const d of ev.deaths) this.l3.death(d.x, d.y, d.z, d.monster, d.boss);
+    for (const h of ev.hits) this.l3.hit(h.x, h.y, h.z, h.amount, h.lean, now);
     this.l3.render(dots, now, dt, shots, this.boomsNow());
     if (now - this.peopleAt > 500) {
       this.peopleAt = now;
@@ -1558,6 +1646,9 @@ export class LiveMap {
       wall: v('--text-2'),
       font: cs.fontFamily,
       mover: v('--accent'),
+      hit: v('--neuro-text'),
+      hitBig: v('--danger'),
+      display: v('--font-display') || cs.fontFamily,
     };
   }
 }
@@ -1594,4 +1685,61 @@ function rgbOf(css: string): number[] {
   if (hex) return [0, 2, 4].map((k) => parseInt(hex[1]!.slice(k, k + 2), 16));
   const m = css.match(/\d+(\.\d+)?/g);
   return m && m.length >= 3 ? m.slice(0, 3).map(Number) : [30, 34, 44];
+}
+
+/**
+ * A skull (decision 382) centred at x, y, `size` high: round cranium, cheeks, jaw with teeth,
+ * dark eye sockets and nose - drawn, so it scales and takes the map's colours.
+ */
+function drawSkull(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  bone: string,
+  ink: string,
+): void {
+  const s = size / 24;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.beginPath();
+  // cranium and cheeks
+  ctx.moveTo(-9, 4);
+  ctx.bezierCurveTo(-12, -2, -11, -12, 0, -12);
+  ctx.bezierCurveTo(11, -12, 12, -2, 9, 4);
+  // jaw
+  ctx.lineTo(6, 6);
+  ctx.lineTo(6, 10);
+  ctx.quadraticCurveTo(0, 12.5, -6, 10);
+  ctx.lineTo(-6, 6);
+  ctx.closePath();
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = ink;
+  ctx.stroke();
+  ctx.fillStyle = bone;
+  ctx.fill();
+  ctx.fillStyle = ink;
+  // eye sockets
+  ctx.beginPath();
+  ctx.ellipse(-4.4, -2, 3.1, 3.5, 0.15, 0, Math.PI * 2);
+  ctx.ellipse(4.4, -2, 3.1, 3.5, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+  // nose
+  ctx.beginPath();
+  ctx.moveTo(0, 2);
+  ctx.lineTo(-1.6, 5);
+  ctx.lineTo(1.6, 5);
+  ctx.closePath();
+  ctx.fill();
+  // teeth
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  for (const tx of [-3, 0, 3]) {
+    ctx.moveTo(tx, 7);
+    ctx.lineTo(tx, 10.5);
+  }
+  ctx.stroke();
+  ctx.restore();
 }

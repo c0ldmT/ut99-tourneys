@@ -54,6 +54,11 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
 - Shot effects (decision 355): `core/live-effects.ts` draws the shots in each weapon's look (3D with pooled sprites and
   meshes, 2D in the same colours) and finds the explosions (projectiles without a successor in the next sample).
 
+- Deaths and hits (decisions 381, 382, mod 0.29.0): `pp` carries `d` (health and armour lost since the sample before),
+  samples `pawns[].dmg`, tracks `damage`. `core/live-fx.ts` finds deaths (a pawn gone from the frame) and the hits that
+  played; 2D draws a skull and rising numbers, 3D `core/live-gore.ts` bursts the body into UT's gib meshes (or chunks)
+  with blood and shows the numbers as sprites.
+
 ## Removing the experimental mark
 
 Set `SPECTATE_EXPERIMENTAL` in `apps/api/src/spectate/spectate.ts` to `false`. The website config
@@ -73,7 +78,8 @@ Own files (delete):
 - `apps/web/src/app/core/live-map.ts`, `apps/web/src/app/core/live-3d.ts`,
   `apps/web/src/app/core/live-3d-geometry.ts`, `apps/web/src/app/components/live-map.ts`,
   `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`,
-  `apps/web/test/live-3d.test.ts`, `apps/web/src/app/core/live-clock.ts`, `apps/web/test/live-clock.test.ts`, `apps/web/src/app/core/live-effects.ts`, `apps/web/test/live-effects.test.ts`
+  `apps/web/test/live-3d.test.ts`, `apps/web/src/app/core/live-clock.ts`, `apps/web/test/live-clock.test.ts`, `apps/web/src/app/core/live-effects.ts`, `apps/web/test/live-effects.test.ts`,
+  `apps/web/src/app/core/live-fx.ts`, `apps/web/src/app/core/live-gore.ts`, `apps/web/test/live-fx.test.ts`
 - `mods/ut99-tournament/Classes/TourneyTracker.uc`
 - this file
 

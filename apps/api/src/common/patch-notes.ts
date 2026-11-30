@@ -22,6 +22,27 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 382,
+    date: '2026-11-30',
+    mod: '0.29.0',
+    en: {
+      title: 'Live map: deaths and hits',
+      items: [
+        'Where a player dies the map shows a skull (2D), in 3D the body bursts into gibs with blood.',
+        "Hits rise as numbers over the players' heads, big hits in red - live and in replays.",
+        'The numbers need the new mod version on the game servers; until then the map shows the deaths only.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: Tode und Treffer',
+      items: [
+        'Wo ein Spieler stirbt, zeigt die Karte einen Totenschädel (2D), in 3D zerplatzt der Körper mit Blut und Gibs.',
+        'Treffer steigen als Zahlen über den Köpfen auf, große Treffer rot – live und in Wiedergaben.',
+        'Die Zahlen brauchen die neue Mod-Version auf den Spielservern; bis dahin zeigt die Karte nur die Tode.',
+      ],
+    },
+  },
+  {
     id: 380,
     date: '2026-11-30',
     en: {

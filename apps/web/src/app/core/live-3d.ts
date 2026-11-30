@@ -37,6 +37,7 @@ import { Model, unpackFrames } from './look-render';
 import type { MeshPreview } from './types';
 import type { Dot, Shot } from './live-map';
 import { Effects3D } from './live-effects';
+import { Gore3D, type GibParts } from './live-gore';
 import type { LoadStats } from './live-clock';
 
 /**
@@ -65,6 +66,10 @@ export interface Live3dColors {
   sky: string;
   plain: string;
   font: string;
+  /** Decision 382: hit numbers (big hits in their own colour) and their font. */
+  hit: string;
+  hitBig: string;
+  display: string;
 }
 
 /** Unreal units: a player's collision cylinder and eye height. */
@@ -221,6 +226,10 @@ export class Live3D {
   /** Monsters' models (decision 354); without it they stay balls. */
   /** A monster's model by its look (`Dot.look`, else its class). */
   monsterSource?: (look: string) => Promise<MonsterParts | null>;
+  /** UT's gib meshes (decision 382); without it a death bursts into chunks. */
+  gibSource?: (name: string) => Promise<GibParts | null>;
+  /** Deaths and hits (decision 382). */
+  private readonly gore: Gore3D;
   /** First person weapons (decision 363): the source, per letter once loaded, the one shown. */
   viewSource?: (code: string) => Promise<ViewParts | null>;
   private readonly views = new Map<string, Promise<ViewModel | null>>();
@@ -266,6 +275,12 @@ export class Live3D {
     sun.position.set(0.35, 1, 0.2);
     this.scene.add(sun);
     this.effects = new Effects3D(this.scene);
+    this.gore = new Gore3D(
+      this.scene,
+      { hit: colors.hit, hitBig: colors.hitBig, ink: colors.ink, font: colors.display },
+      (name) => this.gibSource?.(name) ?? Promise.resolve(null),
+      (flags, url) => this.skinMaterial(flags, url),
+    );
     this.buildLevel(level, textureUrl);
     const view = overview(level);
     this.camera.position.set(...view.eye);
@@ -275,6 +290,16 @@ export class Live3D {
     this.controls.target.copy(this.look);
     this.controls.enableDamping = true;
     this.controls.enabled = false;
+  }
+
+  /** A player (monster) died there (decision 382): gibs and blood. */
+  death(x: number, y: number, z: number, monster: boolean, boss: boolean): void {
+    this.gore.death(x, y, z, monster, boss);
+  }
+
+  /** A hit (decision 382): its number over the head. */
+  hit(x: number, y: number, z: number, amount: number, lean: number, now: number): void {
+    this.gore.hit(x, y, z, amount, lean, now);
   }
 
   /** Camera mode and (follow, ego) the player to look at (`Dot.key`). */
@@ -317,6 +342,7 @@ export class Live3D {
       this.place(f, d, dt);
     }
     this.effects.frame(dots, shots, booms, now, dt);
+    this.gore.frame(now, dt);
     for (const [k, f] of this.figures) {
       if (f.seen === now) continue;
       // dead or gone: hidden, and dropped only after a while (a respawn takes it again)
@@ -436,6 +462,7 @@ export class Live3D {
     for (const d of this.disposables) d.dispose();
     for (const g of [this.bodyGeo, this.visorGeo, this.flashGeo, this.ballGeo]) g.dispose();
     this.effects.dispose();
+    this.gore.dispose();
     this.renderer.dispose();
   }
 

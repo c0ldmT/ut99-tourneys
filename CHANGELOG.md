@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Live map: a skull in 2D and a body bursting into gibs with blood in 3D where a player dies; hits rise as numbers over the players' heads, live and in replays (decision 382).
 - Mod 0.29.0: `pp` carries `d`, the health and armour a pawn lost since the sample before; samples and tracks keep the hits (decision 381).
 - Match page: the statistics after a game as a table per side (weapon, first blood and items under the name, frags, share, headshots, spree, multi kills, damage), two lines per player on phones (decision 379).
 - Cup live page: the join box sits under the live match for every server (local address, token and Linux hints moved there, the side card is gone), the bets of the match shown are a full-width card under it without inner scrolling (five per side, all on demand) (decision 378).
