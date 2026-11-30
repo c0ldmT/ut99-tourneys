@@ -57,7 +57,7 @@ import {
   UdtEventRulesSchema,
   type TournamentRow,
 } from '../tournaments/tournaments.service.js';
-import { UdtEventsService } from './udt-events.service.js';
+import { challengeRef, UdtEventsService } from './udt-events.service.js';
 import { estimateEvening, UdtLeagueService } from './udt-league.service.js';
 import { UdtService } from './udt.service.js';
 import { logStamina } from './udt-stamina-log.js';
@@ -201,6 +201,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     this.events.challengeLineup = (t, settings) => this.lineup(t, settings);
     this.tournaments.challengeOf = (t, userId) => this.tagOf(t, userId);
     this.events.challengeClash = (userId, from, to) => this.clash(userId, from, to);
+    this.events.challengePickable = (userId, id) => this.pickable(userId, id);
     // The match decides the challenge; a called-off tournament voids it.
     this.eventLog.onAppend((id, stored) => {
       if (stored.some(decides))
@@ -1112,6 +1113,18 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
+  /**
+   * Whether a manager may pick the players of a challenge (decision 383): one of its two teams,
+   * pending or accepted (until the lock fixes both lineups).
+   */
+  private pickable(userId: string, id: string): { teamSize: number } {
+    const c = this.find(id);
+    if (!c || (c.fromUser !== userId && c.toUser !== userId)) throw notFound('challenge');
+    if (c.status !== 'pending' && c.status !== 'accepted')
+      throw conflict('the lineups of this challenge are fixed');
+    return { teamSize: c.teamSize };
+  }
+
   /** A team in the model for a format: lineup strength, a full lineup, its tired bots. */
   lineupState(userId: string, f: ChallengeFormat) {
     const season = this.udt.season().number;
@@ -1203,7 +1216,13 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     }
     const settings = this.gameSettings(c);
     const ready = (u: string) => {
-      const team = this.events.challengeTeam(u, settings, udtEntrantId(u));
+      const team = this.events.challengeTeam(
+        u,
+        settings,
+        udtEntrantId(u),
+        undefined,
+        this.events.picksOf(u, challengeRef(c.id)),
+      );
       return !!team && !team.problems.length;
     };
     const okFrom = ready(c.fromUser);
@@ -1325,7 +1344,13 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const c = this.find(this.tournaments.udtRules(t)?.challenge?.id ?? null);
     if (!c?.toUser) throw notFound('challenge');
     const entrants = [c.fromUser, c.toUser].map((u) => {
-      const team = this.events.challengeTeam(u, settings, udtEntrantId(u), t.id);
+      const team = this.events.challengeTeam(
+        u,
+        settings,
+        udtEntrantId(u),
+        t.id,
+        this.events.picksOf(u, challengeRef(c.id)),
+      );
       if (!team) throw notFound('team of that manager');
       return team.entrant;
     });
@@ -1972,6 +1997,31 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       open: c.toUser === null ? { scope: c.openScope ?? 'all', tier: c.openTier } : null,
       incoming: c.toUser === userId,
       mine: c.fromUser === userId,
+      /** Decision 383: the viewer's bots for it (picked first) until the lock. */
+      myBots: this.myBots(c, userId),
+    };
+  }
+
+  /** Who would play a challenge for a manager now (picks, else the lineup); null: not its own. */
+  private myBots(c: Row, userId: string) {
+    if (c.fromUser !== userId && c.toUser !== userId) return null;
+    if (c.status !== 'pending' && c.status !== 'accepted') return null;
+    if (!this.udt.team(userId, c.season)) return null;
+    const picks = this.events.picksOf(userId, challengeRef(c.id));
+    const l = this.events.lineup(
+      userId,
+      this.gameSettings(c),
+      UdtEventRulesSchema.parse({}),
+      undefined,
+      undefined,
+      picks,
+    );
+    const tiredBelow = this.udt.clubFx(c.season, userId).tiredBelow;
+    return {
+      names: l.bots.map((b) => b.name),
+      ids: l.bots.map((b) => b.botId),
+      picked: !!picks,
+      tired: l.bots.filter((b) => b.stamina < tiredBelow).map((b) => b.name),
     };
   }
 

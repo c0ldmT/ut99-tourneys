@@ -401,6 +401,21 @@ export class UdtController {
     return this.events.leave(user, id);
   }
 
+  /**
+   * Bots picked for a cup (until the draw) or a challenge (until its lock), decision 383; an
+   * empty list or null: the lineup plays.
+   */
+  @Put('picks/:kind/:id')
+  setPicks(
+    @CurrentUser() user: User,
+    @Param('kind', new ZodPipe(z.enum(['cup', 'challenge']))) kind: 'cup' | 'challenge',
+    @Param('id') id: string,
+    @Body(new ZodPipe(z.object({ bots: z.array(z.string().max(64)).max(5).nullable() })))
+    body: { bots: string[] | null },
+  ) {
+    return this.events.setPicks(user, kind, id, body.bots);
+  }
+
   /** Season table: points from the places of finished Dream Team tournaments. */
   @Get('table')
   table() {

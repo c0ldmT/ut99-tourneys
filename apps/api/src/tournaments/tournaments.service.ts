@@ -270,6 +270,11 @@ export interface SignupProvider {
    * the tournaments its bots play in, which would leave its team out of this draw).
    */
   info?(t: TournamentRow, user?: User): Record<string, unknown>;
+  /** The viewer's own players of the tournament (Dream Team cups: the bots, decision 383). */
+  mine?(
+    t: TournamentRow,
+    userId: string,
+  ): { names: string[]; ids: string[]; picked: boolean; tired: string[] } | null;
 }
 
 const TournamentFields = z.object({
@@ -2653,8 +2658,11 @@ export class TournamentsService {
       const entries = provider.entries(t.id);
       registered = entries.length;
       mine = entries.some((e) => e.userId === user.id) ? 1 : 0;
-      teamCount = 0;
+      // a Dream Team entry is a team (the list showed "0 / 8" for team cups before 384)
+      teamCount = entries.length;
     }
+    // Dream Team cups: the viewer's bots (decision 383)
+    const myBots = provider?.mine && mine > 0 ? provider.mine(t, user.id) : null;
     const league = this.leagueOf(t, user.id);
     if (league?.mine) mine = 1;
     const challenge = league ? null : this.challengeOf(t, user.id);
@@ -2687,6 +2695,8 @@ export class TournamentsService {
       ...(league ? { league } : {}),
       /** A challenge of the Dream Team: its teams, format, stake and evening (decision 340). */
       ...(challenge ? { challenge } : {}),
+      /** Dream Team cups the viewer's team plays: its bots (decision 383). */
+      ...(myBots ? { myBots } : {}),
       /** The match being played now (running tournaments): names and series score. */
       ...(now ? { now } : {}),
       /** Parallel matches (decision 291): the other matches being played at the same time. */

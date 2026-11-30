@@ -515,6 +515,22 @@ export const udtEntries = sqliteTable(
 );
 
 /**
+ * Bots a manager picked for one cup or challenge (decision 383), in order: they play first,
+ * missing places come from the lineup. `ref` is "cup:<tournament id>" or "challenge:<id>".
+ */
+export const udtPicks = sqliteTable(
+  'udt_picks',
+  {
+    userId: text('user_id').notNull(),
+    ref: text('ref').notNull(),
+    season: integer('season').notNull(),
+    botsJson: text('bots_json').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.ref] })],
+);
+
+/**
  * Trait cards of a season: in the manager's inventory (`botId` null) or on one of their roster
  * bots. A bot sold to the market loses its traits.
  */

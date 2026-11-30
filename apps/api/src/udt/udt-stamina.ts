@@ -74,8 +74,8 @@ export class UdtStaminaService {
     @Inject(UdtEventsService) events: UdtEventsService,
     @Inject(CalendarService) private readonly calendar: CalendarService,
   ) {
-    events.autoRest = (userId, mode, size, busy, ref) =>
-      this.autoRest(userId, mode, size, busy, ref);
+    events.autoRest = (userId, mode, size, busy, ref, picks) =>
+      this.autoRest(userId, mode, size, busy, ref, picks);
   }
 
   private now(): string {
@@ -182,6 +182,8 @@ export class UdtStaminaService {
     size: number,
     busy: ReadonlySet<string>,
     ref: string,
+    /** Bots picked for the cup or challenge (decision 383): they play first, so rest first. */
+    picks: readonly string[] | null = null,
   ): number {
     try {
       const season = this.udt.seasonNumber();
@@ -195,10 +197,14 @@ export class UdtStaminaService {
         .all();
       const slot = (r: (typeof rows)[number]) => (mode === 'mh' ? r.mhSlot : r.dmSlot);
       const playable = (r: (typeof rows)[number]) => !r.striking && !busy.has(r.botId);
+      const picked = (picks ?? []).flatMap((id) => rows.find((r) => r.botId === id) ?? []);
       const order = [
-        ...rows.filter((r) => slot(r) !== null).sort((a, b) => slot(a)! - slot(b)!),
+        ...picked,
         ...rows
-          .filter((r) => r.bench !== null && slot(r) === null)
+          .filter((r) => slot(r) !== null && !picks?.includes(r.botId))
+          .sort((a, b) => slot(a)! - slot(b)!),
+        ...rows
+          .filter((r) => r.bench !== null && slot(r) === null && !picks?.includes(r.botId))
           .sort((a, b) => a.bench! - b.bench!),
       ]
         .filter(playable)

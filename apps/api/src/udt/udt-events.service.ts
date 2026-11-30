@@ -24,12 +24,12 @@ import {
 } from '@tourney/udt';
 import { UsersService, type User } from '../auth/users.service.js';
 import { BotsService, type LibraryBot } from '../bots/bots.service.js';
-import { conflict, notFound } from '../common/http.js';
+import { badRequest, conflict, notFound } from '../common/http.js';
 import { randomId } from '../common/ids.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { CLOCK, type ApiClock } from '../config.js';
 import { DB, type Db } from '../db/database.js';
-import { tournaments, udtEntries } from '../db/schema.js';
+import { tournaments, udtEntries, udtPicks } from '../db/schema.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   TournamentsService,
@@ -113,8 +113,10 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
           aiOn: this.udt.aiOn(),
           aiCount: cfg.aiEnabled ? cfg.aiCount : 0,
           busyIn: user && t.phase === 'draft' ? this.busyIn(user, t.id) : [],
+          ...(user ? { myBots: this.myBots(t, user.id) } : {}),
         };
       },
+      mine: (t, userId) => this.myBots(t, userId),
     });
   }
 
@@ -246,8 +248,10 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     settings: TournamentSettings,
     entrantId: string,
     drawOf?: string,
+    /** Bots picked for the challenge (decision 383). */
+    picks: readonly string[] | null = null,
   ): { entrant: Entrant; problems: string[] } | null {
-    return this.clubTeam(userId, settings, entrantId, false, drawOf);
+    return this.clubTeam(userId, settings, entrantId, false, drawOf, picks);
   }
 
   /**
@@ -260,6 +264,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     size: number,
     busy: ReadonlySet<string>,
     ref: string,
+    /** Bots picked for this cup or challenge (decision 383): rested first. */
+    picks?: readonly string[] | null,
   ) => number = () => 0;
 
   private clubTeam(
@@ -268,6 +274,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     entrantId: string,
     fill: boolean,
     drawOf?: string,
+    picks: readonly string[] | null = null,
   ): { entrant: Entrant; problems: string[] } | null {
     const season = this.udt.season().number;
     const team = this.udt.team(userId, season);
@@ -289,8 +296,9 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         settings.teamSize,
         busy,
         drawOf,
+        picks,
       );
-    const l = this.lineup(userId, settings, rules, busy);
+    const l = this.lineup(userId, settings, rules, busy, undefined, picks);
     const lib = new Map(this.bots.list().map((b) => [b.id, b]));
     const careers = this.career.careers();
     const named = uniqueNames();
@@ -370,7 +378,11 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     return this.tableOf(season)
       .filter((r) => r.points > 0 && (aiOn || !r.ai))
       .map((r) => r.userId)
-      .filter((u) => !this.lineup(u, settings, this.rules(t)).problems.length)
+      .filter(
+        (u) =>
+          !this.lineup(u, settings, this.rules(t), undefined, undefined, this.picksOf(u, cupRef(t.id)))
+            .problems.length,
+      )
       .slice(0, settings.size);
   }
 
@@ -522,6 +534,12 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     busy: ReadonlySet<string> = new Set(),
     /** The manager's roster of the running season, when the caller has it already. */
     roster: readonly RosterBot[] = this.udt.roster(userId, this.udt.season().number),
+    /**
+     * Bots picked for this cup or challenge (decision 383): they play first, tired or not (the
+     * manager chose them); places they cannot fill (striking, sold, playing elsewhere) come from
+     * the lineup and the bench as usual.
+     */
+    picks: readonly string[] | null = null,
   ): Lineup {
     const season = this.udt.season().number;
     const mh = settings.game.adapter === ADAPTER_MH;
@@ -534,11 +552,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     // The sports psychologist (decision 266): tired only below 30.
     const tiredBelow = this.udt.clubFx(season, userId).tiredBelow;
     const fit = (r: RosterBot) => r.stamina >= tiredBelow;
+    const picked0 = (picks ?? []).flatMap((id) => roster.find((r) => r.botId === id) ?? []);
+    const rest = (list: RosterBot[]) => list.filter((r) => !picks?.includes(r.botId));
     const order = [
-      ...slotted.filter((r) => playable(r) && fit(r)),
-      ...bench.filter((r) => playable(r) && fit(r)),
-      ...slotted.filter((r) => playable(r) && !fit(r)),
-      ...bench.filter((r) => playable(r) && !fit(r)),
+      ...picked0.filter(playable),
+      ...rest(slotted).filter((r) => playable(r) && fit(r)),
+      ...rest(bench).filter((r) => playable(r) && fit(r)),
+      ...rest(slotted).filter((r) => playable(r) && !fit(r)),
+      ...rest(bench).filter((r) => playable(r) && !fit(r)),
     ];
     const cap = rules.valueCap === null ? Infinity : rules.valueCap * this.udt.index(season);
     const picked: RosterBot[] = [];
@@ -660,6 +681,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       }
       const team = this.udt.team(userId, season);
       const busy = rules.finale ? undefined : botsOf(lockedProj, userId);
+      const picks = this.picksOf(userId, cupRef(t.id));
       // Automatic rest first (decision 372): tiredness counts from this draw on.
       if (team && main.length < settings.size)
         this.autoRest(
@@ -668,8 +690,9 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
           settings.teamSize,
           busy ?? new Set(),
           t.id,
+          picks,
         );
-      const l = team ? this.lineup(userId, settings, rules, busy) : null;
+      const l = team ? this.lineup(userId, settings, rules, busy, undefined, picks) : null;
       if (!team || !l || l.problems.length || main.length >= settings.size) {
         // Cannot play (any more) or no room: left out, the ticket goes back.
         this.dropEntry(t.id, userId);
@@ -681,7 +704,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
           const onlyBusy =
             !!l?.problems.length &&
             !!busy?.size &&
-            !this.lineup(userId, settings, rules).problems.length;
+            !this.lineup(userId, settings, rules, undefined, undefined, picks).problems.length;
           dropped.push(
             onlyBusy
               ? { name, reason: 'busy', busyIn: playingIn(locked, userId) }
@@ -817,9 +840,12 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       const s = this.settingsOf(t);
       const rules = this.rules(t);
       const who = entries.get(t.id) ?? [];
-      const mine = hasTeam ? this.lineup(user.id, s, rules, undefined, roster) : null;
+      const picks = hasTeam ? this.picksOf(user.id, cupRef(t.id)) : null;
+      const mine = hasTeam ? this.lineup(user.id, s, rules, undefined, roster, picks) : null;
       const busyIn =
-        mine && t.phase === 'draft' ? this.busyLineup(user.id, t, s, rules, roster, locked) : [];
+        mine && t.phase === 'draft'
+          ? this.busyLineup(user.id, t, s, rules, roster, locked, picks)
+          : [];
       return {
         id: t.id,
         name: t.name,
@@ -849,6 +875,13 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
               bots: mine.bots.map((b) => b.name),
               value: mine.value,
               problems: mine.problems,
+              /** Decision 383: the bots that would play (ids), the picked ones (null: lineup). */
+              ids: mine.bots.map((b) => b.botId),
+              picks,
+              /** Bots that would play tired (a warning: picked bots play tired too). */
+              tired: mine.bots
+                .filter((b) => b.stamina < this.udt.clubFx(this.udt.season().number, user.id).tiredBelow)
+                .map((b) => b.name),
               /**
                * Tournaments the team's bots play in: drawn now, it would drop out (decision 200);
                * automatic sign-ups wait.
@@ -871,6 +904,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     rules: UdtEventRules,
     roster: readonly RosterBot[],
     locked: readonly LockedTournament[],
+    picks: readonly string[] | null = null,
   ): string[] {
     if (rules.finale) return [];
     const others = locked.filter((l) => l.id !== t.id);
@@ -879,8 +913,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       userId,
     );
     if (!busy.size) return [];
-    if (this.lineup(userId, s, rules, undefined, roster).problems.length) return [];
-    if (!this.lineup(userId, s, rules, busy, roster).problems.length) return [];
+    if (this.lineup(userId, s, rules, undefined, roster, picks).problems.length) return [];
+    if (!this.lineup(userId, s, rules, busy, roster, picks).problems.length) return [];
     return playingIn(others, userId);
   }
 
@@ -934,7 +968,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     const s = this.settingsOf(t);
     // A challenge booked then keeps the team's bots (from its lock on): no cup at that time.
     if (this.playsChallenge(user.id, id)) throw conflict('your team plays a challenge then');
-    const l = this.lineup(user.id, s, this.rules(t));
+    const l = this.lineup(user.id, s, this.rules(t), undefined, undefined, this.picksOf(user.id, cupRef(id)));
     if (l.problems.length)
       throw conflict('your team cannot play: {list}', { list: l.problems.join('; ') });
     const who = this.entries(id);
@@ -970,6 +1004,119 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     this.tournaments.changed(id);
   }
 
+  // --- bots picked for one cup or challenge (decision 383) ----------------------------------
+
+  /**
+   * The bots a manager's team plays a cup with (lists and the tournament page, decision 383):
+   * until the draw the lineup it would play now (picks first), then the drawn one. Null: not
+   * entered, not a cup, or over.
+   */
+  myBots(
+    t: TournamentRow,
+    userId: string,
+  ): { names: string[]; ids: string[]; picked: boolean; tired: string[] } | null {
+    const rules = this.rules(t);
+    const season = this.udt.seasonNumber();
+    if (t.kind !== 'udt' || rules.league || rules.challenge || season === null) return null;
+    if (t.phase === 'finished' || t.phase === 'aborted') return null;
+    const team = this.udt.team(userId, season);
+    if (!team) return null;
+    const picks = this.picksOf(userId, cupRef(t.id));
+    if (t.phase === 'draft') {
+      if (!rules.finale && !this.entries(t.id).includes(userId)) return null;
+      const l = this.lineup(userId, this.settingsOf(t), rules, undefined, undefined, picks);
+      const tiredBelow = this.udt.clubFx(season, userId).tiredBelow;
+      return {
+        names: l.bots.map((b) => b.name),
+        ids: l.bots.map((b) => b.botId),
+        picked: !!picks,
+        tired: l.bots.filter((b) => b.stamina < tiredBelow).map((b) => b.name),
+      };
+    }
+    const e = this.log.projection(t.id)?.entrants[udtEntrantId(userId)];
+    if (!e) return null;
+    const specs = e.kind === 'team' ? e.bots : e.kind === 'bot' ? [e.bot] : [];
+    const strip = (n: string) => (n.startsWith(team.tag) ? n.slice(team.tag.length) : n);
+    return {
+      names: specs.map((b) => strip(b.name)),
+      ids: specs.flatMap((b) => (b.id ? [b.id] : [])),
+      picked: !!picks,
+      tired: [],
+    };
+  }
+
+  /** The bots a manager picked for a cup or challenge (`cupRef`, `challengeRef`); null: none. */
+  picksOf(userId: string, ref: string): string[] | null {
+    const season = this.udt.seasonNumber();
+    if (season === null) return null;
+    const row = this.db
+      .select()
+      .from(udtPicks)
+      .where(and(eq(udtPicks.userId, userId), eq(udtPicks.ref, ref), eq(udtPicks.season, season)))
+      .get();
+    if (!row) return null;
+    try {
+      const ids = JSON.parse(row.botsJson) as unknown;
+      return Array.isArray(ids) && ids.length ? ids.map(String) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A challenge whose players its manager may still pick (set by the challenges): the team size;
+   * throws when it is locked, decided or not the manager's.
+   */
+  challengePickable: (userId: string, challengeId: string) => { teamSize: number } = () => {
+    throw conflict('challenges are switched off');
+  };
+
+  /**
+   * Picks the bots of a cup (until the draw) or a challenge (until its lock): up to the team
+   * size, own bots of this season, in the order they should play. Empty or null: the lineup.
+   */
+  setPicks(user: User, kind: 'cup' | 'challenge', id: string, bots: readonly string[] | null) {
+    this.udt.assertOn();
+    const season = this.udt.season().number;
+    if (!this.udt.team(user.id, season)) throw conflict('found your team first');
+    let size: number;
+    if (kind === 'cup') {
+      const t = this.row(id);
+      const rules = this.rules(t);
+      if (t.kind !== 'udt' || rules.league || rules.challenge) throw notFound('cup');
+      if (t.phase !== 'draft') throw conflict('the bracket is seeded: the bots are set');
+      size = this.settingsOf(t).teamSize;
+    } else size = this.challengePickable(user.id, id).teamSize;
+    const ids = [...new Set(bots ?? [])];
+    if (ids.length > size) throw badRequest('at most {n} bots play', { n: size });
+    const own = new Set(this.udt.roster(user.id, season).map((r) => r.botId));
+    if (ids.some((b) => !own.has(b))) throw badRequest('that bot is not in your team');
+    const ref = kind === 'cup' ? cupRef(id) : challengeRef(id);
+    const where = and(eq(udtPicks.userId, user.id), eq(udtPicks.ref, ref));
+    if (!ids.length) this.db.delete(udtPicks).where(where).run();
+    else
+      this.db
+        .insert(udtPicks)
+        .values({
+          userId: user.id,
+          ref,
+          season,
+          botsJson: JSON.stringify(ids),
+          updatedAt: new Date(this.clock.now()).toISOString(),
+        })
+        .onConflictDoUpdate({
+          target: [udtPicks.userId, udtPicks.ref],
+          set: {
+            season,
+            botsJson: JSON.stringify(ids),
+            updatedAt: new Date(this.clock.now()).toISOString(),
+          },
+        })
+        .run();
+    if (kind === 'cup') this.tournaments.changed(id);
+    return { picks: ids.length ? ids : null };
+  }
+
   /** Takes the team out again (until the seeding). */
   leave(user: User, id: string) {
     this.udt.assertOn();
@@ -995,6 +1142,11 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 }
+
+/** The picks key of a cup (decision 383). */
+export const cupRef = (tournamentId: string): string => `cup:${tournamentId}`;
+/** The picks key of a challenge (decision 383). */
+export const challengeRef = (challengeId: string): string => `challenge:${challengeId}`;
 
 /**
  * Unique game names (case-insensitive, as long as the game keeps them): a taken one gets a

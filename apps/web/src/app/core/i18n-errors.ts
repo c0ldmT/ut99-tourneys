@@ -492,6 +492,12 @@ export const ERRORS_DE: Record<string, string> = {
     'Monster Hunt braucht {n} Bots in der MH-Aufstellung des anderen Teams.',
   'your team plays in no league tier': 'Dein Team spielt in keiner Liga-Stufe.',
   'challenge not found': 'Challenge nicht gefunden.',
+  // --- picked bots (decision 383)
+  'the bracket is seeded: the bots are set': 'Das Bracket ist gesetzt: Die Bots stehen fest.',
+  'at most {n} bots play': 'Es spielen höchstens {n} Bots.',
+  'that bot is not in your team': 'Dieser Bot ist nicht in deinem Team.',
+  'the lineups of this challenge are fixed': 'Die Aufstellungen dieser Challenge stehen fest.',
+  'cup not found': 'Cup nicht gefunden.',
   'only the challenged team can answer': 'Nur das geforderte Team kann antworten.',
   'only the challenger can withdraw': 'Nur wer gefordert hat, kann zurückziehen.',
   'the challenge is {status}': 'Die Challenge ist nicht mehr offen ({status}).',

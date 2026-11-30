@@ -409,6 +409,26 @@ describe('challenge matches (decision 335)', () => {
     return { ...ctx, svc, tours, row, roster, give, book, toLock };
   }
 
+  it('plays the bots a manager picked for the challenge (decision 383)', async () => {
+    const { mario, ana, marioId, give, book, toLock, tours, roster } = await played();
+    give(marioId, 1, 'dmSlot');
+    const id = await book({ teamSize: 1 });
+    const second = roster(marioId).find((r) => r.dmSlot === 2)!.botId;
+    // only the two teams, until the lock
+    expect((await ana.req('PUT', `/udt/picks/challenge/${id}`, { bots: [] })).status).toBe(404);
+    const r = await mario.req('PUT', `/udt/picks/challenge/${id}`, { bots: [second] });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const c = toLock(id);
+    expect(c.status).toBe('locked');
+    const proj = api!.app.get(EventLogService).projection(c.tournamentId!)!;
+    const lib = ((await mario.get('/udt')).body.roster as { botId: string; name: string }[]).find(
+      (b) => b.botId === second,
+    )!;
+    expect(proj.entrants[`udt-${marioId}`]).toMatchObject({ bot: { name: `[NX]${lib.name}` } });
+    expect(tours.get(c.tournamentId!)).toBeTruthy();
+    expect((await mario.req('PUT', `/udt/picks/challenge/${id}`, { bots: [] })).status).toBe(409);
+  });
+
   it('locks the lineups, opens the bets, pays the pot and tires the bots (no money, no XP)', async () => {
     const { admin, mario, ana, marioId, timId, free, svc, tours, row, roster, book, toLock, db } =
       await played();

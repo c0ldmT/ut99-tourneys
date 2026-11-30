@@ -977,4 +977,16 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX udt_stamina_log_user ON udt_stamina_log (season, user_id, at);
   ALTER TABLE udt_teams ADD COLUMN auto_rest_json TEXT;
   `,
+  // 64: bots picked for one cup or challenge (decision 383): `ref` is "cup:<tournament>" or
+  // "challenge:<id>"; without a row the lineup plays.
+  `
+  CREATE TABLE udt_picks (
+    user_id TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    season INTEGER NOT NULL,
+    bots_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, ref)
+  );
+  `,
 ];
