@@ -32,6 +32,7 @@ import { MH_ADAPTER, raceTime } from '../core/race';
 import { TraitLog } from '../components/trait-log';
 import { playTime } from '../core/stats-format';
 import { BetColumns } from '../components/bet-columns';
+import { PlayerStats, type StatRow } from '../components/player-stats';
 import type {
   BetMatchView,
   KillFeedEntry,
@@ -45,13 +46,8 @@ import type {
   TournamentDetail,
 } from '../core/types';
 
-/** A player row of the view: the stats plus share and MVP. */
-interface Row extends MatchPlayerView {
-  /** Share of the side's frags (Monster Hunt: monster points), percent. */
-  share: number;
-  mvp: boolean;
-  favWeapon?: string;
-}
+/** A player row of the view: the stats plus share (percent of the side's frags) and MVP. */
+type Row = StatRow;
 
 /** What one tab shows: a game, or the whole series ("total"). */
 interface View {
@@ -96,6 +92,7 @@ const SUM_KEYS = [
     NgTemplateOutlet,
     LiveMap,
     ConnectBox,
+    PlayerStats,
   ],
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -271,85 +268,20 @@ const SUM_KEYS = [
             @if (v.game?.live) {
               <h3 class="sh">{{ 'match.statsDone' | t }}</h3>
             }
-            <div class="versus">
+            <div class="versus stats">
               @for (s of d.entrants; track s.id; let i = $index) {
                 <div class="card players" [class.b]="i === 1">
-                  @for (p of rows(v, s.id); track p.name + (p.run ?? 0)) {
-                    <div class="player" [class.mvp]="p.mvp">
-                      <div class="spread">
-                        <span class="nm">
-                          @if (p.botId) {
-                            <a [routerLink]="botRoute(p.botId, udt())">{{ p.name }}</a>
-                          } @else if (p.userId) {
-                            <a [routerLink]="['/stats/p', 'u:' + p.userId]">{{ p.name }}</a>
-                          } @else {
-                            {{ p.name }}
-                          }
-                          @if (p.bot) {
-                            <span class="badge bot">BOT</span>
-                          }
-                          @if (p.mvp) {
-                            <span class="badge mvp">MVP</span>
-                          }
-                        </span>
-                        @if (race()) {
-                          <span class="main mono"
-                            >{{ p.monsterPoints }} {{ 'match.points' | t }}</span
-                          >
-                        } @else {
-                          <span class="main mono">{{ p.kills }} / {{ p.deaths }}</span>
-                        }
-                      </div>
-                      @if (showShare()) {
-                        <div class="sharebar" [title]="p.share + ' %'">
-                          <span [style.width.%]="p.share"></span>
-                        </div>
-                      }
-                      <div class="details muted small">
-                        @if (race()) {
-                          {{ 'match.monsters' | t }} {{ p.monsters }} ·
-                          {{ 'match.deathsShort' | t }}
-                          {{ p.deaths }}
-                        } @else {
-                          K/D {{ kd(p) }} · HS {{ p.headshots }} · {{ 'match.spree' | t }}
-                          {{ p.bestSpree }} · Multi {{ multi(p) }}
-                          @if (p.firstBlood) {
-                            · <span class="fb">First Blood</span>
-                          }
-                          @if (p.teamKills || p.suicides) {
-                            · TK {{ p.teamKills }} · {{ 'match.suicides' | t }} {{ p.suicides }}
-                          }
-                        }
-                        @if (showShare()) {
-                          · {{ 'match.share' | t }} {{ p.share }} %
-                        }
-                        @if (p.favWeapon) {
-                          · {{ p.favWeapon }}
-                        }
-                        @if (p.damageDealt !== undefined) {
-                          · {{ 'match.damage' | t: { d: p.damageDealt, t: p.damageTaken ?? 0 } }}
-                        }
-                        @if (p.items; as it) {
-                          @if (it.amp || it.belt || it.armor || it.keg) {
-                            ·
-                            {{
-                              'match.items' | t: { a: it.amp, b: it.belt, r: it.armor, k: it.keg }
-                            }}
-                          }
-                        }
-                        @if (p.run) {
-                          · {{ 'match.run' | t: { n: p.run } }}
-                        }
-                      </div>
-                    </div>
-                  } @empty {
-                    <span class="muted small">{{
-                      (v.game?.live && liveRace()?.runner === s.id
+                  <na-player-stats
+                    [rows]="rows(v, s.id)"
+                    [race]="race()"
+                    [share]="showShare()"
+                    [udt]="udt()"
+                    [empty]="
+                      v.game?.live && liveRace()?.runner === s.id
                         ? 'match.statsRunning'
                         : 'match.noStats'
-                      ) | t
-                    }}</span>
-                  }
+                    "
+                  />
                 </div>
               }
             </div>
@@ -479,6 +411,7 @@ const SUM_KEYS = [
       margin-bottom: 10px;
     }
     .versus > .card {
+      --side: var(--side-a);
       min-width: 0;
       margin-bottom: 0;
       padding: 20px 22px;
@@ -488,6 +421,7 @@ const SUM_KEYS = [
         var(--panel);
     }
     .versus > .card.b {
+      --side: var(--side-b);
       box-shadow: inset 0 4px 0 var(--side-b);
       background:
         linear-gradient(180deg, color-mix(in srgb, var(--side-b) 8%, transparent), transparent 70%),
@@ -552,45 +486,6 @@ const SUM_KEYS = [
       background: var(--live);
       margin-left: 6px;
     }
-    .player {
-      padding: 6px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .player:last-child {
-      border-bottom: none;
-    }
-    .player.mvp .nm a,
-    .player.mvp .nm {
-      font-weight: 700;
-    }
-    .nm {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      min-width: 0;
-    }
-    .main {
-      white-space: nowrap;
-      font-weight: 700;
-    }
-    .sharebar {
-      height: 4px;
-      background: var(--panel-2);
-      border-radius: var(--radius-xs);
-      margin: 4px 0;
-      overflow: hidden;
-    }
-    .sharebar span {
-      display: block;
-      height: 100%;
-      background: var(--side-a);
-    }
-    .b .sharebar span {
-      background: var(--side-b);
-    }
-    .details {
-      line-height: 1.5;
-    }
     .run {
       display: flex;
       flex-direction: column;
@@ -644,8 +539,12 @@ const SUM_KEYS = [
       margin: 6px 0 8px;
     }
     @media (max-width: 760px) {
-      .grid2 {
+      .grid2,
+      .versus.stats {
         grid-template-columns: minmax(0, 1fr);
+      }
+      .versus.stats > .card {
+        padding: 16px;
       }
       .livescore {
         gap: 8px;
@@ -1197,18 +1096,6 @@ export class MatchPage {
         };
       })
       .sort((a, b) => value(b) - value(a) || a.deaths - b.deaths);
-  }
-
-  protected kd(p: MatchPlayerView): string {
-    const v = p.deaths ? p.kills / p.deaths : p.kills;
-    return v.toLocaleString(this.i18n.locale(), {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  }
-
-  protected multi(p: MatchPlayerView): number {
-    return p.multi2 + p.multi3 + p.multi4 + p.multi5;
   }
 }
 
