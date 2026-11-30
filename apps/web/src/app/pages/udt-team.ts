@@ -1,6 +1,7 @@
 import { Guide } from '../components/guide';
 import { emptyLook, lookBody, UdtBotLook, type UdtLooks } from '../components/udt-bot-look';
 import { UdtBotPanel } from '../components/udt-bot-panel';
+import { UdtValuesHelp } from '../components/udt-values-help';
 import { UdtKeepersPanel } from '../components/udt-keepers';
 import { UdtLeagueNext } from '../components/udt-league-next';
 import { UdtStaminaCard } from '../components/udt-stamina-card';
@@ -44,6 +45,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
     UdtBotLook,
     UdtLineupBoard,
     UdtBotPanel,
+    UdtValuesHelp,
     UdtKeepersPanel,
     UdtLeagueNext,
     UdtCrestMark,
@@ -106,7 +108,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
                 {{ 'udt.found.skill' | t: { skill: skill, name: skillName } }}
               </p>
               @for (k of keys; track k) {
-                <label
+                <label [title]="'udt.vh.' + k + '.d' | t"
                   >{{ 'udt.value.' + k | t }}: <b>{{ pctOf(k) }}</b>
                   <input
                     type="range"
@@ -119,6 +121,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
                   />
                 </label>
               }
+              <udt-values-help [skill]="skill" [values]="values" />
               <p [class.error]="cost() > budget()" class="small">
                 {{ 'udt.found.cost' | t: { cost: cost(), budget: budget() } }}
               </p>

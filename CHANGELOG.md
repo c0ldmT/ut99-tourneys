@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Dream Team: "What the values do" - a dialog in the bot window and when founding a team explains skill, accuracy, strafing and alertness and compares a skill step with maxed values for the bot (decision 391).
 - Dream Team "enter automatically": a team enters open cups later once it can play them (checked every minute); cups left by hand stay left (migration 65: `udt_auto_skips`, decision 390).
 - Live map: taken items fade in 2D (power items with a ring and the seconds until they are back) and disappear in 3D, where the items now show with UT's pickup meshes; replays too (decision 389).
 - Mod 0.30.0: `it` lines say when an item goes away or comes back; samples and tracks keep the items (decision 388).

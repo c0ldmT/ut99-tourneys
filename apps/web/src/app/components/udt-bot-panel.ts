@@ -42,6 +42,7 @@ import {
 } from '../core/udt';
 import { lookBody, lookFromBot, UdtBotLook, type LookDraft, type UdtLooks } from './udt-bot-look';
 import { UdtPotential } from './udt-potential';
+import { UdtValuesHelp } from './udt-values-help';
 import { UdtPrestigeBox } from './udt-prestige';
 import { UdtSignatureBox } from './udt-signature';
 import { UdtRename } from './udt-rename';
@@ -83,6 +84,7 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
     UdtStaminaLog,
     UdtStaminaMeter,
     UdtPotential,
+    UdtValuesHelp,
     UdtPrestigeBox,
     UdtSignatureBox,
   ],
@@ -201,7 +203,7 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                     }
                     <div class="vals">
                       @for (s of stats; track s) {
-                        <div>
+                        <div [title]="'udt.vh.' + s + '.d' | t">
                           <span class="kl">{{
                             s === 'skill' ? 'Skill' : ('udt.academy.stat.' + s | t)
                           }}</span
@@ -209,6 +211,7 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                         </div>
                       }
                     </div>
+                    <udt-values-help [skill]="b.skill" [values]="b.traits" [name]="b.name" />
                     @if (b.prestige; as pr) {
                       <p class="small">
                         <span class="udt-mark star">★{{ pr.stars }}</span>
@@ -255,6 +258,7 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                           [next]="bt(b)?.to ?? null"
                         />
                         <p class="muted small">{{ 'udt.points.explain' | t }}</p>
+                        <udt-values-help [skill]="b.skill" [values]="b.traits" [name]="b.name" />
                         <!-- Development steps as tiles like the prestige menu (decision 268). -->
                         <div class="steps">
                           @for (s of stats; track s) {
@@ -265,7 +269,7 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                               [class.capped]="why === 'potential'"
                               [class.ready]="why === null"
                             >
-                              <div class="dhead">
+                              <div class="dhead" [title]="'udt.vh.' + s + '.d' | t">
                                 <b>{{ s === 'skill' ? 'Skill' : ('udt.academy.stat.' + s | t) }}</b>
                                 @if (why !== 'potential') {
                                   <span class="dcost">{{

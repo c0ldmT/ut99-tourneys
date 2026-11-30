@@ -1632,6 +1632,36 @@ const en = {
   'udt.found.extra':
     'Extra points: {free} of {extra} left (skill 3 with average values uses the rest)',
   'udt.found.submit': 'Found team',
+  'udt.vh.button': 'What the values do',
+  'udt.vh.lead':
+    'Skill and the three values go into every game of the bot. Skill sets how good a bot is; the values tune it within its skill.',
+  'udt.vh.skill.t': 'Skill 0–7 (Novice to Godlike)',
+  'udt.vh.skill.d':
+    "UT's bot skill: reaction, aim, dodging, choice of weapons and items. Each step makes a bot 25–62 % stronger; all three values from 0 to 100 together are worth 35 %.",
+  'udt.vh.accuracy.t': 'Accuracy · 55 % of the values',
+  'udt.vh.accuracy.d':
+    'Shrinks the aim error of every shot, with every weapon. The value that counts most.',
+  'udt.vh.strafing.t': 'Strafing · 25 % of the values',
+  'udt.vh.strafing.d': 'Moves sideways and dodges more often in a fight: harder to hit.',
+  'udt.vh.alertness.t': 'Alertness · 20 % of the values',
+  'udt.vh.alertness.d':
+    'Sees enemies at the edge of its view sooner and hears them better: surprised from behind less often.',
+  'udt.vh.calc': 'The numbers for {name} (skill {skill}, ACC {acc}, STR {str}, ALT {alt})',
+  'udt.vh.calcPlain': 'The numbers for a bot with skill {skill}, ACC {acc}, STR {str}, ALT {alt}',
+  'udt.vh.col.step': 'Step',
+  'udt.vh.col.points': 'Points',
+  'udt.vh.col.strength': 'Strength',
+  'udt.vh.col.chance': '1v1 against itself before',
+  'udt.vh.row.skill': 'Skill {from} → {to}',
+  'udt.vh.row.maxed': 'All values to 100',
+  'udt.vh.row.godlike': 'Godlike: no skill step left',
+  'udt.vh.row.top': 'All values are at 100',
+  'udt.vh.perPoint':
+    'Per development point: skill +{skill} % (3 points a step, up to the potential), accuracy +{acc} %, strafing +{str} %, alertness +{alt} %.',
+  'udt.vh.rule':
+    'Rule of thumb: skill first as long as the potential allows, then accuracy, strafing, alertness. At the potential the values are what is left – and a breakthrough needs all three at 60.',
+  'udt.vh.formula':
+    'How the Dream Team counts (odds, strength bars, simulated games): strength = skill step × value factor (0.85 with every value at 0, 1.15 with all at 100) × traits; a 1v1 is won with A³ / (A³ + B³). Tired (accuracy −10) and the form of the day move accuracy on top.',
   'udt.value.accuracy': 'Accuracy',
   'udt.value.alertness': 'Alertness',
   'udt.value.strafing': 'Strafing',
@@ -5942,6 +5972,37 @@ const de: Record<TKey, string> = {
   'udt.found.extra':
     'Extrapunkte: {free} von {extra} übrig (Skill 3 mit durchschnittlichen Werten nutzt den Rest)',
   'udt.found.submit': 'Team gründen',
+  'udt.vh.button': 'Was die Werte bringen',
+  'udt.vh.lead':
+    'Skill und die drei Werte gehen in jedes Spiel des Bots ein. Der Skill legt fest, wie gut ein Bot ist; die Werte schärfen ihn innerhalb seiner Stufe nach.',
+  'udt.vh.skill.t': 'Skill 0–7 (Novice bis Godlike)',
+  'udt.vh.skill.d':
+    'Die Bot-Stufe von UT: Reaktion, Zielen, Ausweichen, Wahl von Waffen und Items. Jede Stufe macht einen Bot 25–62 % stärker; alle drei Werte von 0 auf 100 bringen zusammen 35 %.',
+  'udt.vh.accuracy.t': 'Accuracy · 55 % der Werte',
+  'udt.vh.accuracy.d':
+    'Verkleinert den Zielfehler jedes Schusses, mit jeder Waffe. Der Wert, der am meisten zählt.',
+  'udt.vh.strafing.t': 'Strafing · 25 % der Werte',
+  'udt.vh.strafing.d': 'Läuft im Kampf öfter seitwärts und weicht aus: schwerer zu treffen.',
+  'udt.vh.alertness.t': 'Alertness · 20 % der Werte',
+  'udt.vh.alertness.d':
+    'Sieht Gegner am Rand des Blickfelds früher und hört sie besser: seltener von hinten überrascht.',
+  'udt.vh.calc': 'Die Rechnung für {name} (Skill {skill}, ACC {acc}, STR {str}, ALT {alt})',
+  'udt.vh.calcPlain':
+    'Die Rechnung für einen Bot mit Skill {skill}, ACC {acc}, STR {str}, ALT {alt}',
+  'udt.vh.col.step': 'Schritt',
+  'udt.vh.col.points': 'Punkte',
+  'udt.vh.col.strength': 'Stärke',
+  'udt.vh.col.chance': '1v1 gegen sich vorher',
+  'udt.vh.row.skill': 'Skill {from} → {to}',
+  'udt.vh.row.maxed': 'Alle Werte auf 100',
+  'udt.vh.row.godlike': 'Godlike: kein Skill-Schritt mehr',
+  'udt.vh.row.top': 'Alle Werte stehen auf 100',
+  'udt.vh.perPoint':
+    'Pro Entwicklungspunkt: Skill +{skill} % (3 Punkte je Stufe, bis zum Potenzial), Accuracy +{acc} %, Strafing +{str} %, Alertness +{alt} %.',
+  'udt.vh.rule':
+    'Faustregel: zuerst Skill, solange das Potenzial reicht, dann Accuracy, Strafing, Alertness. Am Potenzial bleiben nur noch die Werte – und ein Durchbruch braucht alle drei auf 60.',
+  'udt.vh.formula':
+    'So rechnet das Dream Team (Quoten, Stärke-Balken, simulierte Spiele): Stärke = Skill-Stufe × Werte-Faktor (0,85 mit allen Werten auf 0, 1,15 mit allen auf 100) × Traits; ein 1v1 gewinnt man mit A³ / (A³ + B³). Müdigkeit (Accuracy −10) und die Tagesform verschieben die Accuracy zusätzlich.',
   'udt.value.accuracy': 'Accuracy',
   'udt.value.alertness': 'Alertness',
   'udt.value.strafing': 'Strafing',

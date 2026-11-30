@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 391,
+    date: '2026-11-30',
+    en: {
+      title: 'What the values do',
+      items: [
+        'Bot window and team founding: "What the values do" explains skill, accuracy, strafing and alertness and shows for your bot what a skill step brings compared with all values at 100.',
+      ],
+    },
+    de: {
+      title: 'Was die Werte bringen',
+      items: [
+        'Bot-Fenster und Teamgründung: „Was die Werte bringen“ erklärt Skill, Accuracy, Strafing und Alertness und zeigt für deinen Bot, was ein Skill-Schritt im Vergleich zu allen Werten auf 100 bringt.',
+      ],
+    },
+  },
+  {
     id: 390,
     date: '2026-11-30',
     en: {
