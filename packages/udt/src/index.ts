@@ -10,3 +10,4 @@ export * from './prestige.js';
 export * from './club.js';
 export * from './signature.js';
 export * from './challenge.js';
+export * from './cup-draw.js';

@@ -4,7 +4,9 @@ import { DB, type Db } from '../src/db/database.js';
 import { eq } from 'drizzle-orm';
 import {
   bots,
+  tournaments,
   udtAutoSkips,
+  udtDrawLog,
   udtBots,
   udtRoster,
   udtSignatures,
@@ -183,14 +185,15 @@ describe('Unreal Dream Team: events', () => {
     expect(ev.find((e) => e.id === b)!.lineup).toMatchObject({ problems: [], busyIn: [cupA] });
     expect((await mario.get(`/tournaments/${b}`)).body.signup.busyIn).toEqual([cupA]);
     expect((await tim.get(`/tournaments/${b}`)).body.signup.busyIn).toEqual([cupA]);
-    // Automatic sign-up waits while the bots play elsewhere.
+    // Automatic sign-up enters anyway (decision 392): whether the bots are free at its start,
+    // the draw sees (before 392 it waited while they played elsewhere).
     await mario.req('PUT', '/udt/auto-enter', { on: true });
     const d = (await admin.post('/tournaments', udtCup(1))).body.id as string;
     expect(
       ((await mario.get('/udt/events')).body as { id: string; entered: boolean }[]).find(
         (e) => e.id === d,
       )!.entered,
-    ).toBe(false);
+    ).toBe(true);
     // Mira plays in cup A: cup B goes on without Mario's team (only one bot), and the
     // organizer is told why.
     const second = await seed(b);
@@ -283,6 +286,81 @@ describe('Unreal Dream Team: events', () => {
       204,
     );
     expect((await admin.get(`/tournaments/${id}`)).body.registrations).toHaveLength(0);
+  });
+
+  it('fair draw: players enter a full cup, the draw gives the places to those furthest behind their fair share (decision 392)', async () => {
+    const { admin, mario, tim } = await setup();
+    const more = [];
+    for (const [i, n] of ['Ida', 'Jon', 'Kai', 'Lea'].entries()) {
+      const c = await Client.login(api!, n);
+      await c.post('/udt/team', { name: `Team ${n}`, tag: `[T${i}]`, starter: { name: `S${n}` } });
+      more.push(c);
+    }
+    const all = [mario, tim, ...more];
+    const db = api!.app.get<Db>(DB);
+    const idOf = async (c: Client) => (await c.get('/me')).body.id as string;
+    const ids = await Promise.all(all.map(idOf));
+    const view = async (c: Client, id: string) =>
+      ((await c.get('/udt/events')).body as any[]).find((e) => e.id === id);
+    // Cup A (4 places): all six enter, nobody hears "full"
+    const a = (await admin.post('/tournaments', udtCup(1))).body.id as string;
+    for (const c of all) expect((await c.post(`/udt/events/${a}/enter`)).status).toBe(200);
+    const forecast = await Promise.all(all.map(async (c) => (await view(c, a)).forecast));
+    expect(forecast.filter((f) => f.inNow)).toHaveLength(4);
+    expect(forecast.map((f) => f.rank).sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect((await view(mario, a)).humans).toBe(6);
+    // the tournament page lists them in the same order, a line after the fourth
+    const page = (await admin.get(`/tournaments/${a}`)).body;
+    expect(page.registrations.map((r: any) => r.inNow)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    const seededA = await admin.post(`/tournaments/${a}/seed`, { mode: 'auto', rngSeed: 's' });
+    expect(seededA.status, JSON.stringify(seededA.body)).toBe(200);
+    const inA = Object.keys(seededA.body.projection.entrants).filter((k) => k.startsWith('udt-'));
+    expect(inA).toHaveLength(4);
+    expect(seededA.body.dropped.map((d: any) => d.reason)).toEqual(['full', 'full']);
+    const left = all.filter((_, i) => !inA.includes(`udt-${ids[i]}`));
+    expect(left).toHaveLength(2);
+    for (const c of left) expect((await view(c, a)).missed).toBe(true);
+    const log = db.select().from(udtDrawLog).where(eq(udtDrawLog.tournamentId, a)).all();
+    expect(log).toHaveLength(6);
+    expect(log.every((r) => Math.abs(r.share - 4 / 6) < 1e-9)).toBe(true);
+    expect(log.filter((r) => r.drawn)).toHaveLength(4);
+    // A is over (the bots are free again); cup B: the two left out come first
+    db.update(tournaments).set({ phase: 'finished' }).where(eq(tournaments.id, a)).run();
+    const b = (await admin.post('/tournaments', udtCup(1))).body.id as string;
+    for (const c of all) expect((await c.post(`/udt/events/${b}/enter`)).status).toBe(200);
+    for (const c of left) expect((await view(c, b)).forecast.rank).toBeLessThanOrEqual(2);
+    const seededB = await admin.post(`/tournaments/${b}/seed`, { mode: 'auto', rngSeed: 's' });
+    expect(seededB.status, JSON.stringify(seededB.body)).toBe(200);
+    const inB = Object.keys(seededB.body.projection.entrants);
+    for (const c of left) expect(inB).toContain(`udt-${await idOf(c)}`);
+    // a seeding thrown away does not count: back in draft, B's draw is out of the standing
+    const events = api!.app.get(UdtEventsService);
+    const before = events.standing(1).get(await idOf(left[0]!))!;
+    expect(before.played).toBe(1);
+    db.update(tournaments).set({ phase: 'draft' }).where(eq(tournaments.id, b)).run();
+    expect(events.standing(1).get(await idOf(left[0]!))!.played).toBe(0);
+  });
+
+  it('fair draw off: first come, first served as before (decision 392)', async () => {
+    const { admin, mario, tim } = await setup();
+    await admin.req('PUT', '/settings/udt', { fairDraw: false });
+    const t = (await admin.post('/tournaments', udtCup(1))).body.id as string;
+    const more = [];
+    for (const [i, n] of ['Ida', 'Jon', 'Kai'].entries()) {
+      const c = await Client.login(api!, n);
+      await c.post('/udt/team', { name: `Team ${n}`, tag: `[T${i}]`, starter: { name: `S${n}` } });
+      more.push(c);
+    }
+    for (const c of [mario, tim, more[0]!, more[1]!])
+      expect((await c.post(`/udt/events/${t}/enter`)).status).toBe(200);
+    expect((await more[2]!.post(`/udt/events/${t}/enter`)).status).toBe(409); // the bracket is full
   });
 
   it('AI managers enter when the sign-up opens; a human takes the place of the last AI team', async () => {

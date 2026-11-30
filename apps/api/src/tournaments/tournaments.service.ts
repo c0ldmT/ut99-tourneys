@@ -264,7 +264,11 @@ export interface ChallengeTag {
 export interface SignupProvider {
   enter(t: TournamentRow, user: User): void;
   leave(t: TournamentRow, userId: string): void;
-  entries(tournamentId: string): { userId: string; label: string; ai?: boolean }[];
+  /**
+   * The entries; before the draw in the order a draw now takes them, `inNow` whether a player
+   * has a place then (Dream Team cups, decision 392).
+   */
+  entries(tournamentId: string): { userId: string; label: string; ai?: boolean; inNow?: boolean }[];
   /**
    * Extra facts for the tournament page (Dream Team: whether AI managers play; for the viewer:
    * the tournaments its bots play in, which would leave its team out of this draw).
@@ -2870,6 +2874,7 @@ export class TournamentsService {
         ...(provided.has(u.id)
           ? { label: provided.get(u.id)!.label, ai: !!provided.get(u.id)!.ai }
           : {}),
+        ...(provided.get(u.id)?.inNow !== undefined ? { inNow: provided.get(u.id)!.inNow } : {}),
         userId: u.id,
         displayName: u.displayName,
         avatar: avatarPath(u),

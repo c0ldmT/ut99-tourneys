@@ -545,6 +545,23 @@ export const udtAutoSkips = sqliteTable(
 );
 
 /**
+ * The draws of Dream Team cups (decision 392): one row per human entry that could play, with
+ * the fair share the draw gave it (places / such entries, at most 1) and whether it was drawn.
+ * The sums over the season's seeded cups order the next draw (furthest behind first).
+ */
+export const udtDrawLog = sqliteTable(
+  'udt_draw_log',
+  {
+    tournamentId: text('tournament_id').notNull(),
+    userId: text('user_id').notNull(),
+    share: real('share').notNull(),
+    drawn: integer('drawn', { mode: 'boolean' }).notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tournamentId, t.userId] })],
+);
+
+/**
  * Trait cards of a season: in the manager's inventory (`botId` null) or on one of their roster
  * bots. A bot sold to the market loses its traits.
  */

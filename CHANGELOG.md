@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Dream Team cups: players may enter beyond the bracket's size; the draw gives the places by the fair share (cups played against the sum of places / entries of each draw the team could play, furthest behind first, ties by the cup's lot), players before AI teams; automatic entries no longer wait for busy bots; setting `udt.fairDraw` (on; off = first come, first served); migration 66: `udt_draw_log` (decision 392).
 - Dream Team: "What the values do" - a dialog in the bot window and when founding a team explains skill, accuracy, strafing and alertness and compares a skill step with maxed values for the bot (decision 391).
 - Dream Team "enter automatically": a team enters open cups later once it can play them (checked every minute); cups left by hand stay left (migration 65: `udt_auto_skips`, decision 390).
 - Live map: taken items fade in 2D (power items with a ring and the seconds until they are back) and disappear in 3D, where the items now show with UT's pickup meshes; replays too (decision 389).

@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 392,
+    date: '2026-11-30',
+    en: {
+      title: 'Fair places in Dream Team cups',
+      items: [
+        'More teams may enter a cup than it has places: the places are given at the start. Whoever got fewer cups than their fair share so far comes first, a tie goes by lot. When you enter no longer matters.',
+        'Players always come before AI teams. "Enter automatically" works as before, you need to do nothing; a team not drawn this time is further ahead next time.',
+      ],
+    },
+    de: {
+      title: 'Faire Plätze in Dream-Team-Cups',
+      items: [
+        'Es können sich mehr Teams anmelden, als ein Cup Plätze hat: Die Plätze werden beim Start vergeben. Wer bisher weniger Cups bekommen hat, als ihm zusteht, kommt zuerst, bei Gleichstand entscheidet das Los. Wann du dich anmeldest, zählt nicht mehr.',
+        'Spieler gehen immer vor KI-Teams. „Automatisch anmelden“ funktioniert wie bisher, du musst nichts tun; wer diesmal nicht ausgelost wird, steht beim nächsten Mal weiter vorn.',
+      ],
+    },
+  },
+  {
     id: 391,
     date: '2026-11-30',
     en: {

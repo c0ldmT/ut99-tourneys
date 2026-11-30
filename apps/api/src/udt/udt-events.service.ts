@@ -28,6 +28,8 @@ import {
   prestigeSpent,
   traitByMod,
   valueScore,
+  drawOrder,
+  shareOf,
 } from '@tourney/udt';
 import { UsersService, type User } from '../auth/users.service.js';
 import { BotsService, type LibraryBot } from '../bots/bots.service.js';
@@ -36,7 +38,7 @@ import { randomId } from '../common/ids.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { CLOCK, type ApiClock } from '../config.js';
 import { DB, type Db } from '../db/database.js';
-import { tournaments, udtAutoSkips, udtEntries, udtPicks } from '../db/schema.js';
+import { tournaments, udtAutoSkips, udtDrawLog, udtEntries, udtPicks } from '../db/schema.js';
 import { SettingsService } from '../settings/settings.service.js';
 import {
   TournamentsService,
@@ -89,6 +91,9 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     // Deleted before it finished (draft or seeded): every ticket goes back.
     this.tournaments.onRemove((t) => {
       if (t.kind === 'udt' && t.phase !== 'finished') this.refundTickets(t.id);
+      // a deleted cup counts for nobody's fair share (decision 392)
+      if (t.kind === 'udt')
+        this.db.delete(udtDrawLog).where(eq(udtDrawLog.tournamentId, t.id)).run();
     });
     this.tournaments.onResetAll(() => this.udt.wipeAll());
     // Sign-ups of a season that is over close by themselves (tickets back).
@@ -346,20 +351,31 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
   /**
    * Managers with the switch "enter automatically" enter open Dream Team tournaments where they
    * can: open sign-up, no high stakes ticket, a lineup that fits the rules (enough bots that
-   * can play, value cap, star limit). A full bracket with AI teams makes room for them.
+   * can play, value cap, star limit). A full bracket with AI teams makes room for them; with the
+   * fair draw (decision 392) a full bracket takes them anyway, the draw gives the places.
    */
   autoFill(tournamentId?: string, onlyUser?: string): number {
     const season = this.udt.seasonNumber();
     if (season === null || !this.udt.enabled()) return 0;
+    const fair = this.fairDraw();
     let n = 0;
     let locked: LockedTournament[] | undefined;
     let skips: Set<string> | undefined;
+    let open: string[] | undefined;
+    let inside: Set<string> | undefined;
     for (const id of this.udt.autoEntrants(season)) {
       if (onlyUser && id !== onlyUser) continue;
-      const user = this.users.byId(id);
-      if (!user) continue;
       // Read once for all managers (each entry changes no drawn tournament).
-      locked ??= lockedTournaments(this.db, this.log);
+      open ??= tournamentId ? [tournamentId] : this.openCups();
+      if (!open.length) return 0;
+      inside ??= new Set(
+        this.db
+          .select({ u: udtEntries.userId, t: udtEntries.tournamentId })
+          .from(udtEntries)
+          .where(inArray(udtEntries.tournamentId, open))
+          .all()
+          .map((r) => `${r.u}|${r.t}`),
+      );
       skips ??= new Set(
         this.db
           .select()
@@ -367,13 +383,20 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
           .all()
           .map((r) => `${r.userId}|${r.tournamentId}`),
       );
+      // In every open cup already (or left by hand): no lineups to work out (many managers,
+      // every minute).
+      if (open.every((c) => inside!.has(`${id}|${c}`) || skips!.has(`${id}|${c}`))) continue;
+      const user = this.users.byId(id);
+      if (!user) continue;
+      locked ??= lockedTournaments(this.db, this.log);
       for (const e of this.events(user, tournamentId, locked)) {
         if (!e.open || e.entered || e.ticketNow > 0 || !e.lineup || e.lineup.problems.length)
           continue;
         // left by hand (decision 390): stays out
         if (skips.has(`${id}|${e.id}`)) continue;
-        // Its bots play elsewhere: it would drop out at the draw (decision 200).
-        if (e.lineup.busyIn.length) continue;
+        // Its bots play elsewhere: it would drop out at a draw now (decision 200). With the
+        // fair draw it enters anyway: whether they are free at the start, the draw sees.
+        if (!fair && e.lineup.busyIn.length) continue;
         try {
           this.signUp(user, e.id);
           n++;
@@ -383,6 +406,156 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return n;
+  }
+
+  /** Open Dream Team cups (draft, sign-up open, this season; no finale, league or challenge). */
+  private openCups(): string[] {
+    return this.db
+      .select()
+      .from(tournaments)
+      .where(
+        and(
+          eq(tournaments.kind, 'udt'),
+          eq(tournaments.phase, 'draft'),
+          eq(tournaments.registrationOpen, true),
+        ),
+      )
+      .all()
+      .filter((t) => {
+        const r = this.rules(t);
+        return !r.finale && !r.league && !r.challenge && this.inSeason(t);
+      })
+      .map((t) => t.id);
+  }
+
+  // --- places at the draw (decision 392) ----------------------------------------------------
+
+  /** Places given at the draw by the fair share (on by default), else first come, first served. */
+  fairDraw(): boolean {
+    return this.settings.get().udt.fairDraw !== false;
+  }
+
+  /**
+   * Every manager's standing over the season's drawn cups (decision 392): cups played and the
+   * sum of the fair shares of the draws they could play in. Cups back in draft (seeding thrown
+   * away) or aborted do not count; deleted ones lose their rows.
+   */
+  standing(season: number): Map<string, { played: number; fair: number }> {
+    const out = new Map<string, { played: number; fair: number }>();
+    const rows = this.db
+      .select({ userId: udtDrawLog.userId, share: udtDrawLog.share, drawn: udtDrawLog.drawn })
+      .from(udtDrawLog)
+      .innerJoin(tournaments, eq(tournaments.id, udtDrawLog.tournamentId))
+      .where(
+        and(eq(tournaments.udtSeason, season), notInArray(tournaments.phase, ['draft', 'aborted'])),
+      )
+      .all();
+    for (const r of rows) {
+      const s = out.get(r.userId) ?? { played: 0, fair: 0 };
+      s.played += r.drawn ? 1 : 0;
+      s.fair += r.share;
+      out.set(r.userId, s);
+    }
+    return out;
+  }
+
+  /**
+   * The players' entries of a cup in the order a draw now takes them (decision 392): furthest
+   * behind the fair share first, then the cup's lot; without the fair draw in the order they
+   * entered. `humans` in the order they entered.
+   */
+  private queue(
+    tournamentId: string,
+    humans: readonly string[],
+    standing: () => Map<string, { played: number; fair: number }>,
+  ): string[] {
+    if (!this.fairDraw() || humans.length < 2) return [...humans];
+    const st = standing();
+    return drawOrder(
+      humans.map((u) => ({ userId: u, ...(st.get(u) ?? { played: 0, fair: 0 }) })),
+      tournamentId,
+    ).map((e) => e.userId);
+  }
+
+  /** The name of a team left out of a draw, for the organizer. */
+  private dropName(userId: string, season: number): string {
+    const team = this.udt.team(userId, season);
+    return team ? `${team.tag} ${team.name}` : (this.users.byId(userId)?.displayName ?? userId);
+  }
+
+  /**
+   * The players' places at the draw of a cup (decision 392). Players who cannot play now (too
+   * few bots that can, bots in another drawn tournament) are left out with their reason; the
+   * others are taken in the order of `queue` up to the bracket's size, the rest lose their entry
+   * (the ticket goes back) for lack of room. Returns the share of this draw and who could play,
+   * for the draw log once the bracket stands.
+   */
+  private drawPlayers(
+    t: TournamentRow,
+    settings: TournamentSettings,
+    rules: UdtEventRules,
+    season: number,
+    locked: readonly LockedTournament[],
+    dropped: DrawDrop[],
+  ): { share: number; could: string[] } {
+    const ai = this.udt.aiIds();
+    const lockedProj = locked.map((l) => l.projection);
+    const could: string[] = [];
+    for (const userId of this.entries(t.id)) {
+      if (ai.has(userId)) continue;
+      const picks = this.picksOf(userId, cupRef(t.id));
+      const busy = botsOf(lockedProj, userId);
+      const team = this.udt.team(userId, season);
+      const l = team ? this.lineup(userId, settings, rules, busy, undefined, picks) : null;
+      if (l && !l.problems.length) {
+        could.push(userId);
+        continue;
+      }
+      this.dropEntry(t.id, userId);
+      const onlyBusy =
+        !!l?.problems.length &&
+        !!busy.size &&
+        !this.lineup(userId, settings, rules, undefined, undefined, picks).problems.length;
+      dropped.push(
+        onlyBusy
+          ? {
+              name: this.dropName(userId, season),
+              reason: 'busy',
+              busyIn: playingIn(locked, userId),
+            }
+          : { name: this.dropName(userId, season), reason: 'lineup' },
+      );
+    }
+    const order = this.queue(t.id, could, () => this.standing(season));
+    for (const userId of order.slice(settings.size)) {
+      this.dropEntry(t.id, userId);
+      dropped.push({ name: this.dropName(userId, season), reason: 'full' });
+    }
+    return { share: shareOf(settings.size, could.length), could };
+  }
+
+  /** Writes the draw of a cup (decision 392): a new draw of the same cup replaces it. */
+  private logDraw(
+    tournamentId: string,
+    draw: { share: number; could: string[] },
+    drawn: Set<string>,
+  ) {
+    const createdAt = new Date(this.clock.now()).toISOString();
+    this.db.transaction((tx) => {
+      tx.delete(udtDrawLog).where(eq(udtDrawLog.tournamentId, tournamentId)).run();
+      if (draw.could.length)
+        tx.insert(udtDrawLog)
+          .values(
+            draw.could.map((userId) => ({
+              tournamentId,
+              userId,
+              share: draw.share,
+              drawn: drawn.has(userId),
+              createdAt,
+            })),
+          )
+          .run();
+    });
   }
 
   /**
@@ -719,10 +892,18 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     const careers = this.career.careers();
     const main: Entrant[] = [];
     const skills: number[] = [];
+    // One tournament at a time (decision 200); the finale goes first and takes them anyway.
+    const locked = rules.finale ? [] : lockedTournaments(this.db, this.log, t.id);
+    const lockedProj = locked.map((l) => l.projection);
+    // Human teams left out, for the organizer (AI teams are not reported).
+    const dropped: DrawDrop[] = [];
     // The finale: no sign-up, the top of the season table plays.
-    // Free places: AI managers that can play enter first (humans already have theirs).
+    // Players get their places first (decision 392: by the fair share when more entered than
+    // fit), then AI managers that can play take the free ones.
+    let draw: { share: number; could: string[] } | null = null;
     if (!rules.finale) {
       this.autoFill(t.id);
+      draw = this.drawPlayers(t, settings, rules, season, locked, dropped);
       this.aiFill(t.id);
     }
     // After the sign-ups: a new AI team brings its starter bot.
@@ -734,11 +915,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     // bot whose clan tag is a team tag) would put only one of them into the game.
     const named = uniqueNames();
     let humans = 0;
-    // One tournament at a time (decision 200); the finale goes first and takes them anyway.
-    const locked = rules.finale ? [] : lockedTournaments(this.db, this.log, t.id);
-    const lockedProj = locked.map((l) => l.projection);
-    // Human teams left out, for the organizer (AI teams are not reported).
-    const dropped: DrawDrop[] = [];
+    const playing = new Set<string>();
     for (const userId of entered) {
       if (ai.has(userId) && !aiOn) {
         this.dropEntry(t.id, userId);
@@ -804,7 +981,10 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
             }
           : { id: udtEntrantId(userId), kind: 'bot', displayName: team.name, bot: specs[0]! },
       );
-      if (!ai.has(userId)) humans++;
+      if (!ai.has(userId)) {
+        humans++;
+        playing.add(userId);
+      }
     }
     // High stakes: too few human teams, everybody gets the ticket back.
     if (rules.ticket && humans < rules.minTeams) {
@@ -860,6 +1040,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     }
     if (main.length + fill.length < 2)
       throw conflict('not enough teams and free library bots for a bracket');
+    if (draw) this.logDraw(t.id, draw, playing);
     return { entrants: main, fill, dropped };
   }
 
@@ -890,10 +1071,34 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       .select()
       .from(udtEntries)
       .where(inArray(udtEntries.tournamentId, [...open, ...done].map((t) => t.id).concat(['-'])))
+      .orderBy(asc(udtEntries.createdAt))
       .all())
       entries.set(e.tournamentId, [...(entries.get(e.tournamentId) ?? []), e.userId]);
     const hasTeam = !!this.udt.team(user.id, this.udt.season().number);
     const listed = [...open, ...done].filter((t) => only === undefined || t.id === only);
+    // Decision 392: the standing orders the entries of open cups (read once, only if needed);
+    // drawn cups say whether the manager was left out.
+    let standing: Map<string, { played: number; fair: number }> | undefined;
+    const standingNow = () => (standing ??= this.standing(this.udt.season().number));
+    const missed = new Set(
+      listed.some((t) => t.phase !== 'draft')
+        ? this.db
+            .select({ t: udtDrawLog.tournamentId })
+            .from(udtDrawLog)
+            .where(
+              and(
+                eq(udtDrawLog.userId, user.id),
+                eq(udtDrawLog.drawn, false),
+                inArray(
+                  udtDrawLog.tournamentId,
+                  listed.map((t) => t.id),
+                ),
+              ),
+            )
+            .all()
+            .map((r) => r.t)
+        : [],
+    );
     // The roster is the same for every tournament: read once.
     const roster =
       hasTeam && listed.length ? this.udt.roster(user.id, this.udt.season().number) : [];
@@ -905,6 +1110,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       const s = this.settingsOf(t);
       const rules = this.rules(t);
       const who = entries.get(t.id) ?? [];
+      const humans = who.filter((u) => !ai.has(u));
+      // Decision 392: where the manager stands if the cup were drawn now (null: not entered).
+      const rank =
+        t.phase === 'draft' && humans.includes(user.id)
+          ? humans.length <= s.size
+            ? humans.indexOf(user.id) + 1
+            : this.queue(t.id, humans, standingNow).indexOf(user.id) + 1
+          : 0;
       const picks = hasTeam ? this.picksOf(user.id, cupRef(t.id)) : null;
       const mine = hasTeam ? this.lineup(user.id, s, rules, undefined, roster, picks) : null;
       const busyIn =
@@ -929,7 +1142,16 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         entries: who.length,
         /** AI teams among them (a human takes the place of the last one when it is full). */
         aiEntries: who.filter((u) => ai.has(u)).length,
+        /** Players' entries (decision 392: more than `size` may enter, the draw gives places). */
+        humans: humans.length,
         entered: who.includes(user.id),
+        /**
+         * Decision 392: the standing now in an open cup - in the bracket (`rank` <= size) or
+         * waiting (`rank - size`); null when not entered or drawn already.
+         */
+        forecast: rank ? { rank, inNow: rank <= s.size } : null,
+        /** Decision 392: entered but not drawn (no room at the draw). */
+        missed: t.phase !== 'draft' && !who.includes(user.id) && missed.has(t.id),
         /** Finished: the team's place (null: not entered or not placed). */
         place: t.phase === 'finished' && who.includes(user.id) ? this.placeOf(t.id, user.id) : null,
         open: t.phase === 'draft' && t.registrationOpen && !rules.finale && this.inSeason(t),
@@ -1050,10 +1272,11 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     if (who.includes(user.id)) return;
     const ai = this.udt.aiIds();
     if (who.length >= s.size) {
-      // Humans first: the AI team that entered last makes room.
+      // Humans first: the AI team that entered last makes room. With the fair draw (decision
+      // 392) a player enters a full bracket anyway: the places are given at the draw.
       const last = [...who].reverse().find((u) => ai.has(u));
-      if (ai.has(user.id) || !last) throw conflict('the bracket is full');
-      this.dropEntry(id, last);
+      if (ai.has(user.id) || (!last && !this.fairDraw())) throw conflict('the bracket is full');
+      if (last) this.dropEntry(id, last);
     }
     // High stakes: the ticket is paid on entering (back on leaving or when it is called off).
     const ticket = this.ticketNow(this.rules(t));
@@ -1270,14 +1493,32 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     this.tournaments.changed(id);
   }
 
-  /** The entries as the tournament page shows them: tag and team name. */
-  private labelledEntries(id: string): { userId: string; label: string; ai: boolean }[] {
+  /**
+   * The entries as the tournament page shows them: tag and team name. Before the draw the
+   * players come first in the order a draw now takes them, `inNow` saying whether they have a
+   * place (decision 392), then the AI teams.
+   */
+  private labelledEntries(
+    id: string,
+  ): { userId: string; label: string; ai: boolean; inNow?: boolean }[] {
     const season = this.udt.seasonNumber();
     const ai = this.udt.aiIds();
-    return this.entries(id).map((userId) => {
+    const label = (userId: string) => {
       const team = season === null ? null : this.udt.team(userId, season);
-      return { userId, label: team ? `${team.tag} ${team.name}` : userId, ai: ai.has(userId) };
-    });
+      return team ? `${team.tag} ${team.name}` : userId;
+    };
+    const all = this.entries(id);
+    const t = this.tournaments.get(id);
+    if (t?.phase !== 'draft' || season === null)
+      return all.map((userId) => ({ userId, label: label(userId), ai: ai.has(userId) }));
+    const size = this.settingsOf(t).size;
+    const humans = all.filter((u) => !ai.has(u));
+    const order =
+      humans.length > size ? this.queue(id, humans, () => this.standing(season)) : humans;
+    return [
+      ...order.map((userId, i) => ({ userId, label: label(userId), ai: false, inNow: i < size })),
+      ...all.filter((u) => ai.has(u)).map((userId) => ({ userId, label: label(userId), ai: true })),
+    ];
   }
 }
 

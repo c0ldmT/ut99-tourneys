@@ -239,6 +239,11 @@ export const UdtSettingsSchema = z.object({
   tradeExpiryHours: z.number().int().min(1).max(336).default(48),
   /** Trades between the same two managers per 7 days (0 = no limit). */
   tradePairPerWeek: z.number().int().min(0).max(50).default(2),
+  /**
+   * Places in a cup with more entries than room (decision 392): given at the draw, furthest
+   * behind the fair share first (on), or first come, first served as before 392 (off).
+   */
+  fairDraw: z.boolean().default(true),
   /** AI managers: teams of the website that play like managers (off: they do nothing). */
   aiEnabled: z.boolean().default(false),
   aiCount: z.number().int().min(0).max(8).default(4),

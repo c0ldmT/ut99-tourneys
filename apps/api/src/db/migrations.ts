@@ -998,4 +998,16 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, tournament_id)
   );
   `,
+  // 66: the draws of Dream Team cups (decision 392): fair share and drawn per human entry.
+  `
+  CREATE TABLE udt_draw_log (
+    tournament_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    share REAL NOT NULL,
+    drawn INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (tournament_id, user_id)
+  );
+  CREATE INDEX udt_draw_log_user ON udt_draw_log (user_id);
+  `,
 ];
