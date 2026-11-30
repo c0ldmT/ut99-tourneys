@@ -4,6 +4,7 @@ import { UdtBotPanel } from '../components/udt-bot-panel';
 import { UdtKeepersPanel } from '../components/udt-keepers';
 import { UdtLeagueNext } from '../components/udt-league-next';
 import { UdtStaminaCard } from '../components/udt-stamina-card';
+import { DtWelcomeState } from '../components/dt-welcome';
 import { UdtCrestMark } from '../components/udt-crest';
 import { UdtLineupBoard, type TraitDrop } from '../components/udt-lineup-board';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
@@ -272,6 +273,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
   `,
 })
 export class UdtTeamPage {
+  private readonly dtWelcome = inject(DtWelcomeState);
   private readonly api = inject(Api);
   private readonly i18n = inject(I18n);
   private readonly toasts = inject(Toasts);
@@ -461,6 +463,7 @@ export class UdtTeamPage {
       });
       this.view.set(v);
       this.resetDraft(v);
+      this.dtWelcome.founded();
     });
   }
 

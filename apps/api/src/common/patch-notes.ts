@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 386,
+    date: '2026-11-30',
+    en: {
+      title: 'Welcome to the Dream Team',
+      items: [
+        'New players are welcomed once and led to the Dream Team; the menu marks it until you have founded your team.',
+      ],
+    },
+    de: {
+      title: 'Willkommen im Dream Team',
+      items: [
+        'Neue Spieler werden einmal begrüßt und zum Dream Team geführt; das Menü markiert es, bis du dein Team gegründet hast.',
+      ],
+    },
+  },
+  {
     id: 385,
     date: '2026-11-30',
     en: {

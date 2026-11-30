@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- New players: a one-time welcome with a spotlight on the Dream Team in the header leads them there; the header marks the Dream Team until the team is founded (decision 386).
 - Analysis room: before every cup match the cup page shows the next opponent's lineup and both strengths (`GET /udt/events/:id/analysis`, decision 385).
 - Matches, Cups, tournament and challenges pages: who plays for your team, and a dialog to pick the bots (decision 384).
 - Dream Team: pick the bots of a cup (until the draw) or a challenge (until the lock), `PUT /udt/picks/:kind/:id`; picked bots play first, the lineup fills the rest (migration 64: `udt_picks`, decision 383).

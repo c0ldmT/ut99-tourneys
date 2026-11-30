@@ -39,6 +39,7 @@ import { ConfirmDialog } from './components/confirm-dialog';
 import { PeekCard } from './components/peek-card';
 import { PatchNotes } from './components/patch-notes';
 import { Feedback } from './components/feedback';
+import { DtWelcome, DtWelcomeState } from './components/dt-welcome';
 
 @Component({
   selector: 'app-root',
@@ -64,6 +65,7 @@ import { Feedback } from './components/feedback';
     PatchNotes,
     Feedback,
     QuickSearch,
+    DtWelcome,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -85,6 +87,7 @@ import { Feedback } from './components/feedback';
                 routerLink="/udt"
                 routerLinkActive="active"
                 class="udt"
+                [class.fresh]="dtWelcome.fresh()"
                 [title]="'udt.title' | t"
                 [attr.aria-label]="'udt.title' | t"
                 ><na-udt-mark [size]="28" /><span class="udt-label">{{ 'udt.title' | t }}</span></a
@@ -230,6 +233,7 @@ import { Feedback } from './components/feedback';
           <button
             class="burger"
             type="button"
+            [class.fresh]="dtWelcome.fresh() && !menu()"
             [attr.aria-expanded]="menu()"
             [attr.aria-label]="'nav.menu' | t"
             (click)="menu.set(!menu())"
@@ -305,6 +309,12 @@ import { Feedback } from './components/feedback';
     }
     <na-patch-notes #patchNotes />
     <na-feedback #feedback />
+    @if (auth.me() && auth.config().udt) {
+      <!-- New to the Dream Team: led there once (decision 386). -->
+      @defer (on idle) {
+        <na-dt-welcome />
+      }
+    }
   `,
   styles: `
     :host {
@@ -430,6 +440,30 @@ import { Feedback } from './components/feedback';
     .udt-label {
       color: var(--udt);
       font-weight: 600;
+    }
+    /* No team this season yet (decision 386): a dot like the guide button's until founded. */
+    nav a.udt.fresh {
+      position: relative;
+    }
+    .burger.fresh {
+      position: relative;
+    }
+    nav a.udt.fresh::after,
+    .burger.fresh::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 26px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--hot);
+      box-shadow: 0 0 0 2px var(--bg);
+    }
+    .burger.fresh::after {
+      top: 6px;
+      left: auto;
+      right: 6px;
     }
     .udt-sep {
       width: 1px;
@@ -817,6 +851,7 @@ export class App {
   protected readonly loading = inject(Loading);
   /** Running tournaments for the counter next to "Tournaments" (decision 282). */
   protected readonly activity = inject(ServerActivity);
+  protected readonly dtWelcome = inject(DtWelcomeState);
   private readonly outlet = viewChild.required('outlet', { read: ElementRef });
   /** The page component in place, hidden until its loading is done. */
   private page: Element | null = null;
