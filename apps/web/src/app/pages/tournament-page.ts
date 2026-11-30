@@ -31,6 +31,7 @@ import { SeedingEditor } from '../components/seeding-editor';
 import { TeamPanel } from '../components/team-panel';
 import { TeamRoster } from '../components/team-roster';
 import { UdtPickDialog } from '../components/udt-pick-dialog';
+import { UdtCupAnalysisCard } from '../components/udt-cup-analysis';
 import { Api } from '../core/api';
 import { Toasts } from '../core/toast';
 import { Loading } from '../core/loading';
@@ -78,6 +79,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     UdtMark,
     NeuroPipe,
     UdtPickDialog,
+    UdtCupAnalysisCard,
   ],
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -627,6 +629,13 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       @if (t.projection?.bracket; as b) {
         <div class="cols" [class.solo]="!sideActive()">
           <div class="main">
+            @if (cupAnalysis()) {
+              <!-- The analysis room (decision 385): the next opponent's lineup. -->
+              <udt-cup-analysis
+                [tournamentId]="t.id"
+                [version]="t.projection?.results?.length ?? 0"
+              />
+            }
             @if (fixture(); as f) {
               <!-- A league game: one result card instead of a bracket of two (decision 308). -->
               <button
@@ -1911,6 +1920,13 @@ export class TournamentPage {
   }
 
   private readonly pickDlg = viewChild(UdtPickDialog);
+
+  /** A drawn cup the own team plays (decision 385): the analysis card above the bracket. */
+  protected readonly cupAnalysis = computed(() => {
+    const t = this.t();
+    if (!t || !this.udtMode() || t.league || t.challenge || !t.me.registered) return false;
+    return ['seeded', 'checkIn', 'running', 'paused'].includes(t.phase);
+  });
 
   /** Picks the bots of this cup (decision 383). */
   protected pickBots(t: TournamentDetail, mb: MyBots): void {

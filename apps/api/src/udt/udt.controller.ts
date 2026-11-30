@@ -396,6 +396,12 @@ export class UdtController {
     return this.events.enter(user, id);
   }
 
+  /** The analysis room in a cup (decision 385): the next opponent's lineup. */
+  @Get('events/:id/analysis')
+  cupAnalysis(@CurrentUser() user: User, @Param('id') id: string) {
+    return this.events.cupAnalysis(user, id);
+  }
+
   @Delete('events/:id/enter')
   leave(@CurrentUser() user: User, @Param('id') id: string) {
     return this.events.leave(user, id);

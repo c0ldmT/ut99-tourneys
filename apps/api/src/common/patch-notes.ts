@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 385,
+    date: '2026-11-30',
+    en: {
+      title: 'Pick your bots, analysis in cups',
+      items: [
+        "Cups and challenges: choose which bots play (Matches, Cups, the cup's page, Challenges). Picked bots play first, tired ones too; free places come from your lineup. One click takes your current lineup.",
+        'Matches › Coming up shows which of your bots play each cup you entered.',
+        "Analysis room: before every cup match the cup's page shows your next opponent's lineup and both strengths.",
+        'Matches: Dream Team cups of teams count the entered teams again.',
+      ],
+    },
+    de: {
+      title: 'Bots wählen, Analyse im Cup',
+      items: [
+        'Cups und Challenges: Wähle, welche Bots spielen (Matches, Cups, Cup-Seite, Challenges). Gewählte Bots spielen zuerst, auch müde; freie Plätze füllt deine Aufstellung. Ein Klick übernimmt deine aktuelle Aufstellung.',
+        'Matches › Als Nächstes zeigt bei jedem Cup, in dem du dabei bist, welche deiner Bots spielen.',
+        'Analyse-Raum: Vor jedem Cup-Match zeigt die Cup-Seite die Aufstellung deines nächsten Gegners und die Stärke beider Seiten.',
+        'Matches: Team-Cups im Dream Team zählen die angemeldeten Teams wieder.',
+      ],
+    },
+  },
+  {
     id: 382,
     date: '2026-11-30',
     mod: '0.29.0',

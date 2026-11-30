@@ -62,6 +62,7 @@ import type {
   UdtCrest,
   UdtTrophies,
   UdtAnalysis,
+  UdtCupAnalysis,
   UdtWorkshopResult,
   AgentView,
   ModItem,
@@ -711,6 +712,12 @@ export class Api {
   udtCrest = (crest: UdtCrest) => this.call<UdtView>('PUT', '/udt/club/crest', crest);
   udtTrophies = () => this.call<UdtTrophies>('GET', '/udt/trophies');
   /** The analysis room before the next league game (quiet: without the room it is refused). */
+  /** The analysis room in a cup (decision 385). */
+  udtCupAnalysis = (id: string) =>
+    this.call<UdtCupAnalysis>('GET', `/udt/events/${encodeURIComponent(id)}/analysis`, undefined, {
+      quiet: true,
+      background: true,
+    });
   udtLeagueAnalysis = () =>
     this.call<UdtAnalysis>('GET', '/udt/league/analysis', undefined, { quiet: true });
   udtGraduation = () => this.call<UdtGraduation>('GET', '/udt/graduation');

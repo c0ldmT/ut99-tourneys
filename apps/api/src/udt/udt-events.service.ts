@@ -5,6 +5,7 @@ import {
   botEntrant,
   TournamentSettingsSchema,
   udtEntrantId,
+  udtManagerOf,
   type BotSpec,
   type Entrant,
   type TournamentSettings,
@@ -21,6 +22,12 @@ import {
   signatureSpec,
   clubEffects,
   type ClubEffects,
+  botStrength,
+  gameChance,
+  prestigeFromCode,
+  prestigeSpent,
+  traitByMod,
+  valueScore,
 } from '@tourney/udt';
 import { UsersService, type User } from '../auth/users.service.js';
 import { BotsService, type LibraryBot } from '../bots/bots.service.js';
@@ -380,8 +387,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       .map((r) => r.userId)
       .filter(
         (u) =>
-          !this.lineup(u, settings, this.rules(t), undefined, undefined, this.picksOf(u, cupRef(t.id)))
-            .problems.length,
+          !this.lineup(
+            u,
+            settings,
+            this.rules(t),
+            undefined,
+            undefined,
+            this.picksOf(u, cupRef(t.id)),
+          ).problems.length,
       )
       .slice(0, settings.size);
   }
@@ -880,7 +893,9 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
               picks,
               /** Bots that would play tired (a warning: picked bots play tired too). */
               tired: mine.bots
-                .filter((b) => b.stamina < this.udt.clubFx(this.udt.season().number, user.id).tiredBelow)
+                .filter(
+                  (b) => b.stamina < this.udt.clubFx(this.udt.season().number, user.id).tiredBelow,
+                )
                 .map((b) => b.name),
               /**
                * Tournaments the team's bots play in: drawn now, it would drop out (decision 200);
@@ -968,7 +983,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     const s = this.settingsOf(t);
     // A challenge booked then keeps the team's bots (from its lock on): no cup at that time.
     if (this.playsChallenge(user.id, id)) throw conflict('your team plays a challenge then');
-    const l = this.lineup(user.id, s, this.rules(t), undefined, undefined, this.picksOf(user.id, cupRef(id)));
+    const l = this.lineup(
+      user.id,
+      s,
+      this.rules(t),
+      undefined,
+      undefined,
+      this.picksOf(user.id, cupRef(id)),
+    );
     if (l.problems.length)
       throw conflict('your team cannot play: {list}', { list: l.problems.join('; ') });
     const who = this.entries(id);
@@ -1002,6 +1024,63 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       })
       .run();
     this.tournaments.changed(id);
+  }
+
+  // --- the analysis room in cups (decision 385) ---------------------------------------------
+
+  /**
+   * The analysis room in a cup (decision 385): once the bracket is drawn, the opponent of the
+   * team's next match with its lineup (skill, values, traits, prestige) and both lineups'
+   * strength and win chance in the game model, as the league's analysis shows them. Without the
+   * room: `locked`, so the page can say what it would show.
+   */
+  cupAnalysis(user: User, id: string) {
+    this.udt.assertOn();
+    const t = this.row(id);
+    const rules = this.rules(t);
+    if (t.kind !== 'udt' || rules.league || rules.challenge) throw notFound('cup');
+    const season = this.udt.season().number;
+    if (!this.udt.clubFx(season, user.id).analysis) return { locked: true as const, next: null };
+    const proj = this.log.projection(t.id);
+    const me = udtEntrantId(user.id);
+    if (!proj?.bracket || !proj.entrants[me]) return { locked: false as const, next: null };
+    const open = proj.bracket.matches
+      .filter((m) => m.entrants.includes(me) && (m.status === 'ready' || m.status === 'waiting'))
+      .sort((a, b) => a.depth - b.depth);
+    const m = open[0];
+    if (!m) return { locked: false as const, next: null };
+    const oppId = m.entrants.find((e) => e !== null && e !== me) ?? null;
+    const specsOf = (eid: string): BotSpec[] => {
+      const e = proj.entrants[eid];
+      return e?.kind === 'team' ? e.bots : e?.kind === 'bot' ? [e.bot] : [];
+    };
+    const strength = (bots: readonly BotSpec[]) =>
+      bots.reduce((n, b) => n + botStrength(b.skill, valueScore(b.traits ?? {})), 0);
+    const teamSize = this.settingsOf(t).teamSize;
+    const ours = strength(specsOf(me));
+    if (!oppId) return { locked: false as const, next: { matchId: m.id, opponent: null } };
+    const opp = proj.entrants[oppId]!;
+    const mgr = udtManagerOf(oppId);
+    const bots = specsOf(oppId);
+    const theirs = strength(bots);
+    return {
+      locked: false as const,
+      next: {
+        matchId: m.id,
+        opponent: { name: opp.displayName, ai: !mgr || this.udt.aiIds().has(mgr) },
+        bots: bots.map((b) => ({
+          name: b.name,
+          skill: b.skill,
+          accuracy: b.traits?.accuracy ?? 0,
+          alertness: b.traits?.alertness ?? 0,
+          strafing: b.traits?.strafing ?? 0,
+          traits: (b.gameTraits ?? []).map((c) => traitByMod(c)?.code ?? c),
+          prestige: prestigeSpent(prestigeFromCode(b.prestige)),
+        })),
+        strength: { ours: Math.round(ours * 100) / 100, theirs: Math.round(theirs * 100) / 100 },
+        chance: Math.round(gameChance(ours, theirs, teamSize) * 1000) / 1000,
+      },
+    };
   }
 
   // --- bots picked for one cup or challenge (decision 383) ----------------------------------

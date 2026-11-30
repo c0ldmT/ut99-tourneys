@@ -1832,6 +1832,18 @@ export interface UdtAnalysis {
   maps: { map: string; won: number; lost: number }[];
 }
 
+/** The analysis room in a cup (decision 385): the next opponent's lineup once drawn. */
+export interface UdtCupAnalysis {
+  locked: boolean;
+  next: {
+    matchId: string;
+    opponent: { name: string; ai: boolean } | null;
+    bots?: NonNullable<UdtAnalysis['next']>['bots'];
+    strength?: { ours: number; theirs: number };
+    chance?: number;
+  } | null;
+}
+
 /** Training camp (decision 254): experience for Neuro, once per bot and day. */
 export interface UdtCamp {
   price: number;

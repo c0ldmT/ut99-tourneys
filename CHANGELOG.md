@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Analysis room: before every cup match the cup page shows the next opponent's lineup and both strengths (`GET /udt/events/:id/analysis`, decision 385).
 - Matches, Cups, tournament and challenges pages: who plays for your team, and a dialog to pick the bots (decision 384).
 - Dream Team: pick the bots of a cup (until the draw) or a challenge (until the lock), `PUT /udt/picks/:kind/:id`; picked bots play first, the lineup fills the rest (migration 64: `udt_picks`, decision 383).
 - Live map: a skull in 2D and a body bursting into gibs with blood in 3D where a player dies; hits rise as numbers over the players' heads, live and in replays (decision 382).

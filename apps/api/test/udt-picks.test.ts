@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { RunningApi } from '../src/app.js';
 import { DB, type Db } from '../src/db/database.js';
 import { udtRoster } from '../src/db/schema.js';
+import { LedgerService } from '../src/ledger/ledger.service.js';
 import { Client, startApi, startSeason, tournamentBody } from './helpers.js';
 
 let api: RunningApi | undefined;
@@ -21,7 +22,11 @@ async function setup() {
   for (let i = 0; i < 14; i++) await admin.post('/bots', { name: `Lib${i}`, skill: 2 + (i % 3) });
   await admin.req('PUT', '/settings/udt', { enabled: true });
   await startSeason(admin);
-  await mario.post('/udt/team', { name: 'Nexus', tag: '[NX]', starter: { name: 'Mira', skill: 3 } });
+  await mario.post('/udt/team', {
+    name: 'Nexus',
+    tag: '[NX]',
+    starter: { name: 'Mira', skill: 3 },
+  });
   await tim.post('/udt/team', { name: 'Iron', tag: '[IG]', starter: { name: 'Tox' } });
   const db = api.app.get<Db>(DB);
   const marioId = (await mario.get('/me')).body.id as string;
@@ -41,9 +46,15 @@ async function setup() {
 }
 
 const cup = (name: string, teamSize: number) =>
-  tournamentBody({ name, botPool: [], kind: 'udt', udt: {} }, { size: 4, format: 'single', teamSize });
+  tournamentBody(
+    { name, botPool: [], kind: 'udt', udt: {} },
+    { size: 4, format: 'single', teamSize },
+  );
 
-type Ev = { id: string; lineup: { bots: string[]; ids: string[]; picks: string[] | null; tired: string[] } };
+type Ev = {
+  id: string;
+  lineup: { bots: string[]; ids: string[]; picks: string[] | null; tired: string[] };
+};
 
 describe('Dream Team bots picked per cup (decision 383)', () => {
   it('plays the picked bots, the lineup fills the rest, tired picks play with a warning', async () => {
@@ -73,8 +84,16 @@ describe('Dream Team bots picked per cup (decision 383)', () => {
     const row = ((await mario.get('/tournaments')).body as { id: string; myBots?: unknown }[]).find(
       (x) => x.id === id,
     );
-    expect(row?.myBots).toEqual({ names: ['Lib1', 'Mira'], ids: [lib1, mira], picked: true, tired: ['Lib1'] });
-    expect((await mario.get(`/tournaments/${id}`)).body.signup.myBots.names).toEqual(['Lib1', 'Mira']);
+    expect(row?.myBots).toEqual({
+      names: ['Lib1', 'Mira'],
+      ids: [lib1, mira],
+      picked: true,
+      tired: ['Lib1'],
+    });
+    expect((await mario.get(`/tournaments/${id}`)).body.signup.myBots.names).toEqual([
+      'Lib1',
+      'Mira',
+    ]);
     const seeded = await admin.post(`/tournaments/${id}/seed`, { mode: 'auto' });
     expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
     const t = (await admin.get(`/tournaments/${id}`)).body;
@@ -100,5 +119,41 @@ describe('Dream Team bots picked per cup (decision 383)', () => {
     const l = ((await mario.get('/udt/events')).body as Ev[]).find((e) => e.id === id)!.lineup;
     expect(l.ids).toEqual([mira]);
     expect(l.ids).not.toContain(lib0);
+  });
+
+  it('shows the next cup opponent with the analysis room (decision 385)', async () => {
+    const { admin, mario, tim } = await setup();
+    const id = (await admin.post('/tournaments', cup('Scout Cup', 1))).body.id as string;
+    await mario.post(`/udt/events/${id}/enter`);
+    await tim.post(`/udt/events/${id}/enter`);
+    // without the room: locked (the page says what it would show)
+    expect((await mario.get(`/udt/events/${id}/analysis`)).body).toEqual({
+      locked: true,
+      next: null,
+    });
+    const marioId = (await mario.get('/me')).body.id as string;
+    api!.app.get(LedgerService).book({
+      season: 1,
+      userId: marioId,
+      kind: 'udt_reward',
+      amount: 50_000,
+      ref: 'test-money',
+    });
+    const built = await mario.post('/udt/club/analysis');
+    expect(built.status, JSON.stringify(built.body)).toBe(200);
+    // not drawn yet: nothing to show
+    expect((await mario.get(`/udt/events/${id}/analysis`)).body).toEqual({
+      locked: false,
+      next: null,
+    });
+    expect((await admin.post(`/tournaments/${id}/seed`, { mode: 'auto' })).status).toBe(200);
+    const a = (await mario.get(`/udt/events/${id}/analysis`)).body;
+    expect(a.locked).toBe(false);
+    expect(a.next.matchId).toBeTruthy();
+    expect(a.next.opponent).toBeTruthy();
+    expect(a.next.bots.length).toBe(1);
+    expect(a.next.bots[0]).toMatchObject({ skill: expect.any(Number), traits: expect.any(Array) });
+    expect(a.next.chance).toBeGreaterThan(0);
+    expect(a.next.chance).toBeLessThan(1);
   });
 });
