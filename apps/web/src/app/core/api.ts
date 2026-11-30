@@ -442,6 +442,14 @@ export class Api {
     this.call<UdtEvent[]>('POST', `/udt/events/${encodeURIComponent(id)}/enter`, undefined, {
       ok: 'ok.udt.entered',
     });
+  /** Bots picked for a cup or challenge (decision 383); empty: the lineup plays. */
+  udtPicks = (kind: 'cup' | 'challenge', id: string, bots: string[]) =>
+    this.call<{ picks: string[] | null }>(
+      'PUT',
+      `/udt/picks/${kind}/${encodeURIComponent(id)}`,
+      { bots },
+      { ok: bots.length ? 'ok.udt.picks' : 'ok.udt.picksLineup' },
+    );
   udtLeave = (id: string) =>
     this.call<UdtEvent[]>('DELETE', `/udt/events/${encodeURIComponent(id)}/enter`, undefined, {
       ok: 'ok.udt.left',

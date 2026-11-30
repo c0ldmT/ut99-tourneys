@@ -10,11 +10,13 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { LiveList, type LiveListItem } from '../components/live-list';
+import { UdtPickDialog } from '../components/udt-pick-dialog';
 import { challengeLabel, eveningItem, nowItem } from '../core/live-items';
 import { finalMs, raceTime } from '../core/race';
 import { Api } from '../core/api';
@@ -25,6 +27,7 @@ import { I18n, TPipe } from '../core/i18n';
 import { Guide } from '../components/guide';
 import { scheduleText } from '../core/series-text';
 import type {
+  MyBots,
   SeriesOverview,
   TournamentArchive,
   TournamentFilter,
@@ -79,6 +82,7 @@ function storedFilter(): TournamentFilter {
     FormsModule,
     NgTemplateOutlet,
     LiveList,
+    UdtPickDialog,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -449,6 +453,30 @@ function storedFilter(): TournamentFilter {
                   </span>
                   <span class="st {{ state(t).cls }}">{{ state(t).text }}</span>
                 </a>
+                @if (t.myBots; as mb) {
+                  <!-- The team's bots for the cup (decision 383), picked or from the lineup. -->
+                  <div class="tbots">
+                    <span class="lbl">{{ 'udt.pick.plays' | t }}</span>
+                    <span class="bchips">
+                      @for (n of mb.names; track $index) {
+                        <span class="bchip" [class.tired]="mb.tired.includes(n)">{{ n }}</span>
+                      }
+                    </span>
+                    <span class="src">{{
+                      (mb.picked ? 'udt.pick.picked' : 'udt.pick.lineup') | t
+                    }}</span>
+                    @if (mb.tired.length) {
+                      <span class="sta-tired">{{
+                        'udt.pick.tired' | t: { n: mb.tired.length }
+                      }}</span>
+                    }
+                    @if (t.phase === 'draft') {
+                      <button type="button" class="link small pick" (click)="pick(t, mb)">
+                        {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
+                      </button>
+                    }
+                  </div>
+                }
               }
             }
           } @empty {
@@ -456,6 +484,7 @@ function storedFilter(): TournamentFilter {
           }
         </div>
       </section>
+      <udt-pick-dialog (saved)="repicked()" />
 
       @if (seriesShown().length) {
         <section>
@@ -633,6 +662,38 @@ function storedFilter(): TournamentFilter {
     }
   `,
   styles: `
+    /* A cup's bots under its row (decision 383): aligned with the title, the row's violet edge. */
+    .tbots {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      padding: 0 16px 10px 94px;
+      margin-top: -4px;
+      box-shadow: inset 3px 0 0 var(--udt);
+      font-size: var(--fs-sm);
+    }
+    .tbots .lbl {
+      font-size: var(--fs-2xs);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .bchips {
+      display: contents;
+    }
+    .tbots .src {
+      color: var(--muted);
+    }
+    .tbots .pick {
+      margin-left: auto;
+    }
+    @media (max-width: 640px) {
+      .tbots {
+        padding: 0 12px 10px 72px;
+      }
+    }
     .also {
       margin-top: 10px;
     }
@@ -1263,6 +1324,24 @@ export class TournamentListPage {
     } finally {
       this.moreBusy.set(false);
     }
+  }
+
+  private readonly pickDlg = viewChild.required(UdtPickDialog);
+
+  /** Picks the bots of a cup the team is in (decision 383). */
+  protected pick(t: TournamentSummary, mb: MyBots): void {
+    void this.pickDlg().open({
+      kind: 'cup',
+      id: t.id,
+      title: t.name,
+      teamSize: t.teamSize,
+      mode: t.game === 'mh' ? 'mh' : 'dm',
+      picks: mb.picked ? mb.ids : null,
+    });
+  }
+
+  protected repicked(): void {
+    void this.loadActive();
   }
 
   private async loadActive() {

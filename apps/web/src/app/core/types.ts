@@ -185,6 +185,8 @@ export interface UdtChallenge {
   open: { scope: 'all' | 'tier'; tier: number | null } | null;
   incoming: boolean;
   mine: boolean;
+  /** Decision 383: the own team's bots for it until the lock (picked first). */
+  myBots?: MyBots | null;
 }
 
 export interface UdtChallengeRules {
@@ -508,6 +510,8 @@ export interface TournamentSummary {
   registrationOpen: boolean;
   scheduledAt: string | null;
   createdAt: string;
+  /** Dream Team cups the viewer's team plays: its bots (decision 383). */
+  myBots?: MyBots;
   /** The server it runs on (check-in and running tournaments). */
   server?: string;
   champion?: string;
@@ -627,7 +631,7 @@ export interface TournamentDetail {
   /** A challenge of the Dream Team (decision 340). */
   challenge?: ChallengeTag;
   /** Dream Team: whether AI managers play (and how many); where the viewer's bots play. */
-  signup?: { aiOn?: boolean; aiCount?: number; busyIn?: string[] };
+  signup?: { aiOn?: boolean; aiCount?: number; busyIn?: string[]; myBots?: MyBots | null };
   /** Answer of a Dream Team draw: teams that signed up but are not in the bracket. */
   dropped?: { name: string; reason: 'busy' | 'lineup' | 'full'; busyIn?: string[] }[];
   phase: Phase;
@@ -1986,7 +1990,20 @@ export interface UdtEvent {
     problems: string[];
     /** Drawn or running tournaments its bots play in: drawn now, the team would drop out. */
     busyIn?: string[];
+    /** Decision 383: the bots that would play (ids), the picked ones (null: the lineup). */
+    ids?: string[];
+    picks?: string[] | null;
+    /** Bots that would play tired. */
+    tired?: string[];
   } | null;
+}
+
+/** The bots a manager's team plays a cup with (decision 383): picked ones first, tired ones. */
+export interface MyBots {
+  names: string[];
+  ids: string[];
+  picked: boolean;
+  tired: string[];
 }
 
 export interface UdtTableRow {

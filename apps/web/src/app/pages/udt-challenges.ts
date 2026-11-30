@@ -13,11 +13,12 @@ import { EmptyState } from '../components/empty-state';
 import { Guide } from '../components/guide';
 import { ReportButton } from '../components/report-button';
 import { UdtChallengeDialog } from '../components/udt-challenge-dialog';
+import { UdtPickDialog } from '../components/udt-pick-dialog';
 import { Api } from '../core/api';
 import { Coin } from '../core/brand';
 import { I18n, TPipe, WhenPipe } from '../core/i18n';
 import { NeuroPipe, formatNeuro } from '../core/neuro';
-import type { ChallengeSide, UdtChallenge, UdtChallenges } from '../core/types';
+import type { ChallengeSide, MyBots, UdtChallenge, UdtChallenges } from '../core/types';
 import { UdtNav } from '../core/udt';
 
 /**
@@ -39,6 +40,7 @@ import { UdtNav } from '../core/udt';
     Coin,
     UdtNav,
     UdtChallengeDialog,
+    UdtPickDialog,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -194,6 +196,21 @@ import { UdtNav } from '../core/udt';
               }
             </p>
           }
+          @if (c.myBots; as mb) {
+            <!-- Who plays for the own team (decision 383): picked bots, else the lineup. -->
+            <div class="plays small">
+              <span class="muted">{{ 'udt.pick.plays' | t }}:</span>
+              @for (n of mb.names; track $index) {
+                <span class="bchip" [class.tired]="mb.tired.includes(n)">{{ n }}</span>
+              }
+              <span class="muted">{{
+                (mb.picked ? 'udt.pick.picked' : 'udt.pick.lineup') | t
+              }}</span>
+              <button type="button" class="link small pk" (click)="pickBots(c, mb)">
+                {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
+              </button>
+            </div>
+          }
           <div class="act">
             @switch (kind) {
               @case ('in') {
@@ -263,9 +280,20 @@ import { UdtNav } from '../core/udt';
         [tier]="d.tier"
         (sent)="done($event)"
       />
+      <udt-pick-dialog (saved)="load()" />
     }
   `,
   styles: `
+    .plays {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: 6px 0 0;
+    }
+    .plays .pk {
+      margin-left: auto;
+    }
     .go {
       min-height: 44px;
     }
@@ -371,6 +399,19 @@ export class UdtChallengesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly dialog = viewChild.required(UdtChallengeDialog);
+  private readonly pickDlg = viewChild.required(UdtPickDialog);
+
+  /** Picks who plays a challenge for the own team (decision 383). */
+  protected pickBots(c: UdtChallenge, mb: MyBots): void {
+    void this.pickDlg().open({
+      kind: 'challenge',
+      id: c.id,
+      title: `${this.formatText(c)} · ${this.vsText(c)}`,
+      teamSize: c.teamSize,
+      mode: c.mode,
+      picks: mb.picked ? mb.ids : null,
+    });
+  }
   private readonly nav = viewChild.required<UdtNav>('nav');
 
   protected readonly data = signal<UdtChallenges | null>(null);

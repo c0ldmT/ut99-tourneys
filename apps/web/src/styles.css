@@ -2085,6 +2085,19 @@ udt-pack-stage .stage.lg .rays {
     box-shadow: 0 0 0 10px color-mix(in srgb, var(--neuro) 0%, transparent);
   }
 }
+/* A bot that plays a cup or challenge (decision 383): its name as a violet chip, a red rim
+   when it plays tired. */
+.bchip {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--udt) 14%, var(--panel-2));
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bchip.tired {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent);
+}
 /* A tired bot (stamina card, bot details – decision 373). */
 .sta-tired {
   font-size: var(--fs-2xs);

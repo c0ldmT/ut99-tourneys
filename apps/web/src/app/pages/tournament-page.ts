@@ -10,6 +10,7 @@ import {
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Looks, NameTag } from '../core/looks';
 import { Icon, UdtMark } from '../core/brand';
@@ -29,6 +30,7 @@ import { BracketView } from '../bracket/bracket-view';
 import { SeedingEditor } from '../components/seeding-editor';
 import { TeamPanel } from '../components/team-panel';
 import { TeamRoster } from '../components/team-roster';
+import { UdtPickDialog } from '../components/udt-pick-dialog';
 import { Api } from '../core/api';
 import { Toasts } from '../core/toast';
 import { Loading } from '../core/loading';
@@ -45,6 +47,7 @@ import type {
   ChallengeTag,
   LiveInfo,
   LiveSnapshot,
+  MyBots,
   RatedGame,
   TournamentDetail,
   TournamentEventView,
@@ -74,6 +77,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     NameTag,
     UdtMark,
     NeuroPipe,
+    UdtPickDialog,
   ],
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -313,11 +317,34 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               }
               @if (t.me.registered) {
                 <p>{{ 'tp.udtIn' | t }}</p>
+                @if (t.signup?.myBots; as mb) {
+                  <!-- Who plays (decision 383): picked bots, else the lineup. -->
+                  <div class="plays small">
+                    <span class="muted">{{ 'udt.pick.plays' | t }}:</span>
+                    @for (n of mb.names; track $index) {
+                      <span class="bchip" [class.tired]="mb.tired.includes(n)">{{ n }}</span>
+                    }
+                    <span class="muted">{{
+                      (mb.picked ? 'udt.pick.picked' : 'udt.pick.lineup') | t
+                    }}</span>
+                  </div>
+                  @if (mb.tired.length) {
+                    <p class="small pwarn">
+                      {{ 'udt.pick.tiredShort' | t: { list: mb.tired.join(', ') } }}
+                    </p>
+                  }
+                }
                 <div class="row">
                   <button (click)="act(api.unregister(t.id))" [disabled]="busy()">
                     {{ 'tp.udtWithdraw' | t }}
                   </button>
-                  <a class="btn" routerLink="/udt/team">{{ 'tp.udtLineup' | t }}</a>
+                  @if (t.signup?.myBots; as mb) {
+                    <button (click)="pickBots(t, mb)">
+                      {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
+                    </button>
+                  } @else {
+                    <a class="btn" routerLink="/udt/team">{{ 'tp.udtLineup' | t }}</a>
+                  }
                 </div>
               } @else if (
                 t.registrationOpen && (t.registrations.length < t.settings.size || aiTeams(t) > 0)
@@ -823,6 +850,10 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
         </div>
       }
 
+      @if (udtMode() && t.phase === 'draft') {
+        <udt-pick-dialog (saved)="reload()" />
+      }
+
       @if (isAdmin()) {
         <div class="card admin">
           <h2>{{ 'admin.title' | t }}</h2>
@@ -1154,6 +1185,16 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       .lhub.multi .lh-bets {
         grid-column: 1 / -1;
       }
+    }
+    .plays {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 10px;
+    }
+    .pwarn {
+      color: var(--hot-text);
     }
     .lg-vs {
       font-size: var(--fs-lg);
@@ -1867,6 +1908,21 @@ export class TournamentPage {
   protected isBot(id: string): boolean {
     const e = this.t()?.projection?.entrants[id];
     return e?.kind === 'bot' || (e?.kind === 'team' && e.members.length === 0);
+  }
+
+  private readonly pickDlg = viewChild(UdtPickDialog);
+
+  /** Picks the bots of this cup (decision 383). */
+  protected pickBots(t: TournamentDetail, mb: MyBots): void {
+    void this.pickDlg()?.open({
+      kind: 'cup',
+      id: t.id,
+      title: t.name,
+      teamSize: t.settings.teamSize,
+      mode: t.settings.game.adapter === 'ut99-mh' ? 'mh' : 'dm',
+      picks: mb.picked ? mb.ids : null,
+      starLimit: t.udt?.starLimit ?? null,
+    });
   }
 
   protected reload() {

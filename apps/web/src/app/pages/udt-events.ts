@@ -1,5 +1,13 @@
 import { Guide } from '../components/guide';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { UdtPickDialog } from '../components/udt-pick-dialog';
 import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { Auth } from '../core/auth';
@@ -11,7 +19,7 @@ import { UdtNav } from '../core/udt';
 /** Dream Team tournaments: sign the team up, see which lineup would play (and why not). */
 @Component({
   selector: 'app-udt-events',
-  imports: [Guide, RouterLink, TPipe, NeuroPipe, UdtNav],
+  imports: [Guide, RouterLink, TPipe, NeuroPipe, UdtNav, UdtPickDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <udt-nav (changed)="load()" />
@@ -98,10 +106,23 @@ import { UdtNav } from '../core/udt';
           @if (e.lineup; as l) {
             @if (l.problems.length) {
               <p class="small" style="color: var(--danger)">{{ l.problems.join(' · ') }}</p>
-            } @else if (e.open) {
-              <p class="small muted">
-                {{ 'udt.events.plays' | t }}: {{ l.bots.join(', ') }} ({{ l.value | neuro }})
-              </p>
+            } @else if (e.phase === 'draft') {
+              <!-- Who would play (decision 383): picked bots, else the lineup. -->
+              <div class="plays small">
+                <span class="muted">{{ 'udt.events.plays' | t }}:</span>
+                @for (n of l.bots; track $index) {
+                  <span class="bchip" [class.tired]="l.tired?.includes(n)">{{ n }}</span>
+                }
+                <span class="muted"
+                  >{{ (l.picks ? 'udt.pick.picked' : 'udt.pick.lineup') | t }} ·
+                  {{ l.value | neuro }}</span
+                >
+              </div>
+              @if (l.tired?.length) {
+                <p class="small warn">
+                  {{ 'udt.pick.tiredShort' | t: { list: l.tired!.join(', ') } }}
+                </p>
+              }
             }
             @if (l.busyIn?.length) {
               <p class="small" style="color: var(--hot-text)">
@@ -128,6 +149,11 @@ import { UdtNav } from '../core/udt';
                 {{ 'udt.events.leave' | t }}
               </button>
             }
+            @if (e.phase === 'draft' && e.lineup && !e.rules.finale) {
+              <button type="button" [disabled]="busy()" (click)="pick(e)">
+                {{ (e.lineup.picks ? 'udt.pick.change' : 'udt.pick.open') | t }}
+              </button>
+            }
             @if (testMode() && e.phase !== 'finished') {
               <button type="button" [disabled]="busy()" (click)="simulate(e)">
                 {{ 'udt.test.simulate' | t }}
@@ -139,6 +165,7 @@ import { UdtNav } from '../core/udt';
         <p class="muted">{{ 'udt.events.none' | t }}</p>
       }
     </div>
+    <udt-pick-dialog (saved)="load()" />
   `,
   styles: `
     .auto {
@@ -191,6 +218,16 @@ import { UdtNav } from '../core/udt';
       gap: 6px;
       flex-wrap: wrap;
     }
+    .plays {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .warn {
+      margin: 0;
+      color: var(--hot-text);
+    }
   `,
 })
 export class UdtEventsPage {
@@ -236,6 +273,21 @@ export class UdtEventsPage {
 
   protected enter(e: UdtEvent) {
     void this.act(async () => this.events.set(await this.api.udtEnter(e.id)));
+  }
+
+  private readonly pickDlg = viewChild.required(UdtPickDialog);
+
+  /** Picks the bots for a cup (decision 383). */
+  protected pick(e: UdtEvent) {
+    void this.pickDlg().open({
+      kind: 'cup',
+      id: e.id,
+      title: e.name,
+      teamSize: e.teamSize,
+      mode: e.game,
+      picks: e.lineup?.picks ?? null,
+      starLimit: e.rules.starLimit,
+    });
   }
 
   protected leave(e: UdtEvent) {
