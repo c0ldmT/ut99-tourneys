@@ -351,107 +351,113 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             }
           } @else {
             <h2>{{ 'tp.join' | t }}</h2>
-            @if (t.me.hasAccess) {
-              @if (t.connectAddress) {
-                @if (localAddress(t)) {
-                  <p class="error small">
-                    {{ 'tp.localAddress' | t: { addr: t.connectAddress } }}
-                  </p>
-                }
-                <p class="muted small">{{ 'tp.connectHint' | t }}</p>
-                <div class="connect">
-                  <code #cmd>{{ connectCommand(t) }}</code>
-                  <button
-                    class="icon"
-                    (click)="copy('cmd', connectCommand(t), cmd)"
-                    [title]="copyLabel('cmd') | t"
-                    [attr.aria-label]="copyLabel('cmd') | t"
-                  >
-                    <na-icon [name]="copyLabel('cmd') === 'common.copied' ? 'check' : 'copy'" />
-                  </button>
-                </div>
-                @if (longToken()) {
-                  <p class="muted small">
-                    {{ 'tp.longToken' | t }} <a routerLink="/profile">{{ 'tp.toProfile' | t }}</a>
-                  </p>
-                }
-                <details class="linux">
-                  <summary>{{ 'tp.linuxTitle' | t }}</summary>
-                  <p class="muted small">{{ 'tp.linuxHint' | t }}</p>
-                  <label class="small"
-                    >{{ 'tp.linuxDir' | t }}
-                    <input
-                      class="mono"
-                      [value]="utDir()"
-                      (input)="setUtDir($any($event.target).value)"
-                      placeholder="~/Games/UT99/System"
-                  /></label>
-                  <div class="connect">
-                    <code #lin>{{ linuxCommand(t) }}</code>
-                    <button
-                      class="icon"
-                      (click)="copy('linux', linuxCommand(t), lin)"
-                      [title]="copyLabel('linux') | t"
-                      [attr.aria-label]="copyLabel('linux') | t"
-                    >
-                      <na-icon [name]="copyLabel('linux') === 'common.copied' ? 'check' : 'copy'" />
-                    </button>
-                  </div>
-                  <p class="muted small">{{ 'tp.linuxNote' | t }}</p>
-                </details>
-                @if (t.lanes?.length) {
-                  <!-- Parallel matches (decision 291): spectators join the extra servers too. -->
-                  <details class="linux">
-                    <summary>{{ 'tp.lanesTitle' | t: { n: t.lanes!.length } }}</summary>
-                    <p class="muted small">{{ 'tp.lanesHint' | t }}</p>
-                    @for (l of t.lanes!; track l.agentId) {
-                      <p class="small">
-                        <span class="dot" [class.on]="l.online"></span> <b>{{ l.name }}</b>
-                        @if (laneMatch(l.agentId); as m) {
-                          · {{ m }}
-                        }
-                      </p>
-                      @if (l.connectAddress) {
-                        <div class="connect">
-                          <code #lc>{{ laneCommand(l.connectAddress) }}</code>
-                          <button
-                            class="icon"
-                            (click)="copy('lane-' + l.agentId, laneCommand(l.connectAddress), lc)"
-                            [title]="copyLabel('lane-' + l.agentId) | t"
-                            [attr.aria-label]="copyLabel('lane-' + l.agentId) | t"
-                          >
-                            <na-icon
-                              [name]="
-                                copyLabel('lane-' + l.agentId) === 'common.copied'
-                                  ? 'check'
-                                  : 'copy'
-                              "
-                            />
-                          </button>
-                        </div>
-                      }
+            <ng-container
+              *ngTemplateOutlet="joinBody; context: { addr: t.connectAddress, lanes: true }"
+            />
+          }
+        </div>
+      </ng-template>
+
+      <!-- Joining the server (decision 378): the part card before the start, under the live
+           match while live (its own server's address, one box for single and parallel servers). -->
+      <ng-template #joinBody let-addr="addr" let-lanes="lanes">
+        @if (t.me.hasAccess) {
+          @if (addr) {
+            @if (isLocal(addr)) {
+              <p class="error small">{{ 'tp.localAddress' | t: { addr } }}</p>
+            }
+            <p class="muted small jhint">{{ 'tp.connectHint' | t }}</p>
+            <div class="connect">
+              <code #cmd>{{ laneCommand(addr) }}</code>
+              <button
+                class="icon"
+                (click)="copy('cmd', laneCommand(addr), cmd)"
+                [title]="copyLabel('cmd') | t"
+                [attr.aria-label]="copyLabel('cmd') | t"
+              >
+                <na-icon [name]="copyLabel('cmd') === 'common.copied' ? 'check' : 'copy'" />
+              </button>
+            </div>
+            @if (longToken()) {
+              <p class="muted small">
+                {{ 'tp.longToken' | t }} <a routerLink="/profile">{{ 'tp.toProfile' | t }}</a>
+              </p>
+            }
+            <details class="linux">
+              <summary>{{ 'tp.linuxTitle' | t }}</summary>
+              <p class="muted small">{{ 'tp.linuxHint' | t }}</p>
+              <label class="small"
+                >{{ 'tp.linuxDir' | t }}
+                <input
+                  class="mono"
+                  [value]="utDir()"
+                  (input)="setUtDir($any($event.target).value)"
+                  placeholder="~/Games/UT99/System"
+              /></label>
+              <div class="connect">
+                <code #lin>{{ linuxCommand(addr) }}</code>
+                <button
+                  class="icon"
+                  (click)="copy('linux', linuxCommand(addr), lin)"
+                  [title]="copyLabel('linux') | t"
+                  [attr.aria-label]="copyLabel('linux') | t"
+                >
+                  <na-icon [name]="copyLabel('linux') === 'common.copied' ? 'check' : 'copy'" />
+                </button>
+              </div>
+              <p class="muted small">{{ 'tp.linuxNote' | t }}</p>
+            </details>
+            @if (lanes && t.lanes?.length) {
+              <!-- Parallel matches (decision 291): spectators join the extra servers too. -->
+              <details class="linux">
+                <summary>{{ 'tp.lanesTitle' | t: { n: t.lanes!.length } }}</summary>
+                <p class="muted small">{{ 'tp.lanesHint' | t }}</p>
+                @for (l of t.lanes!; track l.agentId) {
+                  <p class="small">
+                    <span class="dot" [class.on]="l.online"></span> <b>{{ l.name }}</b>
+                    @if (laneMatch(l.agentId); as m) {
+                      · {{ m }}
                     }
-                  </details>
+                  </p>
+                  @if (l.connectAddress) {
+                    <div class="connect">
+                      <code #lc>{{ laneCommand(l.connectAddress) }}</code>
+                      <button
+                        class="icon"
+                        (click)="copy('lane-' + l.agentId, laneCommand(l.connectAddress), lc)"
+                        [title]="copyLabel('lane-' + l.agentId) | t"
+                        [attr.aria-label]="copyLabel('lane-' + l.agentId) | t"
+                      >
+                        <na-icon
+                          [name]="
+                            copyLabel('lane-' + l.agentId) === 'common.copied' ? 'check' : 'copy'
+                          "
+                        />
+                      </button>
+                    </div>
+                  }
                 }
-                <p class="muted small">
-                  {{ (t.me.entrantId ? 'tp.asPlayer' : 'tp.asSpectator') | t }}
-                </p>
-              } @else {
-                <p class="muted">{{ 'tp.noAddress' | t }}</p>
-              }
+              </details>
+            }
+            <div class="jfoot">
+              <p class="muted small">
+                {{ (t.me.entrantId ? 'tp.asPlayer' : 'tp.asSpectator') | t }}
+              </p>
               @if (t.me.watching) {
                 <button class="link small" (click)="act(api.unwatch(t.id))">
                   {{ 'tp.unwatch' | t }}
                 </button>
               }
-            } @else {
-              <p class="muted small">{{ 'tp.watchHint' | t }}</p>
-              <button class="primary" (click)="act(api.watch(t.id))" [disabled]="busy()">
-                {{ 'tp.watch' | t }}
-              </button>
-            }
+            </div>
+          } @else {
+            <p class="muted">{{ 'tp.noAddress' | t }}</p>
           }
-        </div>
+        } @else {
+          <p class="muted small">{{ 'tp.watchHint' | t }}</p>
+          <button class="primary" (click)="act(api.watch(t.id))" [disabled]="busy()">
+            {{ 'tp.watch' | t }}
+          </button>
+        }
       </ng-template>
 
       @if (liveLayout()) {
@@ -492,43 +498,44 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                 [live]="liveNow()?.phase === 'live' || liveNow()?.phase === 'overtime'"
                 [delayed]="liveDelay()"
               />
-              @if (cm.server && t.me.hasAccess && addressOf(cm); as addr) {
-                <!-- A match on an extra server: its own connect command (the side has the main one). -->
-                <div class="card lh-watch small">
-                  <span class="muted">{{ 'tp.watchOn' | t: { server: serverOf(cm) } }}</span>
-                  <div class="connect">
-                    <code #lw>{{ laneCommand(addr) }}</code>
-                    <button
-                      class="icon"
-                      (click)="copy('watch', laneCommand(addr), lw)"
-                      [title]="copyLabel('watch') | t"
-                      [attr.aria-label]="copyLabel('watch') | t"
+              <!-- The server of the match shown: one box, single server or parallel (378). -->
+              <div class="card lh-join">
+                <div class="jhead">
+                  <h3>{{ 'tp.join' | t }}</h3>
+                  @if (serverOf(cm); as sv) {
+                    <span class="jsrv small"
+                      ><span class="dot" [class.on]="serverOnline(cm)"></span>{{ sv }}</span
                     >
-                      <na-icon [name]="copyLabel('watch') === 'common.copied' ? 'check' : 'copy'" />
-                    </button>
-                  </div>
+                  }
                 </div>
-              }
+                <ng-container
+                  *ngTemplateOutlet="joinBody; context: { addr: addressOf(cm), lanes: false }"
+                />
+              </div>
             </div>
             @if (betsOf(cm.matchId); as m) {
-              <!-- As high as the live column: the bets scroll inside (decision 322). -->
+              <!-- Below the live match, as wide as the hub: names in full, no inner scrolling;
+                   the biggest bets first, all of them on demand (decision 378). -->
               <div class="card lh-bets">
-                <div class="spread">
-                  <h3>{{ 'bets.title' | t }} · {{ m.matchId }}</h3>
-                  <a class="small" [routerLink]="['/t', t.id, 'm', m.matchId]">{{
-                    'bets.closedNow' | t
+                <div class="jhead">
+                  <h3>{{ 'bets.title' | t }}</h3>
+                  <span class="muted small">{{ 'tp.betsClosed' | t: { n: m.bets.length } }}</span>
+                  <a class="small jmore" [routerLink]="['/t', t.id, 'm', m.matchId]">{{
+                    'tp.toMatch' | t
                   }}</a>
                 </div>
                 <app-bet-columns
-                  class="lh-blist"
-                  scroll
                   [match]="m"
                   [names]="entrantNames()"
-                  [phoneCap]="allBets() ? 0 : PHONE_BETS"
+                  [cap]="allBets() ? 0 : BETS_SHOWN"
                 />
                 @if (!allBets() && hiddenBets(m)) {
                   <button class="link small lh-more" (click)="allBets.set(true)">
                     {{ 'tp.allBets' | t: { n: m.bets.length } }}
+                  </button>
+                } @else if (allBets() && hiddenBets(m)) {
+                  <button class="link small lh-more" (click)="allBets.set(false)">
+                    {{ 'tp.fewerBets' | t }}
                   </button>
                 }
               </div>
@@ -591,7 +598,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       }
 
       @if (t.projection?.bracket; as b) {
-        <div class="cols" [class.solo]="!sideActive() && !liveLayout()">
+        <div class="cols" [class.solo]="!sideActive()">
           <div class="main">
             @if (fixture(); as f) {
               <!-- A league game: one result card instead of a bracket of two (decision 308). -->
@@ -769,10 +776,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               </div>
             }
           </div>
-          <aside class="sidecol" [class.tall]="liveLayout()">
-            @if (liveLayout()) {
-              <ng-container *ngTemplateOutlet="partCard" />
-            }
+          <aside class="sidecol">
             <app-bet-panel
               [tournament]="t"
               (openIds)="betOpen.set($event)"
@@ -1067,8 +1071,8 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     }
   `,
   styles: `
-    /* Live (decisions 291/293/322): the list of the matches being played, the chosen one and
-       its bets in one row as high as the live column; the bets scroll inside. */
+    /* Live (decisions 291/293/322/378): the list of the matches being played, the chosen one
+       with its server below it, and its bets under both, as wide as the hub. */
     .lhub {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -1094,54 +1098,61 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     .lh-list {
       padding: 14px;
     }
-    .lh-bets {
+    .jhead {
       display: flex;
-      flex-direction: column;
-      gap: 4px;
+      align-items: baseline;
+      gap: 6px 12px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .jhead h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-size: var(--fs-lg);
+    }
+    .jsrv {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-2);
+      font-weight: 600;
+    }
+    .jmore {
+      margin-left: auto;
+    }
+    .lh-join {
+      padding: 14px 18px;
+    }
+    .lh-join .jhint {
+      margin: 0;
+    }
+    .lh-join .connect {
+      margin: 6px 0;
+    }
+    .jfoot {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+    .jfoot p {
+      margin: 0;
+    }
+    .lh-bets {
       min-width: 0;
     }
-    .lh-bets h3 {
-      margin: 0;
-      font-size: var(--fs-base);
-    }
     .lh-more {
-      align-self: flex-start;
-      margin-top: 6px;
-    }
-    .lh-watch {
-      padding: 12px 16px;
-    }
-    .lh-watch .connect {
-      margin-bottom: 0;
-    }
-    @media (min-width: 641px) {
-      .lhub.bets {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
-      }
-      .lhub.multi .lh-list {
-        grid-column: 1 / -1;
-      }
-      .lh-bets {
-        height: 0;
-        min-height: max(100%, 280px);
-      }
-      .lh-blist {
-        flex: 1;
-        min-height: 0;
-      }
-      .lh-more {
-        display: none;
-      }
+      margin-top: 8px;
     }
     @media (min-width: 1100px) {
       .lhub.multi {
         grid-template-columns: 230px minmax(0, 1fr);
       }
-      .lhub.multi.bets {
-        grid-template-columns: 230px minmax(0, 1fr) minmax(0, 320px);
-      }
-      .lhub.multi .lh-list {
-        grid-column: auto;
+      .lhub.multi .lh-bets {
+        grid-column: 1 / -1;
       }
     }
     .lg-vs {
@@ -1208,10 +1219,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     .sidecol {
       position: sticky;
       top: 84px;
-    }
-    /* With the taking-part card it can be taller than the window: no sticking. */
-    .sidecol.tall {
-      position: static;
     }
     @media (max-width: 960px) {
       .cols {
@@ -1358,12 +1365,12 @@ export class TournamentPage {
   protected readonly betOpen = signal<string[]>([]);
   /** Bets of the match being played (closed, from the bet panel). */
   protected readonly runningBets = signal<BetMatchView[]>([]);
-  /** Phones: bets shown per side until "All n bets" (decision 322). */
-  protected readonly PHONE_BETS = 3;
+  /** Bets shown per side until "All n bets" (decisions 322, 378). */
+  protected readonly BETS_SHOWN = 5;
   protected readonly allBets = signal(false);
-  /** Phones: a side has more bets than shown. */
+  /** A side has more bets than shown. */
   protected hiddenBets(m: BetMatchView): boolean {
-    return m.entrants.some((e) => m.bets.filter((b) => b.pick === e).length > this.PHONE_BETS);
+    return m.entrants.some((e) => m.bets.filter((b) => b.pick === e).length > this.BETS_SHOWN);
   }
   /** The side column has something to show (bets, next matches). */
   protected readonly sideActive = signal(false);
@@ -1936,16 +1943,19 @@ export class TournamentPage {
     return m ? `${m.matchId} · ${this.name(m.entrants[0])} – ${this.name(m.entrants[1])}` : '';
   }
 
-  protected connectCommand(t: TournamentDetail): string {
-    return `open ${joinUrl(t.connectAddress ?? '', this.auth.me()?.joinToken ?? '')}`;
+  protected linuxCommand(address: string): string {
+    return linuxStartCommand(this.utDir(), address, this.auth.me()?.joinToken ?? '');
   }
 
-  protected linuxCommand(t: TournamentDetail): string {
-    return linuxStartCommand(this.utDir(), t.connectAddress ?? '', this.auth.me()?.joinToken ?? '');
+  protected isLocal(address: string): boolean {
+    return isLocalAddress(address);
   }
 
-  protected localAddress(t: TournamentDetail): boolean {
-    return isLocalAddress(t.connectAddress);
+  /** Whether the server of a match is online (the tournament's own or an extra one). */
+  protected serverOnline(m: { server?: string }): boolean {
+    const t = this.t();
+    if (!m.server) return !!t?.agent.online;
+    return !!t?.lanes?.find((l) => l.agentId === m.server)?.online;
   }
 
   /** Tokens from before the short join codes are hard to type in the UT console. */
