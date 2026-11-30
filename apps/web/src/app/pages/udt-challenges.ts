@@ -75,7 +75,7 @@ import { UdtNav } from '../core/udt';
             h: d.rules.expiryHours,
             lock: d.rules.lockMin,
             quick: d.rules.spontaneousMin,
-            n: d.rules.pairPerWeek,
+            n: d.rules.pairPerDay,
             bonus: d.rules.mh.recordBonus,
           }"
         />

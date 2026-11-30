@@ -145,7 +145,7 @@ export type LeagueSettings = z.infer<typeof LeagueSettingsSchema>;
  * window never runs into the league evening (checked on saving either block). Monster Hunt is the
  * showcase: no fee, a record bonus, difficulties.
  */
-export const ChallengeSettingsSchema = z.object({
+const ChallengeFields = z.object({
   enabled: z.boolean().default(false),
   /** Weekdays, 0 = Monday. */
   days: z.array(z.number().int().min(0).max(6)).max(7).default([0, 1, 2, 3, 4, 5, 6]),
@@ -168,10 +168,13 @@ export const ChallengeSettingsSchema = z.object({
   /** Highest stake per team at index 1 (× index^0.2). */
   stakeMax: z.number().int().min(0).max(1_000_000).default(2000),
   feePct: z.number().int().min(0).max(50).default(5),
-  /** Challenges between the same two managers per 7 days (0 = no limit). */
-  pairPerWeek: z.number().int().min(0).max(50).default(2),
+  /**
+   * Challenges between the same two managers on one day (their start's day, 0 = no limit;
+   * decision 387, before: 2 per 7 days).
+   */
+  pairPerDay: z.number().int().min(0).max(10).default(4),
   /** Challenges a team plays per day at most. */
-  perDay: z.number().int().min(1).max(10).default(2),
+  perDay: z.number().int().min(1).max(10).default(4),
   /** Challenges a manager has sent and waiting at once. */
   maxOpen: z.number().int().min(1).max(20).default(3),
   expiryHours: z.number().int().min(1).max(336).default(48),
@@ -197,7 +200,17 @@ export const ChallengeSettingsSchema = z.object({
     })
     .default({ feePct: 0, recordBonus: 300, hardness: ['normal', 'hard', 'nightmare'] }),
 });
-export type ChallengeSettings = z.infer<typeof ChallengeSettingsSchema>;
+/**
+ * Settings saved before decision 387 carry `pairPerWeek` (2 per pair and week) and usually
+ * `perDay` 2: the pair limit is per day now, and a team may play as many a day as a pair may.
+ */
+export const ChallengeSettingsSchema = z.preprocess((v) => {
+  if (!v || typeof v !== 'object' || !('pairPerWeek' in v)) return v;
+  const { pairPerWeek: _old, ...rest } = v as Record<string, unknown>;
+  const perDay = typeof rest['perDay'] === 'number' ? rest['perDay'] : 2;
+  return { ...rest, perDay: Math.max(perDay, 4) };
+}, ChallengeFields);
+export type ChallengeSettings = z.infer<typeof ChallengeFields>;
 
 /**
  * Unreal Dream Team (add-on): off by default. The market day runs once a day at `marketTime`

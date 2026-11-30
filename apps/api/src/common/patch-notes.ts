@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 387,
+    date: '2026-11-30',
+    en: {
+      title: 'More challenges against each other',
+      items: [
+        'Two managers can now play up to 4 challenges against each other per day (before: 2 a week). The day of the start counts.',
+      ],
+    },
+    de: {
+      title: 'Mehr Challenges gegeneinander',
+      items: [
+        'Zwei Manager können jetzt bis zu 4 Challenges pro Tag gegeneinander spielen (vorher 2 pro Woche). Es zählt der Tag des Starts.',
+      ],
+    },
+  },
+  {
     id: 386,
     date: '2026-11-30',
     en: {

@@ -484,8 +484,8 @@ export const ERRORS_DE: Record<string, string> = {
   'no server is free for challenges then': 'Zu dieser Zeit ist kein Server für Challenges frei.',
   'at most {max} challenges can wait for an answer at once':
     'Höchstens {max} Challenges können gleichzeitig auf eine Antwort warten.',
-  'at most {n} challenges between two managers per week':
-    'Höchstens {n} Challenges zwischen zwei Managern pro Woche.',
+  'at most {n} challenges between two managers a day':
+    'Höchstens {n} Challenges zwischen zwei Managern pro Tag.',
   'Monster Hunt needs {n} bots in your lineup':
     'Monster Hunt braucht {n} Bots in deiner MH-Aufstellung.',
   'Monster Hunt needs {n} bots in the other lineup':

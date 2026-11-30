@@ -357,6 +357,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Changed
 
+- Dream Team challenges: up to 4 a day between the same two managers instead of 2 a week (`udt.challenge.pairPerDay`, a team plays up to 4 a day; older saved settings are upgraded, decision 387).
 - My team: the lineup comes before the stamina card (decision 380).
 - Dream Team scouting reworked: talents are rough diamonds (skill 2-3, potential mostly 5-7, learn 30 % faster, licence at half the price), some carry a hidden trait that comes free at level 10, scouted talents lose no skill as keepers (migration 52).
 - Dream Team AI managers buy and set prestige points by their personality; AI clubs get prestige like the median human of their tier. Fix: the league's AI club bots now play with their own values and traits in real games (the bridge did not send them).

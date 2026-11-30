@@ -207,7 +207,8 @@ export interface UdtChallengeRules {
     records: { map: string; hardness: ChallengeHardness; finalMs: number; team: string }[];
   };
   maps: { dm: string[]; mh: string[] };
-  pairPerWeek: number;
+  /** Challenges of the same two managers per day (0 = no limit, decision 387). */
+  pairPerDay: number;
   perDay: number;
   maxOpen: number;
   expiryHours: number;
@@ -254,7 +255,8 @@ export interface UdtChallengeOpponent {
   strength: number;
   full: boolean;
   mh: number;
-  pairLeft: number | null;
+  /** Challenges of the pair by day of their start (null: no limit, decision 387). */
+  pairByDay: Record<string, number> | null;
 }
 
 export interface UdtChallengeOpponents {
@@ -2083,7 +2085,7 @@ export interface ChallengeSettings {
   bestOf: (1 | 3 | 5)[];
   stakeMax: number;
   feePct: number;
-  pairPerWeek: number;
+  pairPerDay: number;
   perDay: number;
   maxOpen: number;
   expiryHours: number;

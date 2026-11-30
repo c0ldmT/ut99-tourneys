@@ -62,7 +62,6 @@ import { estimateEvening, UdtLeagueService } from './udt-league.service.js';
 import { UdtService } from './udt.service.js';
 import { logStamina } from './udt-stamina-log.js';
 
-const DAY = 86_400_000;
 const MIN = 60_000;
 /** Discord reminds both managers this long before the lock (decision 339). */
 const REMIND_MIN = 30;
@@ -549,19 +548,28 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private pairCount(season: number, a: string, b: string, except: string | null): number {
-    const since = new Date(this.now() - 7 * DAY).toISOString();
-    return this.db
+  /**
+   * Challenges of two managers against each other by the day of their start (decision 387):
+   * waiting, booked and played ones, not `except` (the answered one of a counter offer).
+   */
+  private pairDays(season: number, a: string, b: string, except: string | null) {
+    const out = new Map<string, number>();
+    for (const c of this.db
       .select()
       .from(udtChallenges)
       .where(and(eq(udtChallenges.season, season), inArray(udtChallenges.status, COUNTED)))
-      .all()
-      .filter(
-        (c) =>
-          c.id !== except &&
-          c.createdAt >= since &&
-          ((c.fromUser === a && c.toUser === b) || (c.fromUser === b && c.toUser === a)),
-      ).length;
+      .all()) {
+      if (c.id === except) continue;
+      if (!((c.fromUser === a && c.toUser === b) || (c.fromUser === b && c.toUser === a))) continue;
+      const day = today(Date.parse(c.scheduledAt), this.tz);
+      out.set(day, (out.get(day) ?? 0) + 1);
+    }
+    return out;
+  }
+
+  /** Challenges of two managers against each other on one day (see `pairDays`). */
+  private pairCount(season: number, a: string, b: string, except: string | null, day: string) {
+    return this.pairDays(season, a, b, except).get(day) ?? 0;
   }
 
   /** The format checked against the settings: mode, size, best of, difficulty. */
@@ -651,12 +659,10 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       });
     if (
       to !== null &&
-      c.pairPerWeek &&
-      this.pairCount(s.number, user.id, to, o.counterOf?.id ?? null) >= c.pairPerWeek
+      c.pairPerDay &&
+      this.pairCount(s.number, user.id, to, o.counterOf?.id ?? null, date) >= c.pairPerDay
     )
-      throw conflict('at most {n} challenges between two managers per week', {
-        n: c.pairPerWeek,
-      });
+      throw conflict('at most {n} challenges between two managers a day', { n: c.pairPerDay });
     // The showcase: five Monster Hunt bots on each side.
     if (f.mode === 'mh') {
       if (this.mhBots(user.id) < MH_TEAM_SIZE)
@@ -823,12 +829,13 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const date = today(from, this.tz);
     const ctx = this.dayContext(s.number, date, c.id);
     teamError(this.teamProblem(ctx, user.id, from, to), true, this.cfg().perDay);
-    if (c.toUser === null && this.cfg().pairPerWeek) {
-      if (this.pairCount(s.number, c.fromUser, user.id, c.id) >= this.cfg().pairPerWeek)
-        throw conflict('at most {n} challenges between two managers per week', {
-          n: this.cfg().pairPerWeek,
-        });
-    }
+    const pair = this.cfg().pairPerDay;
+    if (
+      c.toUser === null &&
+      pair &&
+      this.pairCount(s.number, c.fromUser, user.id, c.id, date) >= pair
+    )
+      throw conflict('at most {n} challenges between two managers a day', { n: pair });
     if (c.mode === 'mh' && this.mhBots(user.id) < MH_TEAM_SIZE)
       throw conflict('Monster Hunt needs {n} bots in your lineup', { n: MH_TEAM_SIZE });
     this.db.transaction(() => {
@@ -1913,7 +1920,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
   /**
    * Teams a manager can challenge (decision 337): every other team of the season with its
    * lineup strength for the format, whether it can field it, the Monster Hunt lineup, and how
-   * many challenges the pair has left this week.
+   * many challenges the pair has on each day (decision 387).
    */
   opponents(user: User, q: { mode: ChallengeMode; teamSize: number }) {
     this.assertOn();
@@ -1934,7 +1941,8 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       .filter((t) => t.userId !== user.id && (aiOn || !ai.has(t.userId)))
       .map((t) => {
         const st = this.lineupState(t.userId, f);
-        const used = c.pairPerWeek ? this.pairCount(s.number, user.id, t.userId, null) : 0;
+        // per day of the start (decision 387): the dialog checks the day picked
+        const days = c.pairPerDay ? this.pairDays(s.number, user.id, t.userId, null) : null;
         return {
           userId: t.userId,
           name: t.name,
@@ -1943,7 +1951,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
           strength: Math.round(st.strength * 10) / 10,
           full: st.full,
           mh: this.mhBots(t.userId),
-          pairLeft: c.pairPerWeek ? Math.max(0, c.pairPerWeek - used) : null,
+          pairByDay: days ? Object.fromEntries(days) : null,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -2084,7 +2092,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
           records: this.mhRecords(s.number),
         },
         maps: { dm: this.mapPool('dm'), mh: this.mapPool('mh') },
-        pairPerWeek: c.pairPerWeek,
+        pairPerDay: c.pairPerDay,
         perDay: c.perDay,
         maxOpen: c.maxOpen,
         expiryHours: c.expiryHours,

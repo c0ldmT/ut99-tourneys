@@ -196,7 +196,14 @@ const clock = (ms: number) => {
                 >
                   <b>{{ i18n.whenDay(d.date, 'weekdayShort') }}</b>
                   <span>{{ i18n.whenDay(d.date, 'dayMonth') }}</span>
-                  <span>{{ 'udt.ch.dlg.free' | t: { n: d.free } }}</span>
+                  @if (pairFull(d.date)) {
+                    <!-- The pair has its challenges of the day (decision 387). -->
+                    <span class="full">{{
+                      'udt.ch.dlg.pairFull' | t: { n: rules().pairPerDay }
+                    }}</span>
+                  } @else {
+                    <span>{{ 'udt.ch.dlg.free' | t: { n: d.free } }}</span>
+                  }
                 </button>
               } @empty {
                 <p class="muted small">{{ 'udt.ch.dlg.noDays' | t }}</p>
@@ -438,6 +445,9 @@ const clock = (ms: number) => {
     }
     .meta,
     .hd span,
+    .day .full {
+      color: var(--hot-text);
+    }
     .day span {
       font-size: var(--fs-xs);
       color: var(--muted);
@@ -803,10 +813,26 @@ export class UdtChallengeDialog {
 
   /** Why a team cannot be challenged in this format (null: it can). */
   protected why(o: UdtChallengeOpponents['teams'][number]): string | null {
-    if (o.pairLeft === 0) return this.i18n.t('udt.ch.dlg.whyPair');
+    const day = this.day()?.date;
+    if (day && this.pairUsed(o, day) >= (this.rules().pairPerDay || Infinity))
+      return this.i18n.t('udt.ch.dlg.whyPair', { n: this.rules().pairPerDay });
     if (this.mode() === 'mh' && o.mh < 5) return this.i18n.t('udt.ch.dlg.whyMh', { n: o.mh });
     if (!o.full) return this.i18n.t('udt.ch.dlg.whyLineup', { n: this.teamSize() });
     return null;
+  }
+
+  /** Challenges of the pair on a day (decision 387). */
+  private pairUsed(o: UdtChallengeOpponents['teams'][number], day: string): number {
+    return o.pairByDay?.[day] ?? 0;
+  }
+
+  /** The team picked has its challenges of that day against this manager already. */
+  protected pairFull(day: string): boolean {
+    const t = this.target();
+    const limit = this.rules().pairPerDay;
+    if (!limit || t?.kind !== 'team') return false;
+    const o = this.opps()?.teams.find((x) => x.userId === t.userId);
+    return !!o && this.pairUsed(o, day) >= limit;
   }
 
   /** A strength in the language's number format. */

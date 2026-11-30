@@ -228,8 +228,8 @@ const minutesOf = (hhmm: string) => {
                 type="number"
                 name="chPair"
                 min="0"
-                max="50"
-                [(ngModel)]="f.pairPerWeek"
+                max="10"
+                [(ngModel)]="f.pairPerDay"
                 class="narrow"
               />
               <small class="muted">{{ 'chs.pairHint' | t }}</small>
@@ -708,7 +708,7 @@ export class SettingsChallenges {
           servers: int(f.servers, 1, 8),
           stakeMax: int(f.stakeMax, 0, 1_000_000),
           feePct: int(f.feePct, 0, 50),
-          pairPerWeek: int(f.pairPerWeek, 0, 50),
+          pairPerDay: int(f.pairPerDay, 0, 10),
           perDay: int(f.perDay, 1, 10),
           maxOpen: int(f.maxOpen, 1, 20),
           expiryHours: int(f.expiryHours, 1, 336),

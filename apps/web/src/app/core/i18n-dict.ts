@@ -3194,7 +3194,7 @@ const en = {
   'chs.stakeMax': 'Highest stake',
   'chs.indexed': '× index^0.2 – now {n}',
   'chs.fee': 'Fee of the pot (%)',
-  'chs.pair': 'Per pair and week',
+  'chs.pair': 'Per pair and day',
   'chs.pairHint': '0 = no limit',
   'chs.perDay': 'Games per team and day',
   'chs.maxOpen': 'Waiting at once per manager',
@@ -3369,7 +3369,8 @@ const en = {
   'udt.ch.dlg.step': 'Stakes go in steps of 10 Neuro.',
   'udt.ch.dlg.min': 'A stake is 0 or at least {min} N.',
   'udt.ch.dlg.cap': 'At most {cap} N per team.',
-  'udt.ch.dlg.whyPair': 'Pair limit of the week reached',
+  'udt.ch.dlg.whyPair': 'Already {n} challenges against each other that day',
+  'udt.ch.dlg.pairFull': '{n} of {n} with this team',
   'udt.ch.dlg.whyMh': 'Only {n} Monster Hunt {n|bot|bots} – it takes 5',
   'udt.ch.dlg.whyLineup': 'Cannot field {n} bots',
   'udt.ch.dlg.record': 'Record {t} · {team}',
@@ -3395,7 +3396,7 @@ const en = {
   'guide.challenges.r1':
     'Stakes come only from Neuro above the rescue floor: 0 (a friendly) or at least 100 N, in steps of 10. Declined, withdrawn, expired or called-off challenges give the stakes back.',
   'guide.challenges.r2':
-    'Two teams play at most {n} challenges a week against each other; a team plays at most two a day. A rematch counts too.',
+    'Two teams play at most {n} challenges against each other a day (by the day of the start); a rematch counts too.',
   'guide.challenges.r3':
     'While a challenge is booked, its team cannot enter a cup that runs from the lock to the end of the game.',
   'guide.challenges.r4':
@@ -7517,7 +7518,7 @@ const de: Record<TKey, string> = {
   'chs.stakeMax': 'Einsatz höchstens',
   'chs.indexed': '× Index^0,2 – jetzt {n}',
   'chs.fee': 'Gebühr vom Topf (%)',
-  'chs.pair': 'Je Paar und Woche',
+  'chs.pair': 'Je Paar und Tag',
   'chs.pairHint': '0 = keine Grenze',
   'chs.perDay': 'Spiele je Team und Tag',
   'chs.maxOpen': 'Gleichzeitig wartend je Manager',
@@ -7694,7 +7695,8 @@ const de: Record<TKey, string> = {
   'udt.ch.dlg.step': 'Einsätze gehen in Schritten von 10 Neuro.',
   'udt.ch.dlg.min': 'Ein Einsatz ist 0 oder mindestens {min} N.',
   'udt.ch.dlg.cap': 'Höchstens {cap} N je Team.',
-  'udt.ch.dlg.whyPair': 'Paar-Limit der Woche erreicht',
+  'udt.ch.dlg.whyPair': 'An dem Tag schon {n} Challenges gegeneinander',
+  'udt.ch.dlg.pairFull': '{n} von {n} mit dem Team',
   'udt.ch.dlg.whyMh': 'Nur {n} {n|Bot|Bots} für Monster Hunt – es braucht 5',
   'udt.ch.dlg.whyLineup': 'Kann keine {n} Bots stellen',
   'udt.ch.dlg.record': 'Rekord {t} · {team}',
@@ -7720,7 +7722,7 @@ const de: Record<TKey, string> = {
   'guide.challenges.r1':
     'Einsätze kommen nur aus Neuro über der Rettungsgrenze: 0 (Freundschaftsspiel) oder mindestens 100 N, in Schritten von 10. Abgelehnte, zurückgezogene, abgelaufene oder abgesagte Challenges geben die Einsätze zurück.',
   'guide.challenges.r2':
-    'Zwei Teams spielen höchstens {n} Challenges pro Woche gegeneinander; ein Team höchstens zwei pro Tag. Eine Revanche zählt mit.',
+    'Zwei Teams spielen höchstens {n} Challenges pro Tag gegeneinander (Tag des Starts); eine Revanche zählt mit.',
   'guide.challenges.r3':
     'Solange eine Challenge gebucht ist, kann sich ihr Team für keinen Cup anmelden, der von der Sperre bis zum Spielende läuft.',
   'guide.challenges.r4':

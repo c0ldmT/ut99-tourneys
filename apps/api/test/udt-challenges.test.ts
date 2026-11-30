@@ -145,7 +145,7 @@ describe('Dream Team challenges (decision 334)', () => {
     expect(opps.body.me).toMatchObject({ full: true });
     expect(opps.body.teams.find((x: { userId: string }) => x.userId === timId)).toMatchObject({
       full: true,
-      pairLeft: 1,
+      pairByDay: { '2026-11-27': 1 },
     });
     const slots = await tim.get(`/udt/challenges/slots?opponent=${marioId}`);
     expect(slots.body.days[0].starts[2]).toMatchObject({ time: '19:30', state: 'mine' });
@@ -197,8 +197,22 @@ describe('Dream Team challenges (decision 334)', () => {
     expect(free(marioId)).toBe(500);
   });
 
-  it('keeps the limits: pair per week, stake cap and steps, the window, the season', async () => {
-    const { mario, tim, timId, anaId } = await setup();
+  it('keeps the limits: pair per day, stake cap and steps, the window, the season', async () => {
+    const { admin, mario, tim, timId, anaId } = await setup();
+    // Settings saved before decision 387 (2 per pair and week, 2 a day per team): per day now,
+    // and a team may play 4 a day; here 2 per pair and day keep the test short.
+    const old = await admin.put('/settings/udt', {
+      enabled: true,
+      challenge: { enabled: true, pairPerWeek: 2, perDay: 2 },
+    });
+    expect(old.status, JSON.stringify(old.body)).toBe(200);
+    const saved = (await admin.get('/settings')).body.udt.challenge;
+    expect(saved).toMatchObject({ pairPerDay: 4, perDay: 4 });
+    expect(saved.pairPerWeek).toBeUndefined();
+    await admin.put('/settings/udt', {
+      enabled: true,
+      challenge: { enabled: true, pairPerDay: 2 },
+    });
     const cap = (await mario.get('/udt/challenges')).body.rules.stakeCap as number;
     expect((await mario.post('/udt/challenges', body({ to: timId, stake: cap + 10 }))).status).toBe(
       409,
@@ -214,21 +228,15 @@ describe('Dream Team challenges (decision 334)', () => {
     );
     const late = await mario.post('/udt/challenges', body({ to: timId, at: at('12:30') }));
     expect(late.status).toBe(409);
-    // Two per pair and week (counter offers and declined ones do not count).
+    // Two per pair and day of the start (counter offers and declined ones do not count).
     expect((await mario.post('/udt/challenges', body({ to: timId, at: at('18:00') }))).status).toBe(
       201,
     );
-    const second = await mario.post(
-      '/udt/challenges',
-      body({ to: timId, at: at('19:00', '2026-11-28') }),
-    );
-    expect(second.status).toBe(201);
-    const third = await mario.post(
-      '/udt/challenges',
-      body({ to: timId, at: at('20:00', '2026-11-29') }),
-    );
+    const second = await mario.post('/udt/challenges', body({ to: timId, at: at('19:00') }));
+    expect(second.status, JSON.stringify(second.body)).toBe(201);
+    const third = await mario.post('/udt/challenges', body({ to: timId, at: at('20:00') }));
     expect(third.status).toBe(409);
-    expect(third.body.key).toBe('at most {n} challenges between two managers per week');
+    expect(third.body.key).toBe('at most {n} challenges between two managers a day');
     // A third waiting challenge is allowed (max 3), a fourth not.
     expect((await mario.post('/udt/challenges', body({ to: anaId, at: at('20:30') }))).status).toBe(
       201,
