@@ -45,6 +45,11 @@ export interface SimBehaviour {
    * monster points). Runs beyond the list take gameDurationMs, 0-3 deaths and reach the exit.
    */
   runs: { ms?: number; deaths?: number; done?: boolean; pts?: number }[];
+  /**
+   * Live map (mod 0.29.0, decision 381): players take hits (`d`) for 4 s and are dead for 3 s,
+   * every 18 s (shifted per player); else they never die there.
+   */
+  spectateDeaths?: boolean;
 }
 
 export interface SimOptions {
@@ -441,6 +446,11 @@ export class ModSimulator {
     const t = this.o.clock.now() / 1000;
     const shots: string[] = [];
     who.forEach((p, i) => {
+      // hits, then dead for a while (not sent, like the mod)
+      const life = (t + i * 5) % 18;
+      if (this.b.spectateDeaths && life >= 15) return;
+      const hit =
+        this.b.spectateDeaths && life >= 11 ? 4 + ((Math.floor(t * 4) * 7 + i * 13) % 31) : 0;
       const r = 700 + 250 * (i % 4);
       const a = t * (0.4 + 0.05 * i) + i * 1.3;
       const upper = i % 3 === 2; // some run on the balcony
@@ -478,6 +488,7 @@ export class ModSimulator {
               hz: z,
             }
           : {}),
+        ...(hit ? { d: hit } : {}),
       });
       if (firing && i === 1) {
         const fly = (t % 1) * 900;

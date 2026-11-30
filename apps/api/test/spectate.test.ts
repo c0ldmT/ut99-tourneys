@@ -41,7 +41,7 @@ function install(): string {
   return root;
 }
 
-async function setup(env: Record<string, string> = {}) {
+async function setup(env: Record<string, string> = {}, deaths = false) {
   const clock = new FakeClock();
   const { api } = await startApi(env, { clock });
   cleanups.push(() => api.close());
@@ -99,7 +99,7 @@ async function setup(env: Record<string, string> = {}) {
     players: tokens.map((t) => ({ token: t.joinToken, name: t.displayName })),
     clock,
     log: blog,
-    behaviour: { gameDurationMs: 20_000, scoreIntervalMs: 2_000 },
+    behaviour: { gameDurationMs: 20_000, scoreIntervalMs: 2_000, spectateDeaths: deaths },
   });
   const settle = async () => {
     for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
@@ -237,7 +237,8 @@ describe('live map (experimental, decision 341)', () => {
   });
 
   it('stores the track when the game ends: the replay is there at once (decision 356)', async () => {
-    const env = await setup();
+    // players take hits and die on the live map (mod 0.29.0, decision 381)
+    const env = await setup({}, true);
     const { admin, id, api } = env;
     await admin.req('PUT', '/spectate/settings', { enabled: true, hz: 4 });
     const svc = api.app.get(SpectateService);
@@ -263,6 +264,13 @@ describe('live map (experimental, decision 341)', () => {
     const tr = (await admin.get(`/tournaments/${id}/matches/${match}/tracks/1/0`)).body;
     const n = tr.samples.length as number;
     expect(n).toBeGreaterThan(2);
+    // the hits of every sample, also between the stored positions (decision 381)
+    const hits = seen
+      .filter((x) => x.matchId === match)
+      .flatMap((x) => x.pawns.filter((p) => p.dmg));
+    expect(hits.length).toBeGreaterThan(0);
+    const rows = tr.damage as number[][];
+    expect(rows.reduce((k, r) => k + (r.length - 1) / 2, 0)).toBe(hits.length);
     // a late sample does not start a new, short track over the stored one
     const late = { ...seen.filter((x) => x.matchId === match).at(-1)!, sec: 9999 };
     env.clock.advance(60_000);

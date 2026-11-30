@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Mod 0.29.0: `pp` carries `d`, the health and armour a pawn lost since the sample before; samples and tracks keep the hits (decision 381).
 - Match page: the statistics after a game as a table per side (weapon, first blood and items under the name, frags, share, headshots, spree, multi kills, damage), two lines per player on phones (decision 379).
 - Cup live page: the join box sits under the live match for every server (local address, token and Linux hints moved there, the side card is gone), the bets of the match shown are a full-width card under it without inner scrolling (five per side, all on demand) (decision 378).
 - Account page: download your data as a JSON file (`GET /api/me/data`, decision 376). Admins anonymise an account on request in the user list (`POST /api/users/:id/erase`): personal details go, player and team names become neutral everywhere, results stay (decision 377).

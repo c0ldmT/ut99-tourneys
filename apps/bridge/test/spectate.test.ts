@@ -242,6 +242,19 @@ describe('live map: positions (decision 341)', () => {
     expect(out.at(-1)!.pawns[0]!.x).toBe(1);
   });
 
+  it('passes the hits of a pawn on (mod 0.29.0, decision 381)', () => {
+    const clock = new FakeClock();
+    const out: PosSample[] = [];
+    const board = new PosBoard(clock, (s) => out.push(s));
+    const who = (i: number) => ({ name: `P${i}`, side: i ? 'b' : 'a', bot: true });
+    const pp = { t: 'pp', mid: 'W1-1', g: 1, n: 0, x: 0, y: 0, z: 0, yw: 0, pi: 0 } as const;
+    const line = { ...pp, vx: 0, vy: 0, vz: 0, f: 0 };
+    board.handle({ ...line, i: 0, d: 27 }, ctx(clock), who, false);
+    board.handle({ ...line, i: 1 }, ctx(clock), who, false);
+    clock.advance(100);
+    expect(out[0]!.pawns.map((p) => p.dmg)).toEqual([27, undefined]);
+  });
+
   it('adds how monster classes look to the next sample (mod 0.27.0, decision 354)', () => {
     const clock = new FakeClock();
     const out: PosSample[] = [];

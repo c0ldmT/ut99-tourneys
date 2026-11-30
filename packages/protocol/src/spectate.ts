@@ -45,6 +45,11 @@ export const ModPawnPosSchema = z.object({
   hx: int.optional(),
   hy: int.optional(),
   hz: int.optional(),
+  /**
+   * Mod 0.29.0: health and armour the pawn lost since its line of the sample before (missing:
+   * none, the first sample of a life, or an older mod).
+   */
+  d: int.positive().optional(),
 });
 
 /**
@@ -175,6 +180,8 @@ export const PosSampleSchema = z.object({
          */
         weapon: z.string().max(2).optional(),
         hit: z.tuple([z.number().int(), z.number().int(), z.number().int()]).optional(),
+        /** Mod 0.29.0: health and armour lost since the sample before (decision 381). */
+        dmg: z.number().int().positive().optional(),
       }),
     )
     .max(64),

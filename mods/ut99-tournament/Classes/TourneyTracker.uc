@@ -13,6 +13,9 @@
 // Mod 0.28.1: looks of single monsters (a mapper's own skin, size or mesh, like a boss three
 // times as big) go out as looks of their own (ml and mp with l, 1-31); the first look of a
 // class seen has no l. The looks keep their numbers for the whole game (run).
+// Mod 0.29.0: damage. A pawn's pp line carries d, what it lost of health and armour since
+// its line of the sample before (hits as numbers over its head on the website); nothing in the
+// first sample of a life.
 //=============================================================================
 class TourneyTracker extends Info;
 
@@ -50,6 +53,10 @@ var byte MlSent[32];
 var int MlCount;
 var int MlTick;
 var int MlGame;       // game and run the descriptions were sent for
+var Pawn HpPawn[32];  // mod 0.29.0: health plus armour per slot as last sent, and of whom
+var int HpLast[32];
+var int HpDeaths[32]; // its deaths then: a respawn between two samples (1-2 a second) is a new life
+var int HpGame;
 
 function Init(TourneyCore C, int Hz)
 {
@@ -76,12 +83,23 @@ event Timer()
 	if (!Core.bGameLive || Core.bEndReported || Core.bTourneyPaused || Core.Game.bGameEnded)
 		return;
 	Samples++;
+	// a new game (run): nobody's health is known
+	if (HpGame != Core.GameNo * 10 + Core.LiveRun())
+	{
+		HpGame = Core.GameNo * 10 + Core.LiveRun();
+		for (i = 0; i < 32; i++)
+			HpPawn[i] = None;
+	}
 	// The slots of the live data (their lr line went out first); dead pawns are not sent.
-	for (i = 0; i < Core.StCount; i++)
+	for (i = 0; i < Core.StCount && i < 32; i++)
 	{
 		P = Core.StPawn[i];
 		if (P == None || P.bDeleteMe || Core.StListed[i] == 0 || P.Health <= 0 || P.IsInState('Dying'))
+		{
+			// dead: the next life starts without a number
+			HpPawn[i] = None;
 			continue;
+		}
 		SendPawn(i, P);
 	}
 	// Monster Hunt (the live lines carry the run): monsters every second sample; their looks
@@ -109,7 +127,7 @@ event Timer()
 function SendPawn(int i, Pawn P)
 {
 	local rotator R;
-	local int F;
+	local int F, Hp, Deaths;
 	local Weapon W;
 	local bool bBeam;
 	local float Reach;
@@ -147,6 +165,17 @@ function SendPawn(int i, Pawn P)
 	// the weapon held, also when not firing (0.27.0: the website shows it)
 	if (W != None)
 		Msg.AddStr("w", WeaponCode(W));
+	// mod 0.29.0: health and armour lost since the sample before (pickups in between count
+	// against it; a gain sends nothing)
+	Hp = P.Health + ArmorOf(P);
+	Deaths = -1;
+	if (P.PlayerReplicationInfo != None)
+		Deaths = int(P.PlayerReplicationInfo.Deaths);
+	if (HpPawn[i] == P && HpDeaths[i] == Deaths && HpLast[i] > Hp)
+		Msg.AddInt("d", HpLast[i] - Hp);
+	HpPawn[i] = P;
+	HpLast[i] = Hp;
+	HpDeaths[i] = Deaths;
 	if ((F & 4) != 0 && W != None)
 	{
 		// instant hit: where the aim hits now (the rifles' alt fire only zooms; InstaGib's alt
@@ -176,6 +205,21 @@ function SendPawn(int i, Pawn P)
 		}
 	}
 	Core.Link.SendLine(Msg.Finish());
+}
+
+// All armour charges of a pawn, as the HUD (and the st line) adds them.
+function int ArmorOf(Pawn P)
+{
+	local Inventory Inv;
+	local int Sum, n;
+
+	for (Inv = P.Inventory; Inv != None && n < 100; Inv = Inv.Inventory)
+	{
+		n++;
+		if (Inv.bIsAnArmor)
+			Sum += Inv.Charge;
+	}
+	return Max(Sum, 0);
 }
 
 // One letter per weapon family (UT and Unreal weapons), "o" for any other.

@@ -161,6 +161,7 @@ export class PosBoard {
         ...(msg.hx !== undefined && msg.hy !== undefined && msg.hz !== undefined
           ? { hit: [msg.hx, msg.hy, msg.hz] as [number, number, number] }
           : {}),
+        ...(msg.d ? { dmg: msg.d } : {}),
       });
     } else if (msg.t === 'ml') {
       // a monster class's look (mod 0.27.0; single monsters' own since 0.28.1): goes with the

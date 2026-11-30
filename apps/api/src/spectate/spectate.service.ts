@@ -53,6 +53,8 @@ interface Track {
   /** Lifts and doors (decision 351): [sec, [id, x, y, z, pitch, yaw, roll], …] when they moved. */
   movers: [number, ...MoverRow[]][];
   lastMovSec: number;
+  /** Mod 0.29.0 (decision 381): hits of every sample, [sec, i, damage, i, damage, …]. */
+  damage: number[][];
   /** Poses since the last row (the last pose of a mover that stopped is kept). */
   moverPending: Map<string, MoverRow>;
 }
@@ -72,6 +74,8 @@ export interface StoredTrack {
   monsters: Track['monsters'];
   /** Decision 351 (tracks before have none). */
   movers?: Track['movers'];
+  /** Decision 381: hits (mod 0.29.0; tracks before have none). */
+  damage?: number[][];
 }
 
 /** Event loop readings kept for the diagnostics (one a second). */
@@ -261,6 +265,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
         samples: [],
         monsters: [],
         movers: [],
+        damage: [],
         lastMovSec: -Infinity,
         moverPending: new Map(),
       };
@@ -276,6 +281,9 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       }
       tr.samples.push(row);
     }
+    // hits go into the track from every sample (the positions only every TRACK_STEP_SEC)
+    const hits = s.pawns.flatMap((p) => (p.dmg ? [p.i, p.dmg] : []));
+    if (hits.length && tr.damage.length < TRACK_MAX) tr.damage.push([s.sec, ...hits]);
     for (const m of s.movers ?? [])
       tr.moverPending.set(m.id, [
         m.id,
@@ -364,6 +372,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       samples: tr.samples,
       monsters: tr.monsters,
       ...(tr.movers.length ? { movers: tr.movers } : {}),
+      ...(tr.damage.length ? { damage: tr.damage } : {}),
     };
     this.noteMeta(key, out);
     const file = this.trackFile(tr.tournamentId, tr.matchId, tr.game, tr.run);
