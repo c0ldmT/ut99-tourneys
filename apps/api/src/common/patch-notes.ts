@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 411,
+    date: '2026-12-02',
+    en: {
+      title: 'Neuro Brawl replay',
+      items: [
+        'After a Neuro Brawl its page leads to the match: "To the match & replay" under the result shows the live map (2D/3D replay), the feed and the final standing.',
+        'The rows of the hall of fame and the calendar entry of a brawl that was played lead there too.',
+      ],
+    },
+    de: {
+      title: 'Neuro Brawl zum Nachschauen',
+      items: [
+        'Nach einem Neuro Brawl führt seine Seite zum Match: „Zum Match & zur Wiedergabe“ unter dem Ergebnis zeigt die Live-Karte (Wiedergabe 2D/3D), den Feed und den Endstand.',
+        'Auch die Zeilen der Ruhmeshalle und der Kalendereintrag eines gespielten Brawls führen dorthin.',
+      ],
+    },
+  },
+  {
     id: 407,
     date: '2026-12-01',
     en: {
