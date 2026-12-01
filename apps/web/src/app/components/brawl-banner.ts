@@ -45,7 +45,7 @@ import type { UdtBrawlHub } from '../core/types';
       flex-wrap: wrap;
       align-items: center;
       gap: 6px 16px;
-      margin: 0 0 16px;
+      margin: 14px 0;
       padding: 12px 18px;
       border: 1px solid color-mix(in srgb, var(--brawl) 45%, transparent);
       border-radius: var(--radius);

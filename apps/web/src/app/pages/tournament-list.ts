@@ -32,6 +32,7 @@ import type {
   TournamentArchive,
   TournamentFilter,
   TournamentSummary,
+  UdtBrawlView,
 } from '../core/types';
 
 /**
@@ -52,7 +53,7 @@ type ListRow = { id: string; t?: TournamentSummary; ev?: Evening };
 /** The filters are kept per browser (not the series: that one is a jump from its card). */
 const STORE = 'tourney.listFilter';
 const RUNNING = ['running', 'paused'];
-const KINDS: string[] = ['classic', 'udt', 'league'];
+const KINDS: string[] = ['classic', 'udt', 'league', 'event'];
 
 function storedFilter(): TournamentFilter {
   try {
@@ -190,6 +191,7 @@ function storedFilter(): TournamentFilter {
       <a
         class="trow done"
         [class.udt]="t.kind === 'udt'"
+        [class.brawl]="!!t.brawl"
         [class.aborted]="t.phase === 'aborted'"
         [routerLink]="['/t', t.id]"
       >
@@ -449,7 +451,12 @@ function storedFilter(): TournamentFilter {
               @if (r.ev; as e) {
                 <ng-container *ngTemplateOutlet="evening; context: { $implicit: e, done: false }" />
               } @else if (r.t; as t) {
-                <a class="trow" [class.udt]="t.kind === 'udt'" [routerLink]="['/t', t.id]">
+                <a
+                  class="trow"
+                  [class.udt]="t.kind === 'udt'"
+                  [class.brawl]="!!t.brawl"
+                  [routerLink]="link(t)"
+                >
                   <span class="when">{{ t.scheduledAt ? time(t.scheduledAt) : '–' }}</span>
                   <span class="what">
                     <span class="ttl"
@@ -459,7 +466,7 @@ function storedFilter(): TournamentFilter {
                     <span class="meta">{{ meta(t) }}</span>
                   </span>
                   <span class="fill">
-                    @if (!t.league && !t.challenge) {
+                    @if (!t.league && !t.challenge && !t.brawl) {
                       <span class="mono">{{ fill(t) }}</span>
                       <span class="meter"><span [style.width.%]="fillPct(t)"></span></span>
                     }
@@ -1162,7 +1169,7 @@ export class TournamentListPage {
    * Classic tournaments, Dream Team cups, the league (only with Dream Team on; season and Dream
    * Team show as badges on the rows).
    */
-  protected readonly kinds = ['all', 'classic', 'udt', 'league'] as const;
+  protected readonly kinds = ['all', 'classic', 'udt', 'league', 'event'] as const;
   protected readonly modes = ['all', '1v1', 'team', 'mh'] as const;
   protected readonly statuses = ['all', 'finished', 'aborted'] as const;
   protected readonly kindOptions = this.kinds.map((k) => ({ value: k, label: 'list.kind.' + k }));
@@ -1196,8 +1203,48 @@ export class TournamentListPage {
     () => new Map((this.active() ?? []).map((t) => [t.id, t])),
   );
   private readonly shownActive = computed(() =>
-    (this.active() ?? []).filter((t) => this.matches(t, this.filter())),
+    [...(this.active() ?? []), ...this.plannedBrawl()].filter((t) =>
+      this.matches(t, this.filter()),
+    ),
   );
+  /** The week's Neuro Brawl (decision 404). */
+  private readonly brawlView = signal<UdtBrawlView | null>(null);
+  /**
+   * The Neuro Brawl before its field is drawn: no tournament yet, so a row of its own under
+   * "Up next" that leads to the event page (from the lock on, its tournament takes over).
+   */
+  private readonly plannedBrawl = computed((): TournamentSummary[] => {
+    const b = this.brawlView()?.brawl;
+    if (!b || b.status !== 'open' || b.tournamentId) return [];
+    return [
+      {
+        id: 'brawl-' + b.id,
+        name: 'Neuro Brawl · ' + b.week.replace(/^\d+-W/, 'KW '),
+        phase: 'draft',
+        format: 'ffa',
+        size: b.size,
+        teamSize: 1,
+        game: 'dm',
+        teams: 0,
+        registered: b.players + b.aiTeams,
+        registeredMe: b.entered,
+        registrationOpen: true,
+        scheduledAt: b.scheduledAt,
+        createdAt: b.scheduledAt,
+        kind: 'udt',
+        brawl: {
+          id: b.id,
+          season: 0,
+          week: b.week,
+          mode: b.mode,
+          size: b.size,
+          mine: b.entered,
+          planned: true,
+          map: b.map,
+        },
+      },
+    ];
+  });
   /** Running tournaments: big on top. */
   protected readonly live = computed(() =>
     this.shownActive().filter((t) => RUNNING.includes(t.phase)),
@@ -1384,6 +1431,16 @@ export class TournamentListPage {
     } catch {
       // the toast shows the error
     }
+    if (this.auth.config().udtBrawl)
+      this.api.udtBrawl(true).then(
+        (v) => this.brawlView.set(v),
+        () => this.brawlView.set(null),
+      );
+  }
+
+  /** Where a row leads: the tournament, a planned Neuro Brawl to its event page. */
+  protected link(t: TournamentSummary): unknown[] {
+    return t.brawl?.planned ? ['/udt/brawl'] : ['/t', t.id];
   }
 
   private async loadSeries() {
@@ -1429,8 +1486,9 @@ export class TournamentListPage {
   private matches(t: TournamentSummary, f: TournamentFilter): boolean {
     // Without Dream Team the kind filter is hidden (a stored one does not count).
     if (!this.auth.config().udt) f = { ...f, kind: undefined };
-    if (f.kind === 'udt' && (t.kind !== 'udt' || t.league || t.challenge)) return false;
+    if (f.kind === 'udt' && (t.kind !== 'udt' || t.league || t.challenge || t.brawl)) return false;
     if (f.kind === 'league' && !t.league) return false;
+    if (f.kind === 'event' && !t.brawl) return false;
     if (f.kind === 'classic' && t.kind === 'udt') return false;
     if (f.mode && f.mode !== this.modeOf(t.game, t.teamSize)) return false;
     if (f.mine && !t.registeredMe) return false;
@@ -1573,6 +1631,12 @@ export class TournamentListPage {
   protected state(t: TournamentSummary): { cls: string; text: string } {
     const tr = (k: string) => this.i18n.t(k);
     if (t.phase === 'checkIn') return { cls: 'ci', text: tr('list.stateCheckIn') };
+    if (t.brawl)
+      return t.brawl.mine
+        ? { cls: 'me', text: '✓ ' + tr('list.brawlIn') }
+        : t.brawl.planned
+          ? { cls: '', text: tr('list.brawlOpen') }
+          : { cls: 'closed', text: tr('list.brawlSet') };
     if (t.registeredMe)
       return {
         cls: 'me',
@@ -1605,6 +1669,15 @@ export class TournamentListPage {
 
   protected meta(t: TournamentSummary): string {
     const tr = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
+    if (t.brawl) {
+      const b = t.brawl;
+      const parts = [
+        tr(b.mode === 'lms' ? 'udt.brawl.mode.lms' : 'udt.brawl.mode.dm'),
+        tr('list.brawlBots', { n: b.size }),
+      ];
+      if (b.map) parts.push(b.map);
+      return parts.join(' · ');
+    }
     const mode =
       t.game === 'mh'
         ? `${tr('team.mode', { k: t.teamSize })} ${tr('race.mode')}`

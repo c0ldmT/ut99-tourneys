@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   inject,
   output,
   signal,
@@ -17,9 +18,9 @@ import { SETTINGS_STYLES, type SettingsForm } from './settings-shared';
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 /**
- * Settings tab "Neuro Brawl" (decision 399): on/off, the window (empty: the challenge window),
- * the size range, the mode, the length, the prizes and the map pool; the week's brawl now and a
- * start in a few minutes (a test, or an evening planned by hand).
+ * Settings tab "Neuro Brawl" (decisions 399, 404): on/off, the window and the map pool each
+ * Auto (the challenge window, the league's pool) or Manual, the size range, the mode, the
+ * length, the prizes; the week's brawl now and a start in a few minutes (a test).
  */
 @Component({
   selector: 'app-settings-brawl',
@@ -35,29 +36,59 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
             ><input type="checkbox" name="brOn" [(ngModel)]="f.enabled" /><span class="tr"></span
             >{{ 'brs.enabled' | t }}</label
           >
-          <h3>{{ 'brs.window' | t }}</h3>
-          <p class="muted small">{{ 'brs.windowHint' | t: fallback() }}</p>
-          <div class="days" role="group" [attr.aria-label]="'brs.days' | t">
-            @for (d of days; track d) {
-              <label class="day"
-                ><input
-                  type="checkbox"
-                  [name]="'brD' + d"
-                  [checked]="f.days.includes(d)"
-                  (change)="toggleDay(d, $any($event.target).checked)"
-                />{{ dayName(d) }}</label
-              >
-            }
+        </section>
+
+        <!-- Mario 01.12.: Auto follows the default, Manual opens the inputs (decision 404). -->
+        <section class="card">
+          <div class="brs-head">
+            <h2 id="brs-win">{{ 'brs.window' | t }}</h2>
+            <na-segment
+              [options]="autoOptions"
+              [value]="ownWindow ? 'manual' : 'auto'"
+              (valueChange)="setOwnWindow($event === 'manual')"
+              labelledby="brs-win"
+            />
           </div>
-          <div class="row gap">
-            <label
-              >{{ 'brs.from' | t }}
-              <input type="time" name="brFrom" [(ngModel)]="f.from" class="narrow" />
-            </label>
-            <label
-              >{{ 'brs.to' | t }}
-              <input type="time" name="brTo" [(ngModel)]="f.to" class="narrow" />
-            </label>
+          @if (!ownWindow) {
+            <div class="lgs-auto">
+              <p class="small">{{ 'brs.windowAuto' | t }}</p>
+              @if (autoWindow(); as w) {
+                <ul class="lgs-chips">
+                  @for (d of w.days; track d) {
+                    <li>{{ dayName(d) }}</li>
+                  }
+                  <li>{{ w.from }}–{{ w.to }}</li>
+                </ul>
+              }
+            </div>
+          } @else {
+            <div class="lgs-days" role="group" [attr.aria-label]="'brs.days' | t">
+              @for (d of days; track d) {
+                <button
+                  type="button"
+                  class="lgs-day"
+                  [attr.aria-pressed]="f.days.includes(d)"
+                  (click)="toggleDay(d); touch($event)"
+                >
+                  {{ dayName(d) }}
+                </button>
+              }
+            </div>
+            <div class="row gap">
+              <label
+                >{{ 'brs.from' | t }}
+                <input type="time" name="brFrom" [(ngModel)]="f.from" class="narrow" />
+              </label>
+              <label
+                >{{ 'brs.to' | t }}
+                <input type="time" name="brTo" [(ngModel)]="f.to" class="narrow" />
+              </label>
+            </div>
+            @if (!f.days.length || !f.from || !f.to) {
+              <p class="small warn">{{ 'brs.windowMissing' | t }}</p>
+            }
+          }
+          <div class="row gap brs-lock">
             <label
               >{{ 'brs.lock' | t }}
               <input
@@ -69,9 +100,19 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
                 class="narrow"
               />
             </label>
+            <span class="muted small">{{ 'brs.lockHint' | t }}</span>
           </div>
-          <h3>{{ 'brs.game' | t }}</h3>
-          <na-segment [options]="modes" [value]="f.mode" (valueChange)="f.mode = $event" />
+        </section>
+
+        <section class="card">
+          <h2>{{ 'brs.game' | t }}</h2>
+          <span class="lgs-lbl" id="brs-mode">{{ 'brs.modeLbl' | t }}</span>
+          <na-segment
+            [options]="modes"
+            [value]="f.mode"
+            (valueChange)="f.mode = $event"
+            labelledby="brs-mode"
+          />
           <div class="row gap">
             <label
               >{{ 'brs.sizeMin' | t }}
@@ -108,6 +149,15 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
                 />
               </label>
             }
+          </div>
+          <!-- Mario 01.12.: drawn in a range, 8-16 by default; above 16 only on purpose. -->
+          <p class="small" [class.warn]="(f.sizeMax ?? 16) > 16">
+            {{
+              ((f.sizeMax ?? 16) > 16 ? 'brs.sizeOver' : 'brs.sizeHint')
+                | t: { min: f.sizeMin, max: f.sizeMax }
+            }}
+          </p>
+          <div class="row gap">
             <label
               >{{ 'brs.target' | t }}
               <input
@@ -131,14 +181,10 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
               />
             </label>
           </div>
-          <!-- Mario 01.12.: drawn in a range, 8-16 by default; above 16 only on purpose. -->
-          <p class="small" [class.warn]="(f.sizeMax ?? 16) > 16">
-            {{
-              ((f.sizeMax ?? 16) > 16 ? 'brs.sizeOver' : 'brs.sizeHint')
-                | t: { min: f.sizeMin, max: f.sizeMax }
-            }}
-          </p>
-          <h3>{{ 'brs.prizes' | t }}</h3>
+        </section>
+
+        <section class="card">
+          <h2>{{ 'brs.prizes' | t }}</h2>
           <p class="muted small">{{ 'brs.prizesHint' | t }}</p>
           <div class="row gap">
             @for (i of [0, 1, 2]; track i) {
@@ -155,22 +201,92 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
               </label>
             }
           </div>
-          <h3>{{ 'brs.maps' | t }}</h3>
-          <label
-            >{{ 'brs.mapsHint' | t }}
-            <input
-              type="text"
-              name="brMaps"
-              [(ngModel)]="maps"
-              placeholder="DM-Deck16][, DM-Morpheus"
-            />
-          </label>
-          <div class="row">
-            <button type="submit" class="primary" [disabled]="busy()">
-              {{ 'common.save' | t }}
-            </button>
-          </div>
         </section>
+
+        <section class="card">
+          <div class="brs-head">
+            <h2 id="brs-maps">{{ 'brs.maps' | t }}</h2>
+            <na-segment
+              [options]="autoOptions"
+              [value]="ownMaps ? 'manual' : 'auto'"
+              (valueChange)="setOwnMaps($event === 'manual')"
+              labelledby="brs-maps"
+            />
+          </div>
+          @if (!ownMaps) {
+            <div class="lgs-auto">
+              <p class="small">
+                {{ 'brs.mapsAuto' | t }} · {{ 'lgs.mapsN' | t: { n: autoMaps().length } }}
+              </p>
+              @if (autoMaps().length) {
+                <ul class="lgs-chips">
+                  @for (m of autoMaps(); track m) {
+                    <li>{{ m }}</li>
+                  }
+                </ul>
+              }
+            </div>
+          } @else {
+            <div class="lgs-maphead">
+              <input
+                class="lgs-mapsearch"
+                name="brMapSearch"
+                [ngModel]="mapFilter()"
+                (ngModelChange)="mapFilter.set($event)"
+                [placeholder]="'form.mapSearch' | t"
+                [attr.aria-label]="'form.mapSearch' | t"
+              />
+              <span class="grow"></span>
+              <button type="button" (click)="allMaps(true); touch($event)">
+                {{ 'form.mapAll' | t }}
+              </button>
+              <button type="button" (click)="allMaps(false); touch($event)">
+                {{ 'form.mapNone' | t }}
+              </button>
+            </div>
+            <div class="lgs-maps">
+              @for (m of shownMaps(); track m.id) {
+                <label class="lgs-map" [class.on]="f.mapPool.includes(m.id)" [title]="m.id">
+                  <input
+                    type="checkbox"
+                    [checked]="f.mapPool.includes(m.id)"
+                    (change)="toggleMap(m.id)"
+                  />
+                  <span class="lgs-mid">{{ m.id }}</span>
+                  <span class="lgs-mt">{{
+                    m.ideal ? ('brs.ideal' | t: { p: m.ideal }) : ('brs.idealNone' | t)
+                  }}</span>
+                </label>
+              } @empty {
+                <p class="muted small">{{ 'lgs.mapsNone' | t }}</p>
+              }
+            </div>
+            <div class="lgs-addmap">
+              <input
+                name="brNewMap"
+                [(ngModel)]="newMap"
+                placeholder="DM-Example"
+                [attr.aria-label]="'form.addMap' | t"
+              />
+              <button type="button" [disabled]="!newMap.trim()" (click)="addMap(); touch($event)">
+                {{ 'form.addMap' | t }}
+              </button>
+            </div>
+            <p class="small" [class.warn]="!f.mapPool.length" [class.muted]="f.mapPool.length">
+              {{
+                f.mapPool.length
+                  ? ('brs.mapCount' | t: { n: f.mapPool.length, m: mapChoices().length })
+                  : ('brs.mapsMissing' | t)
+              }}
+            </p>
+          }
+        </section>
+
+        <div class="row brs-save">
+          <button type="submit" class="primary" [disabled]="busy() || !valid()">
+            {{ 'common.save' | t }}
+          </button>
+        </div>
       </form>
       @if (admin(); as a) {
         <section class="card">
@@ -206,28 +322,44 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
   styles:
     SETTINGS_STYLES +
     `
-    .days {
+    .brs-head {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px 14px;
-      margin: 4px 0 12px;
-    }
-    .day {
-      display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-height: 36px;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-bottom: 12px;
+    }
+    .brs-head h2 {
+      margin: 0;
+    }
+    .brs-lock {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      align-items: center;
     }
     na-segment {
       margin-bottom: 12px;
     }
+    .brs-head na-segment {
+      margin-bottom: 0;
+    }
     .warn {
       color: var(--hot-text);
     }
-    input[type='text'] {
-      display: block;
-      width: 100%;
-      margin-top: 4px;
+    .lgs-maphead {
+      align-items: center;
+    }
+    .lgs-maphead .lgs-mapsearch {
+      flex: 1 1 180px;
+      width: auto;
+    }
+    .lgs-maphead .grow {
+      display: none;
+    }
+    .brs-save {
+      margin: 0 0 22px;
     }
   `,
 })
@@ -239,7 +371,17 @@ export class SettingsBrawl {
   readonly saved = output<SettingsForm>();
   protected f: BrawlSettings | null = null;
   protected lmsPct = 50;
-  protected maps = '';
+  /** Manual window / map pool (else Auto: the challenge window, the league's pool). */
+  protected ownWindow = false;
+  protected ownMaps = false;
+  protected newMap = '';
+  protected readonly mapFilter = signal('');
+  /** Bumped when the pool changes (the map lists follow). */
+  private readonly poolRev = signal(0);
+  protected readonly autoOptions: Choice<'auto' | 'manual'>[] = [
+    { value: 'auto', label: 'brs.auto' },
+    { value: 'manual', label: 'brs.manual' },
+  ];
   protected readonly busy = signal(false);
   protected readonly admin = signal<BrawlAdmin | null>(null);
   protected readonly days = DAYS;
@@ -256,7 +398,86 @@ export class SettingsBrawl {
   private take(b: BrawlSettings) {
     this.f = structuredClone(b);
     this.lmsPct = Math.round(b.lmsWeight * 100);
-    this.maps = b.mapPool.join(', ');
+    this.ownWindow = b.days.length > 0 || !!b.from || !!b.to;
+    this.ownMaps = b.mapPool.length > 0;
+    this.poolRev.update((n) => n + 1);
+  }
+
+  /** What Auto uses (from the admin view). */
+  protected readonly autoWindow = computed(() => this.admin()?.auto?.window ?? null);
+  protected readonly autoMaps = computed(() => this.admin()?.auto?.maps ?? []);
+
+  /** The pool's deathmatch maps, plus the ones picked by hand. */
+  protected readonly mapChoices = computed(() => {
+    this.poolRev();
+    const out = new Map<string, { id: string; ideal: string | null }>();
+    for (const m of this.admin()?.choices ?? []) out.set(m.id, m);
+    for (const id of this.f?.mapPool ?? []) if (!out.has(id)) out.set(id, { id, ideal: null });
+    return [...out.values()].sort((a, b) => a.id.localeCompare(b.id));
+  });
+
+  protected readonly shownMaps = computed(() => {
+    const q = this.mapFilter().trim().toLowerCase();
+    const all = this.mapChoices();
+    return q ? all.filter((m) => m.id.toLowerCase().includes(q)) : all;
+  });
+
+  /** Manual needs days and times, and at least one map. */
+  protected valid(): boolean {
+    const f = this.f;
+    if (!f) return false;
+    if (this.ownWindow && (!f.days.length || !f.from || !f.to)) return false;
+    return !this.ownMaps || f.mapPool.length > 0;
+  }
+
+  protected setOwnWindow(own: boolean) {
+    const f = this.f;
+    if (!f) return;
+    this.ownWindow = own;
+    // Manual starts with what Auto uses now.
+    const w = this.autoWindow();
+    if (own && w && !f.days.length) f.days = [...w.days];
+    if (own && w && !f.from) f.from = w.from;
+    if (own && w && !f.to) f.to = w.to;
+  }
+
+  protected setOwnMaps(own: boolean) {
+    const f = this.f;
+    if (!f) return;
+    this.ownMaps = own;
+    if (own && !f.mapPool.length) f.mapPool = [...this.autoMaps()];
+    this.poolRev.update((n) => n + 1);
+  }
+
+  protected toggleMap(m: string) {
+    const f = this.f;
+    if (!f) return;
+    f.mapPool = f.mapPool.includes(m) ? f.mapPool.filter((x) => x !== m) : [...f.mapPool, m];
+    this.poolRev.update((n) => n + 1);
+  }
+
+  /** All / none of the maps shown (the search narrows them); the rest of the pool stays. */
+  protected allMaps(on: boolean) {
+    const f = this.f;
+    if (!f) return;
+    const shown = this.shownMaps().map((m) => m.id);
+    f.mapPool = on
+      ? [...new Set([...f.mapPool, ...shown])]
+      : f.mapPool.filter((id) => !shown.includes(id));
+    this.poolRev.update((n) => n + 1);
+  }
+
+  protected addMap() {
+    const f = this.f;
+    const id = this.newMap.trim();
+    if (f && id && !f.mapPool.includes(id)) f.mapPool = [...f.mapPool, id];
+    this.newMap = '';
+    this.poolRev.update((n) => n + 1);
+  }
+
+  /** A button changed the form: tell the form (it marks the tab as unsaved). */
+  protected touch(e: Event) {
+    e.target?.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   private async load() {
@@ -270,11 +491,6 @@ export class SettingsBrawl {
     }
   }
 
-  protected fallback() {
-    const w = this.admin()?.window;
-    return { from: w?.from ?? '', to: w?.to ?? '' };
-  }
-
   protected dayName(d: number): string {
     // 2024-01-01 was a Monday.
     return this.i18n.whenDay(`2024-01-0${1 + d}`, 'weekdayShort');
@@ -284,11 +500,11 @@ export class SettingsBrawl {
     return this.i18n.when(iso, 'dayTime');
   }
 
-  protected toggleDay(d: number, on: boolean) {
+  protected toggleDay(d: number) {
     if (!this.f) return;
-    this.f.days = on
-      ? [...new Set([...this.f.days, d])].sort()
-      : this.f.days.filter((x) => x !== d);
+    this.f.days = this.f.days.includes(d)
+      ? this.f.days.filter((x) => x !== d)
+      : [...this.f.days, d].sort();
   }
 
   protected async save() {
@@ -316,10 +532,11 @@ export class SettingsBrawl {
           limitMin: int(f.limitMin, 15, 180),
           lockMin: int(f.lockMin, 15, 240),
           prizes: f.prizes.map((p) => int(p, 0, 200)),
-          mapPool: this.maps
-            .split(',')
-            .map((m) => m.trim())
-            .filter(Boolean),
+          // Auto: empty (the server uses the default)
+          days: this.ownWindow ? f.days : [],
+          from: this.ownWindow ? f.from : '',
+          to: this.ownWindow ? f.to : '',
+          mapPool: this.ownMaps ? f.mapPool : [],
         },
       });
       if (s.udt.brawl) this.take(s.udt.brawl);

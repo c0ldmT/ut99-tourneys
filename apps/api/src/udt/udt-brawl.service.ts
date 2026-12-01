@@ -346,6 +346,19 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
       .map((id) => ({ id, ideal: ideal.get(id.toLowerCase()) ?? null }));
   }
 
+  /** Deathmatch maps on the pool's servers, with their recommended player count (decision 404). */
+  private mapChoices(): { id: string; ideal: string | null }[] {
+    const out = new Map<string, { id: string; ideal: string | null }>();
+    for (const p of this.agents.pool()) {
+      const inv = Inventory.safeParse(this.agents.inventory(p.agentId, p.profileId));
+      if (inv.success)
+        for (const m of inv.data.maps)
+          if (/^DM-/i.test(m.id) && !out.has(m.id.toLowerCase()))
+            out.set(m.id.toLowerCase(), { id: m.id, ideal: m.idealPlayerCount ?? null });
+    }
+    return [...out.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }
+
   /** Measured rates of the last brawls (any season, newest last). */
   private played(): { n: number; rate: number }[] {
     return this.db
@@ -1297,6 +1310,7 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
       week: b.week,
       mode: b.mode as BrawlMode,
       size: b.size,
+      map: b.map,
       mine: !!this.entries(b.id).find((e) => e.userId === userId && e.drawn),
     };
   }
@@ -1386,6 +1400,12 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
       max: BRAWL_MAX,
       servers: this.agents.pool().length,
       maps: this.maps(),
+      // Admin "Auto" vs "Manual" (decision 404): what Auto uses, and the maps to pick from.
+      auto: {
+        window: this.window({ ...this.cfg(), days: [], from: '', to: '' }),
+        maps: this.league.mapPool(),
+      },
+      choices: this.mapChoices(),
       current: season === null ? null : (this.current(season) ?? null),
       played: this.played(),
     };

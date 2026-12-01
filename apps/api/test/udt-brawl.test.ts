@@ -275,6 +275,15 @@ describe('Neuro Brawl (decision 398)', () => {
     expect((await mario.get(`/udt/bots/${anaBot}`)).body.brawl.played).toBe(1);
     const book = (await mario.get('/udt/yearbook')).body;
     expect(book.brawls[0]).toMatchObject({ id: b.id });
+    // decision 404: the archive's category "event"; not among the Dream Team cups
+    const archive = async (kind: string) =>
+      (
+        (await mario.get(`/tournaments?scope=done&kind=${kind}`)).body as {
+          items: { id: string }[];
+        }
+      ).items.map((x) => x.id);
+    expect(await archive('event')).toEqual([b.tournamentId]);
+    expect(await archive('udt')).not.toContain(b.tournamentId);
     // settling again changes nothing
     svc.settle(b.tournamentId!);
     expect(
@@ -289,6 +298,11 @@ describe('Neuro Brawl (decision 398)', () => {
     expect(r.body).toMatchObject({ status: 'locked' });
     expect(Date.parse(r.body.scheduledAt) - NOW).toBe(5 * MIN);
     expect((await mario.post('/udt/brawl/admin/start', { minutes: 5 })).status).toBe(403);
+    // decision 404: what Auto uses (challenge window, league pool) and the maps to pick from
+    const view = (await admin.get('/udt/brawl/admin')).body;
+    expect(view.auto.window.days.length).toBeGreaterThan(0);
+    expect(Array.isArray(view.auto.maps)).toBe(true);
+    expect(Array.isArray(view.choices)).toBe(true);
     expect((await admin.post('/udt/brawl/admin/start', { minutes: 5 })).status).toBe(409);
     // the settings check
     expect(

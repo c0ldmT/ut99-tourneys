@@ -111,7 +111,7 @@ export const ArchiveQuerySchema = z.object({
    * classic: not Dream Team; season: counts for the season; udt: Dream Team cups (not the
    * league); league: the Dream Team league's games.
    */
-  kind: z.enum(['classic', 'udt', 'league', 'season']).optional(),
+  kind: z.enum(['classic', 'udt', 'league', 'season', 'event']).optional(),
   mode: z.enum(['1v1', 'team', 'mh']).optional(),
   status: z.enum(['finished', 'aborted']).optional(),
   series: z.string().max(64).optional(),
@@ -129,10 +129,13 @@ function kindMatches(
   kind: NonNullable<ArchiveQuery['kind']>,
   league: boolean,
   challenge = false,
+  brawl = false,
 ): boolean {
-  // Dream Team cups: neither league games nor challenges (decision 338).
-  if (kind === 'udt') return t.kind === 'udt' && !league && !challenge;
+  // Dream Team cups: neither league games, challenges nor events (decisions 338, 404).
+  if (kind === 'udt') return t.kind === 'udt' && !league && !challenge && !brawl;
   if (kind === 'league') return league;
+  // Events: the Neuro Brawl (decision 404).
+  if (kind === 'event') return brawl;
   if (kind === 'season') return t.seasonal;
   return t.kind !== 'udt';
 }
@@ -229,6 +232,7 @@ export interface BrawlTag {
   week: string;
   mode: 'dm' | 'lms';
   size: number;
+  map: string | null;
   /** The user's bot plays (drawn into the field). */
   mine: boolean;
 }
@@ -2614,7 +2618,13 @@ export class TournamentsService {
         if (f.series && t.seriesId !== f.series) return false;
         if (
           f.kind &&
-          !kindMatches(t, f.kind, !!this.udtRules(t)?.league, !!this.udtRules(t)?.challenge)
+          !kindMatches(
+            t,
+            f.kind,
+            !!this.udtRules(t)?.league,
+            !!this.udtRules(t)?.challenge,
+            !!this.udtRules(t)?.brawl,
+          )
         )
           return false;
         if (f.mode && !modeMatches(this.settings(t), f.mode)) return false;

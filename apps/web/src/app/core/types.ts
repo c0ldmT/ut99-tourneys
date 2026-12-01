@@ -513,7 +513,7 @@ export interface TournamentSummary {
   id: string;
   name: string;
   phase: Phase;
-  format: 'single' | 'double' | 'fixtures';
+  format: 'single' | 'double' | 'fixtures' | 'ffa';
   size: number;
   teamSize: number;
   /** dm: deathmatch (1v1 or teams), mh: Monster Hunt time race. */
@@ -581,7 +581,7 @@ export interface TournamentArchive {
 /** Filters of the archive (and of the overview, in the browser). */
 export interface TournamentFilter {
   q?: string;
-  kind?: 'classic' | 'udt' | 'league';
+  kind?: 'classic' | 'udt' | 'league' | 'event';
   mode?: '1v1' | 'team' | 'mh';
   status?: 'finished' | 'aborted';
   series?: string;
@@ -2167,6 +2167,9 @@ export interface BrawlTag {
   size: number;
   /** The viewer's bot plays. */
   mine: boolean;
+  /** Planned, the field not drawn yet: no tournament, the row leads to the event page. */
+  planned?: boolean;
+  map?: string | null;
 }
 
 export interface BrawlHallItem {
@@ -2245,6 +2248,10 @@ export interface BrawlAdmin {
   max: number;
   servers: number;
   maps: { id: string; ideal: string | null }[];
+  /** What Auto uses (decision 404): the challenge window, the league's map pool. */
+  auto?: { window: { days: number[]; from: string; to: string }; maps: string[] };
+  /** Deathmatch maps on the pool's servers to pick from. */
+  choices?: { id: string; ideal: string | null }[];
   current: { id: string; status: string; scheduledAt: string; size: number; mode: string } | null;
   played: { n: number; rate: number }[];
 }

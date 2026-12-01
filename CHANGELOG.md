@@ -309,6 +309,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Neuro Brawl in Matches under Up next and as category Event; admin tab with Auto/Manual for window and maps
 - SkeletalChars (Xan Mk II, Warboss) wear their textures in the bot preview and on the live map: one skin over the whole model, by team (decision 370).
 - Live map and live pages: events no longer arrive in bursts every 7-18 s behind a compressing proxy (Caddy 2.6 with `encode gzip`); event streams start with a quiet 150 ms (decision 368).
 - Live map: maps and tracks are no longer taken from the browser's cache (a later game of a match or a tournament made again under the same name could show the map of before) (decision 365).
