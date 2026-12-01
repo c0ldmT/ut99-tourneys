@@ -38,7 +38,8 @@ export type LedgerKind =
   | 'udt_cup_bonus'
   | 'udt_challenge'
   | 'udt_challenge_fee'
-  | 'udt_challenge_record';
+  | 'udt_challenge_record'
+  | 'udt_brawl';
 
 export interface Booking {
   season: number;

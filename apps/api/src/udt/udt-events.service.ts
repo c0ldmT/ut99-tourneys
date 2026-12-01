@@ -205,6 +205,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         finale: false,
         league: null,
         challenge: null,
+        brawl: null,
       }
     );
   }
@@ -240,6 +241,14 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     settings: TournamentSettings,
   ) => { entrants: Entrant[]; fill: Entrant[]; slots: string[] } = () => {
     throw conflict('challenges are switched off');
+  };
+
+  /** A Neuro Brawl (rules.brawl, decision 398) is seeded by the brawl: its field. */
+  brawlLineup: (
+    t: TournamentRow,
+    settings: TournamentSettings,
+  ) => { entrants: Entrant[]; fill: Entrant[]; slots: string[] } = () => {
+    throw conflict('the Neuro Brawl is switched off');
   };
 
   /**
@@ -715,7 +724,12 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         ),
       )
       .all()
-      .filter((t) => !t.udtJson?.includes('"league":{') && !t.udtJson?.includes('"challenge":{'));
+      .filter(
+        (t) =>
+          !t.udtJson?.includes('"league":{') &&
+          !t.udtJson?.includes('"challenge":{') &&
+          !t.udtJson?.includes('"brawl":{'),
+      );
     const mine = new Set(
       rows.length
         ? this.db
@@ -909,6 +923,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     const rules = this.rules(t);
     if (rules.league) return this.leagueLineup(t, settings);
     if (rules.challenge) return this.challengeLineup(t, settings);
+    if (rules.brawl) return this.brawlLineup(t, settings);
     const season = this.udt.season().number;
     // Career phases change the accuracy of every bot in Dream Team games.
     const careers = this.career.careers();
@@ -1095,7 +1110,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       .orderBy(desc(tournaments.createdAt))
       .all()
       // League games show on the league's pages, challenges on theirs, not among the cups.
-      .filter((t) => !this.rules(t).league && !this.rules(t).challenge);
+      .filter((t) => !this.rules(t).league && !this.rules(t).challenge && !this.rules(t).brawl);
     const open = rows.filter((t) => t.phase !== 'finished' && t.phase !== 'aborted');
     const done = rows.filter((t) => t.phase === 'finished').slice(0, 5);
     const ai = this.udt.aiIds();
@@ -1347,7 +1362,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     this.udt.assertOn();
     const t = this.row(id);
     const rules = this.rules(t);
-    if (t.kind !== 'udt' || rules.league || rules.challenge) throw notFound('cup');
+    if (t.kind !== 'udt' || rules.league || rules.challenge || rules.brawl) throw notFound('cup');
     const season = this.udt.season().number;
     if (!this.udt.clubFx(season, user.id).analysis) return { locked: true as const, next: null };
     const proj = this.log.projection(t.id);
@@ -1488,7 +1503,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     if (kind === 'cup') {
       const t = this.row(id);
       const rules = this.rules(t);
-      if (t.kind !== 'udt' || rules.league || rules.challenge) throw notFound('cup');
+      if (t.kind !== 'udt' || rules.league || rules.challenge || rules.brawl) throw notFound('cup');
       if (t.phase !== 'draft') throw conflict('the bracket is seeded: the bots are set');
       size = this.settingsOf(t).teamSize;
     } else size = this.challengePickable(user.id, id).teamSize;

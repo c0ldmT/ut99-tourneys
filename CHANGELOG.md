@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Neuro Brawl: the weekly free for all of the managers' bots - planned in the window (also right after switching it on), automatic entries, the fair draw for players, AI managers and filler bots, the tournament made at the lock, prizes, stamina and experience from the result; migration 67, settings udt.brawl, /udt/brawl (decision 398).
 - Neuro Brawl groundwork: bracket format ffa (one match of 2-32 entrants with a full ranking), ranking in results and finished games, out places live, the bridge plays a free for all of bots (deathmatch or last man standing) with the simulator (decision 397).
 - Mod 0.31.0: free for all of up to 32 bots (Neuro Brawl) with lines rk (final standing) and lo (out in last man standing), game type TournamentLMS (decision 396).
 - Neuro Brawl rules: the week's size, mode, start and map, lives or frag limit for about 40 minutes (calibrated by the brawls played), prizes for the three best managers with a wealth brake (decision 395).

@@ -64,6 +64,8 @@ import { UdtRewardsService } from './udt/udt-rewards.service.js';
 import { UdtPacksService } from './udt/udt-packs.service.js';
 import { UdtTradesService } from './udt/udt-trades.service.js';
 import { UdtChallengesService } from './udt/udt-challenges.service.js';
+import { UdtBrawlService } from './udt/udt-brawl.service.js';
+import { UdtBrawlController } from './udt/udt-brawl.controller.js';
 import { UdtAcademyService } from './udt/udt-academy.service.js';
 import { UdtCareerService } from './udt/udt-career.service.js';
 import { UdtKeepersService } from './udt/udt-keepers.service.js';
@@ -124,6 +126,7 @@ class AppModule {
         SeriesController,
         ShopController,
         UdtController,
+        UdtBrawlController,
         UdtTestController,
         NeuroController,
         FeedbackController,
@@ -192,6 +195,7 @@ class AppModule {
         UdtPacksService,
         UdtTradesService,
         UdtChallengesService,
+        UdtBrawlService,
         UdtAcademyService,
         UdtCareerService,
         UdtKeepersService,

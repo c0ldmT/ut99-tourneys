@@ -47,6 +47,19 @@ interface Loaded {
   challenge: boolean;
 }
 
+/**
+ * A Neuro Brawl (decision 398): its own statistics (the brawl's standing), not in the season's
+ * statistics, ratings or records - a free for all of up to 32 bots would distort them.
+ */
+function isBrawl(udtJson: string | null): boolean {
+  if (!udtJson) return false;
+  try {
+    return !!(JSON.parse(udtJson) as { brawl?: unknown }).brawl;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether Dream Team rules name a challenge (decision 335). */
 function isChallenge(udtJson: string | null): boolean {
   if (!udtJson) return false;
@@ -158,7 +171,7 @@ export class StatsService {
       .from(tournaments)
       .all()
       // Dream Team tournaments (managers' bots with traits) count apart (`udtFacts`).
-      .filter((r) => r.headSeq > 0 && (r.kind === 'udt') === udt)
+      .filter((r) => r.headSeq > 0 && (r.kind === 'udt') === udt && !isBrawl(r.udtJson))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const seasons = this.seasons.list();
     const out: Loaded[] = [];

@@ -177,6 +177,14 @@ export const UdtEventRulesSchema = z.object({
     .object({ id: z.string().min(1).max(40) })
     .nullable()
     .default(null),
+  /**
+   * A Neuro Brawl (made by the brawl at the lock, decision 398): a free for all of the managers'
+   * bots (and filler bots), no sign-up here; it settles itself (prizes, stamina, experience).
+   */
+  brawl: z
+    .object({ id: z.string().min(1).max(40) })
+    .nullable()
+    .default(null),
 });
 export type UdtEventRules = z.infer<typeof UdtEventRulesSchema>;
 

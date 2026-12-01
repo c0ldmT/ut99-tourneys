@@ -104,6 +104,8 @@ export class UdtRewardsService implements OnModuleInit {
       if (!t || t.kind !== 'udt') return;
       // Challenges settle themselves (decision 335): the pot, stamina, no money or experience.
       if (this.tournaments.udtRules(t)?.challenge) return;
+      // So does the Neuro Brawl (decision 398): prizes, stamina and experience of its own.
+      if (this.tournaments.udtRules(t)?.brawl) return;
       // Everything books into the tournament's season, also when it ends after that season (or
       // the next one runs already): its rosters, index and table.
       const season = this.tournaments.udtSeason(t) ?? this.seasons.current()?.number;
@@ -423,6 +425,7 @@ export class UdtRewardsService implements OnModuleInit {
       if (this.tournaments.udtSeason(t) !== season) continue;
       // Challenges neither (decision 335).
       if (this.tournaments.udtRules(t)?.challenge) continue;
+      if (this.tournaments.udtRules(t)?.brawl) continue;
       const proj = this.events.projection(t.id);
       // League matchdays do not count for the cup ranking (L-E10, risk R5).
       if (!proj || isLeague(proj)) continue;

@@ -455,6 +455,18 @@ export const ERRORS_DE: Record<string, string> = {
   'an open challenge needs a scope':
     'Eine offene Challenge braucht einen Kreis (alle oder deine Liga-Stufe).',
   'challenges are switched off': 'Challenges sind ausgeschaltet.',
+  'the Neuro Brawl is switched off': 'Der Neuro Brawl ist ausgeschaltet.',
+  'there is no Neuro Brawl open for entries': 'Gerade ist kein Neuro Brawl zur Anmeldung offen.',
+  'found a Dream Team first': 'Gründe zuerst ein Dream Team.',
+  'your team has no bot': 'Dein Team hat keinen Bot.',
+  'this week has its Neuro Brawl already': 'Diese Woche hatte ihren Neuro Brawl schon.',
+  'no server of the pool is free then': 'Dann ist kein Server des Pools frei.',
+  'not enough bots for a Neuro Brawl': 'Zu wenige Bots für einen Neuro Brawl.',
+  'Neuro Brawl not found': 'Neuro Brawl nicht gefunden.',
+  'the time limit of the Neuro Brawl must not be shorter than its target':
+    'Das Zeitlimit des Neuro Brawl darf nicht kürzer sein als seine Zieldauer.',
+  'the smallest Neuro Brawl must not be bigger than the biggest':
+    'Die kleinste Größe des Neuro Brawl darf nicht über der größten liegen.',
   'the challenge window must end after it starts ({from} - {to})':
     'Der Challenge-Zeitraum muss nach seinem Beginn enden ({from} – {to}).',
   'the challenge window {from} - {to} runs into the league evening at {time}':

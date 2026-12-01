@@ -410,6 +410,8 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
       const r = t.kind === 'udt' && t.udtJson ? this.rulesOf(t.udtJson) : null;
       if (r?.league) return this.cfg().betBots;
       if (r?.challenge) return this.settings.get().udt.challenge.betBots;
+      // The Neuro Brawl has no bets (decision 398).
+      if (r?.brawl) return 0;
       return null;
     };
     this.udt.onFounded((userId, season) => {
@@ -1565,6 +1567,7 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
         finale: false,
         league: null,
         challenge: null,
+        brawl: null,
       };
       const l = this.events.lineup(userId, settings, rules);
       const s = l.bots.reduce(
@@ -1793,6 +1796,7 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
             finale: false,
             league: { season: run.season, fixture: f.id, kind },
             challenge: null,
+            brawl: null,
           },
         },
         this.admin(),

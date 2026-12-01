@@ -561,6 +561,59 @@ export const udtDrawLog = sqliteTable(
   (t) => [primaryKey({ columns: [t.tournamentId, t.userId] })],
 );
 
+/** Neuro Brawl (decision 398): one a week per season. */
+export const udtBrawls = sqliteTable('udt_brawls', {
+  id: text('id').primaryKey(),
+  season: integer('season').notNull(),
+  week: text('week').notNull(),
+  /** open (sign-up), locked (tournament made), played, void. */
+  status: text('status').notNull(),
+  scheduledAt: text('scheduled_at').notNull(),
+  endsAt: text('ends_at').notNull(),
+  agentId: text('agent_id').notNull(),
+  profileId: text('profile_id').notNull(),
+  size: integer('size').notNull(),
+  mode: text('mode').notNull(),
+  map: text('map'),
+  lives: integer('lives').notNull().default(0),
+  fragLimit: integer('frag_limit').notNull().default(0),
+  timeLimit: integer('time_limit').notNull(),
+  rate: real('rate').notNull(),
+  /** The reference net worth of the prizes (index × indexRef at the lock). */
+  reference: integer('reference').notNull().default(0),
+  tournamentId: text('tournament_id'),
+  resultJson: text('result_json'),
+  /** Deaths per bot and minute the game measured (calibration). */
+  measured: real('measured'),
+  reason: text('reason'),
+  createdAt: text('created_at').notNull(),
+  decidedAt: text('decided_at'),
+});
+
+export const udtBrawlEntries = sqliteTable(
+  'udt_brawl_entries',
+  {
+    brawlId: text('brawl_id').notNull(),
+    userId: text('user_id').notNull(),
+    /** The bot it sends (null: its strongest that can play). */
+    botId: text('bot_id'),
+    /** Left by hand: "enter automatically" keeps out of this brawl. */
+    leftHand: integer('left_hand', { mode: 'boolean' }).notNull().default(false),
+    /** The fair draw at the lock (players only): share and whether it got a place. */
+    share: real('share'),
+    drawn: integer('drawn', { mode: 'boolean' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.brawlId, t.userId] })],
+);
+
+export const udtBrawlPrefs = sqliteTable('udt_brawl_prefs', {
+  userId: text('user_id').primaryKey(),
+  auto: integer('auto', { mode: 'boolean' }).notNull(),
+  botId: text('bot_id'),
+  updatedAt: text('updated_at').notNull(),
+});
+
 /**
  * Trait cards of a season: in the manager's inventory (`botId` null) or on one of their roster
  * bots. A bot sold to the market loses its traits.

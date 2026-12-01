@@ -27,6 +27,7 @@ import {
 import { AdminOnly, CurrentUser } from '../auth/guard.js';
 import { UsersService, type User } from '../auth/users.service.js';
 import { notFound, ZodPipe } from '../common/http.js';
+import { UdtBrawlService } from './udt-brawl.service.js';
 import { UdtEventsService } from './udt-events.service.js';
 import { UdtRewardsService } from './udt-rewards.service.js';
 import { ApproveBody, UdtCareerService } from './udt-career.service.js';
@@ -94,6 +95,7 @@ export class UdtController {
     @Inject(UdtPacksService) private readonly packs: UdtPacksService,
     @Inject(UdtTradesService) private readonly trades: UdtTradesService,
     @Inject(UdtChallengesService) private readonly challenges: UdtChallengesService,
+    @Inject(UdtBrawlService) private readonly brawl: UdtBrawlService,
     @Inject(UdtAcademyService) private readonly academy: UdtAcademyService,
     @Inject(UdtCareerService) private readonly career: UdtCareerService,
     @Inject(UdtAiService) private readonly ai: UdtAiService,
@@ -147,6 +149,8 @@ export class UdtController {
       challengesIn: n !== null ? this.challenges.incoming(user.id) : 0,
       /** The challenges area (decision 337): answers waiting, open ones, the next booked. */
       challenges: n !== null ? this.challenges.hub(user.id) : null,
+      /** Neuro Brawl (decision 398): the week's brawl and whether the team is in. */
+      brawl: n !== null ? this.brawl.hub(user.id) : null,
     };
   }
 

@@ -231,6 +231,37 @@ export class UdtTestService {
       );
       if (!ready) break;
       const [a, b] = ready.entrants as [string, string];
+      if (ready.field) {
+        // Neuro Brawl (decision 398): the field ranked at random, weighted by strength.
+        const left = [...ready.field];
+        const ranking: string[] = [];
+        while (left.length) {
+          const w = left.map((id) => strength(p.entrants[id]) ** 3);
+          let x = Math.random() * w.reduce((n, v) => n + v, 0);
+          let i = 0;
+          while (i < left.length - 1 && (x -= w[i]!) > 0) i++;
+          ranking.push(left.splice(i, 1)[0]!);
+        }
+        const scores = Object.fromEntries(ranking.map((id, i) => [id, ranking.length - i]));
+        last = ranking[0]!;
+        p = append([
+          {
+            type: 'match.result',
+            actor,
+            data: {
+              result: {
+                matchId: ready.id,
+                entrants: [a, b],
+                winnerId: last,
+                outcome: 'simulated',
+                ranking,
+                games: [{ scores, winnerId: last }],
+              },
+            },
+          },
+        ]);
+        continue;
+      }
       // The calibrated game model of the simulator (k = 3 in 1v1, 4.5 in teams).
       const pa = gameChance(strength(p.entrants[a]), strength(p.entrants[b]), p.settings.teamSize);
       const winnerId = Math.random() < pa ? a : b;

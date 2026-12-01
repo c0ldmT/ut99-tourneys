@@ -2,7 +2,7 @@ import type { Db } from '../db/database.js';
 import { udtStaminaLog } from '../db/schema.js';
 
 /** Why a roster bot's stamina changed (decision 371). */
-export type StaminaReason = 'game' | 'challenge' | 'day' | 'rest' | 'auto';
+export type StaminaReason = 'game' | 'challenge' | 'day' | 'rest' | 'auto' | 'brawl';
 
 export interface StaminaChange {
   season: number;

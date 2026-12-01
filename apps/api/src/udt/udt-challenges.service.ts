@@ -1279,6 +1279,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
             finale: false,
             league: null,
             challenge: { id: c.id },
+            brawl: null,
           },
         },
         by,

@@ -1010,4 +1010,51 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX udt_draw_log_user ON udt_draw_log (user_id);
   `,
+  // 67: Neuro Brawl (decision 398): one free for all a week (its time, size, mode, map, limits,
+  // server, tournament, standing), the managers' entries (bot, left by hand, the fair draw) and
+  // their switch "enter automatically" with the bot they send.
+  `
+  CREATE TABLE udt_brawls (
+    id TEXT PRIMARY KEY,
+    season INTEGER NOT NULL,
+    week TEXT NOT NULL,
+    status TEXT NOT NULL,
+    scheduled_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    mode TEXT NOT NULL,
+    map TEXT,
+    lives INTEGER NOT NULL DEFAULT 0,
+    frag_limit INTEGER NOT NULL DEFAULT 0,
+    time_limit INTEGER NOT NULL,
+    rate REAL NOT NULL,
+    reference INTEGER NOT NULL DEFAULT 0,
+    tournament_id TEXT,
+    result_json TEXT,
+    measured REAL,
+    reason TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+  );
+  CREATE UNIQUE INDEX udt_brawls_week ON udt_brawls (season, week);
+  CREATE TABLE udt_brawl_entries (
+    brawl_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    bot_id TEXT,
+    left_hand INTEGER NOT NULL DEFAULT 0,
+    share REAL,
+    drawn INTEGER,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (brawl_id, user_id)
+  );
+  CREATE INDEX udt_brawl_entries_user ON udt_brawl_entries (user_id);
+  CREATE TABLE udt_brawl_prefs (
+    user_id TEXT PRIMARY KEY,
+    auto INTEGER NOT NULL,
+    bot_id TEXT,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];

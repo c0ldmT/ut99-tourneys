@@ -213,6 +213,32 @@ export const ChallengeSettingsSchema = z.preprocess((v) => {
 export type ChallengeSettings = z.infer<typeof ChallengeFields>;
 
 /**
+ * Neuro Brawl (decisions 395-398): once a week a free for all of every manager's bot at a random
+ * time of the window (empty days / times: the challenge window). Size drawn in sizeMin..sizeMax,
+ * mode drawn by lmsWeight unless fixed, limits for about targetMin minutes, prizes in percent of
+ * the reference net worth (index × indexRef) for places 1-3.
+ */
+export const BrawlSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  /** Weekdays (0 = Monday) and window; empty: the challenge window's. */
+  days: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  from: z.union([HHMM, z.literal('')]).default(''),
+  to: z.union([HHMM, z.literal('')]).default(''),
+  sizeMin: z.number().int().min(4).max(32).default(8),
+  sizeMax: z.number().int().min(4).max(32).default(16),
+  lmsWeight: z.number().min(0).max(1).default(0.5),
+  mode: z.enum(['random', 'dm', 'lms']).default('random'),
+  targetMin: z.number().int().min(10).max(120).default(40),
+  limitMin: z.number().int().min(15).max(180).default(60),
+  prizes: z.array(z.number().min(0).max(200)).length(3).default([40, 15, 8]),
+  /** Maps of the brawl (empty: the Dream Team's deathmatch pool). */
+  mapPool: z.array(z.string().min(1).max(64)).max(60).default([]),
+  /** Minutes before the start: the field is drawn, the tournament made. */
+  lockMin: z.number().int().min(15).max(240).default(60),
+});
+export type BrawlSettings = z.infer<typeof BrawlSettingsSchema>;
+
+/**
  * Unreal Dream Team (add-on): off by default. The market day runs once a day at `marketTime`
  * (SEASON_TZ); `offersPerDay` bots are on offer; the starter bot may cost up to `starterBudget`
  * (reference value at index 1.0, about skill 3 with average values).
@@ -267,6 +293,8 @@ export const UdtSettingsSchema = z.object({
   cupBonus: z.array(z.number().int().min(0).max(100_000)).max(3).default([1000, 600, 300]),
   /** Challenges between managers (decision 334); the block is sent whole. */
   challenge: ChallengeSettingsSchema.default(ChallengeSettingsSchema.parse({})),
+  /** Neuro Brawl (decision 398); the block is sent whole. */
+  brawl: BrawlSettingsSchema.default(BrawlSettingsSchema.parse({})),
 });
 export type UdtSettings = z.infer<typeof UdtSettingsSchema>;
 

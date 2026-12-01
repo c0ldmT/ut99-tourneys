@@ -44,6 +44,15 @@ function isChallenge(t: TournamentRow): boolean {
   }
 }
 
+/** A Neuro Brawl (decision 398) posts its own embeds; no bets, no generic tournament posts. */
+function isBrawl(t: TournamentRow): boolean {
+  try {
+    return !!(JSON.parse(t.udtJson ?? 'null') as { brawl?: unknown } | null)?.brawl;
+  } catch {
+    return false;
+  }
+}
+
 export const NOTIFY_MODES = ['default', 'custom', 'off'] as const;
 export type NotifyMode = (typeof NOTIFY_MODES)[number];
 
@@ -243,6 +252,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     this.safely('events', () => {
       const t = this.row(id);
       if (!t) return;
+      if (isBrawl(t)) return;
       // A challenge posts its own embeds (decision 339): only "bets closed" comes from here.
       if (isChallenge(t)) {
         for (const e of stored)
