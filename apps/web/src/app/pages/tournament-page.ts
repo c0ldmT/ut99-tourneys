@@ -18,6 +18,7 @@ import { PageTitle } from '../core/page-title';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BetPanel } from '../components/bet-panel';
+import { BrawlOverview } from '../components/brawl-overview';
 import { BetColumns } from '../components/bet-columns';
 import { LiveMini, type MiniSide } from '../components/live-mini';
 import { LiveList, type LiveListItem } from '../components/live-list';
@@ -70,6 +71,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     TeamPanel,
     TeamRoster,
     BetPanel,
+    BrawlOverview,
     BetColumns,
     LiveMini,
     LiveList,
@@ -117,6 +119,10 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                   · {{ 'league.kind.' + lg.kind | t }}
                 }
               </a>
+            } @else if (t.brawl) {
+              <a class="badge brawl" routerLink="/udt/brawl"
+                ><span aria-hidden="true">⚡</span>{{ 'list.kind.brawl' | t }}</a
+              >
             } @else if (udtMode()) {
               <a class="badge udt" routerLink="/udt/events"
                 ><na-udt-mark [size]="16" />{{ 'udt.title' | t }}
@@ -130,26 +136,46 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             }
           </div>
           <h1>{{ t.name }}</h1>
-          <div class="muted small">
-            {{ (t.challenge ? 'tp.ch.badge' : 'format.' + t.settings.format) | t }} ·
-            @if (race()) {
-              {{ 'race.mode' | t }} ·
-            }
-            @if (teamMode()) {
-              {{ 'team.mode' | t: { k: t.settings.teamSize } }} · {{ t.settings.size }}
-              {{ 'list.teams' | t }} ·
-            } @else {
-              {{ t.settings.size }} {{ 'list.slots' | t }} ·
-            }
-            {{ 'tp.bestOf' | t: { n: t.settings.bestOf.default } }}
-            @if (t.settings.bestOf.grandFinal) {
-              · {{ 'tp.gfBestOf' | t: { n: t.settings.bestOf.grandFinal } }}
-            }
-            · {{ rulesText(t) }}
-            @if (t.scheduledAt) {
-              · {{ i18n.date(t.scheduledAt) }}
-            }
-          </div>
+          @if (t.brawl; as br) {
+            <!-- Neuro Brawl (decision 406): its own rules instead of bracket, slots and best of. -->
+            <div class="muted small">
+              {{ (br.mode === 'lms' ? 'udt.brawl.mode.lms' : 'udt.brawl.mode.dm') | t }} ·
+              {{ 'udt.brawl.bots' | t: { n: t.settings.size } }} ·
+              {{
+                br.mode === 'lms'
+                  ? ('udt.brawl.lives' | t: { n: br.lives })
+                  : ('udt.brawl.frags' | t: { n: br.fragLimit })
+              }}
+              · {{ 'udt.brawl.tp.timeLimit' | t: { n: br.timeLimit } }}
+              @if (br.map) {
+                · {{ br.map }}
+              }
+              @if (t.scheduledAt) {
+                · {{ i18n.date(t.scheduledAt) }}
+              }
+            </div>
+          } @else {
+            <div class="muted small">
+              {{ (t.challenge ? 'tp.ch.badge' : 'format.' + t.settings.format) | t }} ·
+              @if (race()) {
+                {{ 'race.mode' | t }} ·
+              }
+              @if (teamMode()) {
+                {{ 'team.mode' | t: { k: t.settings.teamSize } }} · {{ t.settings.size }}
+                {{ 'list.teams' | t }} ·
+              } @else {
+                {{ t.settings.size }} {{ 'list.slots' | t }} ·
+              }
+              {{ 'tp.bestOf' | t: { n: t.settings.bestOf.default } }}
+              @if (t.settings.bestOf.grandFinal) {
+                · {{ 'tp.gfBestOf' | t: { n: t.settings.bestOf.grandFinal } }}
+              }
+              · {{ rulesText(t) }}
+              @if (t.scheduledAt) {
+                · {{ i18n.date(t.scheduledAt) }}
+              }
+            </div>
+          }
         </div>
         <div class="head-x">
           @if (isAdmin()) {
@@ -167,7 +193,11 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               }
             </div>
           }
-          <na-guide page="tournament" [params]="guideParams()" />
+          @if (t.brawl) {
+            <na-guide page="brawl" />
+          } @else {
+            <na-guide page="tournament" [params]="guideParams()" />
+          }
         </div>
       </div>
 
@@ -214,7 +244,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       @if (t.phase === 'aborted') {
         <p class="error">{{ 'tp.aborted' | t: { reason: t.projection?.abortedReason ?? '' } }}</p>
       }
-      @if (champion(); as c) {
+      @if (t.brawl ? null : champion(); as c) {
         <div class="card champion" [class.confetti]="c.fanfare">
           <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -507,6 +537,23 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
         }
       </ng-template>
 
+      @if (t.brawl; as br) {
+        <!-- Neuro Brawl (decision 406): an event page of its own - no bracket, table or bets. -->
+        <na-brawl-overview
+          [tournament]="t"
+          [brawl]="br"
+          [live]="brawlLive()"
+          [myEntrantId]="t.me.entrantId ?? null"
+        />
+        @if (t.phase !== 'finished' && t.phase !== 'aborted') {
+          <div class="card bo-join">
+            <h2>{{ 'tp.join' | t }}</h2>
+            <ng-container
+              *ngTemplateOutlet="joinBody; context: { addr: t.connectAddress, lanes: true }"
+            />
+          </div>
+        }
+      }
       @if (liveLayout()) {
         @if (current(); as cm) {
           <!-- Live: the matches being played (a list with parallel matches, decision 291) and
@@ -602,7 +649,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             (pick)="selected.set($event)"
           />
         }
-      } @else {
+      } @else if (!t.brawl) {
         <div class="grid two">
           @if (
             t.phase !== 'finished' &&
@@ -644,7 +691,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
         </div>
       }
 
-      @if (t.projection?.bracket; as b) {
+      @if (t.brawl ? null : t.projection?.bracket; as b) {
         <div class="cols" [class.solo]="!sideActive()">
           <div class="main">
             @if (cupAnalysis()) {
@@ -913,8 +960,9 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
           @if (tab() === 'control') {
             <div class="stack">
               <div class="row">
-                <!-- League matchdays (fixtures) are made and changed by the league only. -->
-                @if (t.settings.format !== 'fixtures') {
+                <!-- League matchdays (fixtures) are made and changed by the league only, the
+                     Neuro Brawl by its own settings (decision 406). -->
+                @if (t.settings.format !== 'fixtures' && !t.brawl) {
                   <a class="btn" [routerLink]="['/t', t.id, 'edit']">{{ 'admin.edit' | t }}</a>
                   <a class="btn" routerLink="/new" [queryParams]="{ mode: 'series', from: t.id }">{{
                     'series.makeFrom' | t
@@ -945,7 +993,20 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                   {{ (t.challenge ? 'tp.ch.admin' : 'tp.league.admin') | t }}
                 </p>
               }
-              @if ((t.phase === 'draft' || t.phase === 'seeded') && udtMode() && !leagueMode()) {
+              @if (t.brawl) {
+                <p class="muted small">
+                  {{ 'tp.brawlAdmin' | t }}
+                  <a routerLink="/admin/settings" [queryParams]="{ tab: 'brawl' }">{{
+                    'tp.brawlAdminLink' | t
+                  }}</a>
+                </p>
+              }
+              @if (
+                (t.phase === 'draft' || t.phase === 'seeded') &&
+                udtMode() &&
+                !leagueMode() &&
+                !t.brawl
+              ) {
                 <div class="udt-seed">
                   <b><na-udt-mark [size]="18" /> {{ 'tp.udtSeedTitle' | t }}</b>
                   <ul class="small">
@@ -1571,7 +1632,13 @@ export class TournamentPage {
   /** Running (or paused) with a bracket: the live layout (live at the top, joining at the side). */
   protected readonly liveLayout = computed(() => {
     const t = this.t();
-    return !!t?.projection?.bracket && (t.phase === 'running' || t.phase === 'paused');
+    // A Neuro Brawl has its own page: its live link is in the overview (decision 406).
+    return !!t?.projection?.bracket && !t.brawl && (t.phase === 'running' || t.phase === 'paused');
+  });
+  /** The Neuro Brawl's match is being played. */
+  protected readonly brawlLive = computed(() => {
+    const t = this.t();
+    return !!t?.brawl && (t.phase === 'running' || t.phase === 'paused');
   });
   /** The closed bets of a match being played (from the bet panel). */
   protected betsOf(matchId: string): BetMatchView | null {

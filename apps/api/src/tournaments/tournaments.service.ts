@@ -1014,6 +1014,8 @@ export class TournamentsService {
   challengeOf: (t: TournamentRow, userId: string) => ChallengeTag | null = () => null;
   /** A Neuro Brawl of the Dream Team (set by UdtBrawlService, decision 403). */
   brawlOf: (t: TournamentRow, userId: string) => BrawlTag | null = () => null;
+  /** The Neuro Brawl's block of the tournament page (decision 406): rules, field, places. */
+  brawlDetailOf: (t: TournamentRow, userId: string) => unknown = () => null;
   /** Winner names of finished tournaments by log head (the list and the archive search). */
   private readonly champions = new Map<
     string,
@@ -2970,6 +2972,11 @@ export class TournamentsService {
       projection: proj ? this.withCurrentBotNames(proj) : null,
       /** A challenge: its teams, format, stake and evening (decision 340). */
       ...(challenge ? { challenge } : {}),
+      /** A Neuro Brawl (decision 406): its rules, field and places; the page is the event's. */
+      ...(() => {
+        const brawl = this.brawlDetailOf(t, user.id);
+        return brawl ? { brawl } : {};
+      })(),
       /** A league game or a challenge: the games of its evening that are on now (294, 340). */
       ...((league || challenge) && ACTIVE_PHASES.includes(t.phase)
         ? { evening: this.eveningNow(t, user) ?? [] }

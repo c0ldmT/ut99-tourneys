@@ -54,6 +54,16 @@ import {
   type BotFeelings,
 } from './bot-betting.js';
 
+/** A Neuro Brawl's tournament (its Dream Team rules name the brawl). */
+function isBrawl(udtJson: string | null): boolean {
+  if (!udtJson) return false;
+  try {
+    return !!(JSON.parse(udtJson) as { brawl?: unknown }).brawl;
+  } catch {
+    return false;
+  }
+}
+
 /** Phases in which a tournament takes bets (its bracket exists, it is not over). */
 const BETTING_PHASES = ['seeded', 'checkIn', 'running', 'paused'];
 
@@ -500,6 +510,8 @@ export class BetsService {
   /** Why a tournament takes no bets right now (null: it does). */
   private closedReason(t: typeof tournaments.$inferSelect): string | null {
     if (!t.seasonal) return 'notSeasonal';
+    // The Neuro Brawl takes no bets (decision 406): an event with its own rules, one free for all.
+    if (isBrawl(t.udtJson)) return 'event';
     if (!this.seasons.current()) return 'noSeason';
     if (!BETTING_PHASES.includes(t.phase)) return 'phase';
     return null;

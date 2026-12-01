@@ -642,6 +642,8 @@ export interface TournamentDetail {
   /** "udt": Dream Team managers' lineups play. */
   kind?: 'standard' | 'udt';
   udt?: UdtEventRules | null;
+  /** A Neuro Brawl (decision 406): its own page, no bracket, table or bets. */
+  brawl?: BrawlDetail;
   /** A game of the Dream Team league (the league sets the clubs, draws and starts it). */
   league?: LeagueTag;
   /** A challenge of the Dream Team (decision 340). */
@@ -1153,7 +1155,7 @@ export interface BetMatchView {
 
 export interface TournamentBets {
   open: boolean;
-  reason: 'notSeasonal' | 'noSeason' | 'phase' | null;
+  reason: 'notSeasonal' | 'noSeason' | 'phase' | 'event' | null;
   season: number | null;
   wallet: NeuroWalletView | null;
   matches: BetMatchView[];
@@ -2173,6 +2175,21 @@ export interface BrawlTag {
   /** Planned, the field not drawn yet: no tournament, the row leads to the event page. */
   planned?: boolean;
   map?: string | null;
+}
+
+/** The Neuro Brawl's block of its tournament page (decision 406). */
+export interface BrawlDetail extends BrawlTag {
+  status: 'open' | 'locked' | 'played' | 'void';
+  scheduledAt: string;
+  lives: number;
+  fragLimit: number;
+  timeLimit: number;
+  /** Prizes of places 1-3 (before the wealth brake). */
+  prizes: number[];
+  /** Entrant ids of the players' and the AI managers' bots; the rest are filler bots. */
+  players: string[];
+  ai: string[];
+  places: BrawlPlace[] | null;
 }
 
 export interface BrawlHallItem {

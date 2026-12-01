@@ -4,7 +4,15 @@ import { and, eq } from 'drizzle-orm';
 import type { RunningApi } from '../src/app.js';
 import { AgentsService } from '../src/agents/agents.service.js';
 import { DB, type Db } from '../src/db/database.js';
-import { neuroLedger, udtBrawlEntries, udtBrawls, udtRoster, users } from '../src/db/schema.js';
+import {
+  bets,
+  neuroLedger,
+  udtBrawlEntries,
+  udtBrawls,
+  udtRoster,
+  users,
+} from '../src/db/schema.js';
+import { MIGRATIONS } from '../src/db/migrations.js';
 import { EventLogService } from '../src/tournaments/event-log.service.js';
 import { UdtBrawlService } from '../src/udt/udt-brawl.service.js';
 import { Client, startApi, startSeason } from './helpers.js';
@@ -236,6 +244,32 @@ describe('Neuro Brawl (decision 398)', () => {
       );
     expect((await listed(mario))?.brawl).toMatchObject({ week: b.week, size: b.size, mine: true });
     expect((await listed(tim))?.brawl?.mine).toBe(false);
+    // decision 406: no bets on the brawl, and the tournament page gets the event's block
+    const bet = await tim.req('PUT', `/bets/tournaments/${b.tournamentId}/W1-1`, {
+      pick: `udt-${marioId}`,
+      amount: 50,
+    });
+    expect(bet.status).toBe(409);
+    expect((await tim.get(`/bets/tournaments/${b.tournamentId}`)).body.reason).toBe('event');
+    const tpage = (await mario.get(`/tournaments/${b.tournamentId}`)).body;
+    expect(tpage.brawl).toMatchObject({ id: b.id, mode: b.mode, size: b.size });
+    expect(tpage.brawl.players.sort()).toEqual([`udt-${marioId}`, `udt-${anaId}`].sort());
+    // bets placed on a brawl before 406 do not count (migration 68 removes them)
+    db.insert(bets)
+      .values({
+        id: 'old-bet',
+        season: b.season,
+        tournamentId: b.tournamentId!,
+        matchId: 'W1-1',
+        kind: 'winner',
+        userId: timId,
+        pick: `udt-${marioId}`,
+        amount: 50,
+        placedAt: new Date(NOW).toISOString(),
+      })
+      .run();
+    db.$client.exec(MIGRATIONS[67]!);
+    expect(db.select().from(bets).all()).toHaveLength(0);
     // locked: no more entries
     expect((await tim.post('/udt/brawl/enter', {})).status).toBe(409);
     const stamina = (u: string) =>

@@ -148,6 +148,7 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     );
     this.events.brawlLineup = (t, settings) => this.lineup(t, settings);
     this.tournaments.brawlOf = (t, userId) => this.tagOf(t, userId);
+    this.tournaments.brawlDetailOf = (t, userId) => this.detailOf(t, userId);
     this.eventLog.onAppend((id, stored) => {
       if (stored.some(decides))
         try {
@@ -1314,6 +1315,39 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
       size: b.size,
       map: b.map,
       mine: !!this.entries(b.id).find((e) => e.userId === userId && e.drawn),
+    };
+  }
+
+  /**
+   * The tournament page of a brawl (decision 406): its rules, the prizes, which entrants are
+   * managers' (AI ones marked) and the places once played.
+   */
+  private detailOf(t: TournamentRow, userId: string) {
+    const tag = this.tagOf(t, userId);
+    const b = tag ? this.find(tag.id) : undefined;
+    if (!tag || !b) return null;
+    const ai = this.udt.aiIds();
+    const managers = this.entries(b.id)
+      .filter((e) => e.drawn)
+      .map((e) => e.userId);
+    const aiTeams = this.udt
+      .teams(b.season)
+      .filter((x) => ai.has(x.userId))
+      .map((x) => x.userId);
+    const reference =
+      b.reference || Math.round(this.udt.index(b.season) * DEFAULT_ECONOMY.indexRef);
+    return {
+      ...tag,
+      status: b.status,
+      scheduledAt: b.scheduledAt,
+      lives: b.lives,
+      fragLimit: b.fragLimit,
+      timeLimit: b.timeLimit,
+      prizes: basePrizes(reference, this.rules()),
+      /** Entrant ids of the players' and the AI managers' bots (the rest are filler bots). */
+      players: managers.filter((u) => !ai.has(u)).map((u) => `udt-${u}`),
+      ai: aiTeams.map((u) => `udt-${u}`),
+      places: this.placesOf(b),
     };
   }
 

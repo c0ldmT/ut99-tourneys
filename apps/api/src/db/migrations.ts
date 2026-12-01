@@ -1057,4 +1057,12 @@ export const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+  // 68: The Neuro Brawl takes no bets (decision 406). Bets placed on a brawl before that (its
+  // tournament was a season tournament and took bets on a made-up pairing) do not count: gone,
+  // like the bets of a new draw - stakes free again, no payouts.
+  `
+  DELETE FROM bets WHERE tournament_id IN (
+    SELECT tournament_id FROM udt_brawls WHERE tournament_id IS NOT NULL
+  );
+  `,
 ];
