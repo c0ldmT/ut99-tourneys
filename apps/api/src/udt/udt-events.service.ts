@@ -61,7 +61,12 @@ export interface Lineup {
   value: number;
   /** Why the team cannot play (empty: it can). */
   problems: string[];
+  /** The cup's limits that left bots out of a team that cannot play (decision 412). */
+  limits: LineupLimit[];
 }
+
+/** A limit of a cup that can leave a team's bots out (decision 405). */
+export type LineupLimit = 'value' | 'stars' | 'skill' | 'rating';
 
 /**
  * Dream Team tournaments (kind "udt"): managers enter their team, the seeding takes each
@@ -103,6 +108,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       void this.activity.task('cupSignups', () => {
         try {
           this.closeStale();
+          // decision 412: teams whose lineup cannot play any more leave first
+          this.dropUnfit();
           // decision 390: teams that can play by now enter the cups still open
           this.autoFillOpen();
         } catch {
@@ -173,6 +180,90 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         .run();
       this.tournaments.changed(t.id);
       n++;
+    }
+    return n;
+  }
+
+  /**
+   * Decision 412: teams entered in a cup whose lineup cannot play any more (bots developed over
+   * the skill cap, a rating or value cap or the star limit now, bots sold) leave it before the
+   * draw: the ticket goes back, the place is free, the manager hears it. Strikes and bots that
+   * play elsewhere do not count (they pass by the draw). "Enter automatically" enters the team
+   * again once it fits. Runs every minute; returns how many teams left.
+   */
+  dropUnfit(): number {
+    const season = this.udt.seasonNumber();
+    if (season === null || !this.udt.enabled()) return 0;
+    const drafts = this.db
+      .select()
+      .from(tournaments)
+      .where(and(eq(tournaments.kind, 'udt'), eq(tournaments.phase, 'draft')))
+      .all()
+      .filter((t) => this.inSeason(t));
+    if (!drafts.length) return 0;
+    const entries = this.db
+      .select()
+      .from(udtEntries)
+      .where(
+        inArray(
+          udtEntries.tournamentId,
+          drafts.map((t) => t.id),
+        ),
+      )
+      .all();
+    if (!entries.length) return 0;
+    const ai = this.udt.aiIds();
+    // One roster read per manager; striking bots count as available (a strike passes).
+    const rosters = new Map<string, RosterBot[]>();
+    const rosterOf = (userId: string) => {
+      let r = rosters.get(userId);
+      if (!r) {
+        r = this.udt.roster(userId, season).map((b) => ({ ...b, striking: false }));
+        rosters.set(userId, r);
+      }
+      return r;
+    };
+    let n = 0;
+    for (const t of drafts) {
+      const mine = entries.filter((e) => e.tournamentId === t.id);
+      if (!mine.length) continue;
+      const rules = this.rules(t);
+      if (rules.finale || rules.league || rules.challenge || rules.brawl) continue;
+      const s = this.settingsOf(t);
+      const out: { userId: string; limits: LineupLimit[]; bots: number; ticket: boolean }[] = [];
+      let left = 0;
+      for (const e of mine) {
+        const l = this.lineup(
+          e.userId,
+          s,
+          rules,
+          undefined,
+          rosterOf(e.userId),
+          this.picksOf(e.userId, cupRef(t.id)),
+        );
+        if (!l.problems.length) continue;
+        this.dropEntry(t.id, e.userId);
+        left++;
+        if (!ai.has(e.userId))
+          out.push({
+            userId: e.userId,
+            limits: l.limits,
+            bots: l.bots.length,
+            ticket: e.ticket > 0,
+          });
+      }
+      if (!left) continue;
+      n += left;
+      this.tournaments.changed(t.id);
+      if (out.length)
+        this.notify.cupUnfit(t.id, out, {
+          teamSize: s.teamSize,
+          skillCap: rules.skillCap ?? null,
+          ratingCap: rules.ratingCap ?? null,
+          starLimit: rules.starLimit,
+          valueCap:
+            rules.valueCap === null ? null : Math.round(rules.valueCap * this.udt.index(season)),
+        });
     }
     return n;
   }
@@ -875,6 +966,7 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       if (star) stars++;
     }
     const problems: string[] = [];
+    const limits: LineupLimit[] = [];
     if (picked.length < settings.teamSize) {
       problems.push(
         `${picked.length} of ${settings.teamSize} bots can play (lineup and bench${roster.some((r) => r.striking) ? ', strikers left out' : ''}${roster.some((r) => busy.has(r.botId)) ? ', bots in another tournament left out' : ''})`,
@@ -883,8 +975,12 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       if (starred) problems.push(`at most ${rules.starLimit} bots of skill 6-7`);
       if (skilled) problems.push(`bots up to skill ${skillCap}`);
       if (rated) problems.push(`bots up to rating ${ratingCap}`);
+      if (capped) limits.push('value');
+      if (starred) limits.push('stars');
+      if (skilled) limits.push('skill');
+      if (rated) limits.push('rating');
     }
-    return { bots: picked, value, problems };
+    return { bots: picked, value, problems, limits };
   }
 
   private spec(

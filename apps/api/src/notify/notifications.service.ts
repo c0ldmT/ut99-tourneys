@@ -450,6 +450,35 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Decision 412: teams that left a cup before its draw because their lineup no longer fits its
+   * rules (bots over the skill cap and so on); each manager hears why.
+   */
+  cupUnfit(
+    tournamentId: string,
+    out: readonly {
+      userId: string;
+      limits: readonly ('value' | 'stars' | 'skill' | 'rating')[];
+      bots: number;
+      ticket: boolean;
+    }[],
+    rules: {
+      teamSize: number;
+      skillCap: number | null;
+      ratingCap: number | null;
+      starLimit: number | null;
+      valueCap: number | null;
+    },
+  ): void {
+    this.safely('cup unfit', () => {
+      const t = this.db.select().from(tournaments).where(eq(tournaments.id, tournamentId)).get();
+      if (!t) return;
+      const info = this.info(t);
+      for (const o of out)
+        this.dm([o.userId], () => M.dmCupUnfit(this.lang, info, { ...rules, ...o }));
+    });
+  }
+
   // ------------------------------------------------------------------------------------------
   // Challenges (decision 339): the channel (accepted, bets open, result, record), direct
   // messages (new, answer, reminder before the lock, expired, called off)

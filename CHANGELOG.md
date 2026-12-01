@@ -313,6 +313,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Dream Team cups: a team whose lineup no longer fits the cup's rules (bots over the skill cap and so on) leaves before the draw, ticket back and a direct message (decision 412)
 - Neuro Brawl: the event page, hall of fame and calendar lead to the match and its replay
 - Neuro Brawl live tile in Matches shows the standing of all bots
 - Neuro Brawl tournament page as an event page; no bets on the brawl, earlier ones removed

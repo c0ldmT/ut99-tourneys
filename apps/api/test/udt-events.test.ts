@@ -246,6 +246,62 @@ describe('Unreal Dream Team: events', () => {
       expect(v as number).toBeLessThanOrEqual(1600);
   });
 
+  it('a team whose bots developed over the skill cap after entering leaves the cup before the draw (decision 412)', async () => {
+    const dms: { to: string; text: string }[] = [];
+    const out: DiscordOut = {
+      webhook: () => {},
+      dm: (to, text) => void dms.push({ to, text }),
+      idle: async () => {},
+    };
+    const { admin, mario } = await setup({ DISCORD_BOT_TOKEN: 't', NOTIFY_LANG: 'de' }, out);
+    const marioId = (await mario.get('/me')).body.id as string;
+    const db = api!.app.get<Db>(DB);
+    db.update(users)
+      .set({ discordId: '300000000000000009', notifyDm: true })
+      .where(eq(users.id, marioId))
+      .run();
+    // Three bots of skill 3 for a 3v3 cup with skill cap 4.
+    const lib = (await admin.get('/bots')).body.bots as { id: string; name: string }[];
+    for (const n of ['Lib3', 'Lib4'])
+      db.insert(udtRoster)
+        .values({
+          season: 1,
+          botId: lib.find((b) => b.name === n)!.id,
+          userId: marioId,
+          price: 100,
+          acquiredAt: new Date().toISOString(),
+        })
+        .run();
+    const roster = (await mario.get('/udt')).body.roster as { botId: string }[];
+    expect(roster).toHaveLength(3);
+    await mario.req('PUT', '/udt/lineup', { dm: roster.map((r) => r.botId) });
+    const cup = (await admin.post('/tournaments', udtCup(3, { skillCap: 4 }))).body.id as string;
+    expect((await mario.post(`/udt/events/${cup}/enter`)).status).toBe(200);
+    const svc = api!.app.get(UdtEventsService);
+    expect(svc.dropUnfit()).toBe(0);
+    // A strike (salary unpaid) passes: the team stays in.
+    db.update(udtRoster).set({ striking: true }).where(eq(udtRoster.botId, roster[0]!.botId)).run();
+    expect(svc.dropUnfit()).toBe(0);
+    db.update(udtRoster)
+      .set({ striking: false })
+      .where(eq(udtRoster.botId, roster[0]!.botId))
+      .run();
+    // Two bots develop to skill 5: one of three may play, the team leaves and hears why.
+    for (const r of roster.slice(0, 2))
+      db.update(bots).set({ skill: 5 }).where(eq(bots.id, r.botId)).run();
+    expect(svc.dropUnfit()).toBe(1);
+    const ev = ((await mario.get('/udt/events')).body as any[]).find((e) => e.id === cup);
+    expect(ev.entered).toBe(false);
+    expect(ev.lineup.problems.join()).toMatch(/bots up to skill 4/);
+    const page = (await mario.get(`/tournaments/${cup}`)).body;
+    expect(page.me.registered).toBe(false);
+    expect(page.registrations).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(dms.map((d) => d.text).join()).toMatch(/1 von 3 Bots dürfen spielen, Skill bis 4/);
+    // Not left by hand: "enter automatically" would enter it again once it fits.
+    expect(db.select().from(udtAutoSkips).all()).toHaveLength(0);
+  });
+
   it('a bot plays one Dream Team tournament at a time; matches are never simulated', async () => {
     const { admin, mario, tim } = await setup();
     const marioId = (await mario.get('/me')).body.id as string;

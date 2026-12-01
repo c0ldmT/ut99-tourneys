@@ -102,6 +102,13 @@ const T = {
     cupNotDrawn:
       '🎟️ **{name}**: {n} Teams wollten, {size} Plätze – diesmal waren andere an der Reihe. Beim nächsten Cup stehst du weiter vorn.{back} {link}',
     cupBack: ' Dein Ticket ist zurück.',
+    cupUnfit:
+      '🎟️ **{name}**: Deine Aufstellung passt nicht mehr zu den Regeln ({why}) – dein Team ist abgemeldet.{back} Passt sie wieder, melde es neu an (mit „Automatisch anmelden“ geschieht das von selbst). {link}',
+    cupUnfitBots: '{n} von {size} Bots dürfen spielen',
+    cupUnfitSkill: 'Skill bis {n}',
+    cupUnfitRating: 'Wertung bis {n}',
+    cupUnfitStars: 'höchstens {n} Bots mit Skill 6–7',
+    cupUnfitValue: 'Teamwert bis {n}',
     eBrPlanned: '🥊 Neuro Brawl · KW {week}',
     eBrPlannedText:
       'Diese Woche: **{mode}** mit **{size} Bots**, alle gegen alle. Jedes Team ist automatisch dabei – Bot wählen oder abmelden bis {lock}.',
@@ -245,6 +252,13 @@ const T = {
     cupNotDrawn:
       '🎟️ **{name}**: {n} teams wanted to, {size} places – others had their turn this time. In the next cup you stand further ahead.{back} {link}',
     cupBack: ' Your ticket is back.',
+    cupUnfit:
+      '🎟️ **{name}**: your lineup no longer fits the rules ({why}) – your team is out.{back} Once it fits again, enter it again (with "enter automatically" that happens by itself). {link}',
+    cupUnfitBots: '{n} of {size} bots may play',
+    cupUnfitSkill: 'skill up to {n}',
+    cupUnfitRating: 'rating up to {n}',
+    cupUnfitStars: 'at most {n} bots of skill 6-7',
+    cupUnfitValue: 'team value up to {n}',
     eBrPlanned: '🥊 Neuro Brawl · week {week}',
     eBrPlannedText:
       'This week: **{mode}** with **{size} bots**, all against all. Every team is in automatically - pick the bot or leave until {lock}.',
@@ -432,6 +446,40 @@ export const dmCupDraw = (
     back: d.ticket ? fill(lang, 'cupBack', {}) : '',
     link: t.link,
   });
+
+/** Decision 412: the team left a cup because its lineup no longer fits the cup's rules. */
+export function dmCupUnfit(
+  lang: Lang,
+  t: TournamentInfo,
+  d: {
+    limits: readonly ('value' | 'stars' | 'skill' | 'rating')[];
+    bots: number;
+    teamSize: number;
+    skillCap: number | null;
+    ratingCap: number | null;
+    starLimit: number | null;
+    valueCap: number | null;
+    ticket: boolean;
+  },
+): string {
+  const why = [fill(lang, 'cupUnfitBots', { n: d.bots, size: d.teamSize })];
+  for (const l of d.limits) {
+    if (l === 'skill' && d.skillCap !== null)
+      why.push(fill(lang, 'cupUnfitSkill', { n: d.skillCap }));
+    if (l === 'rating' && d.ratingCap !== null)
+      why.push(fill(lang, 'cupUnfitRating', { n: d.ratingCap }));
+    if (l === 'stars' && d.starLimit !== null)
+      why.push(fill(lang, 'cupUnfitStars', { n: d.starLimit }));
+    if (l === 'value' && d.valueCap !== null)
+      why.push(fill(lang, 'cupUnfitValue', { n: neuro(lang, d.valueCap) }));
+  }
+  return fill(lang, 'cupUnfit', {
+    name: md(t.name),
+    why: why.join(', '),
+    back: d.ticket ? fill(lang, 'cupBack', {}) : '',
+    link: t.link,
+  });
+}
 
 export const dmJoinedTeam = (lang: Lang, t: TournamentInfo, team: string) =>
   fill(lang, 'dmJoinedTeam', { team: md(team), name: md(t.name), link: t.link });
