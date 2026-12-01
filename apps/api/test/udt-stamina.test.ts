@@ -177,9 +177,10 @@ describe('Dream Team stamina (decisions 371, 372)', () => {
     });
     const now = stamina(mira);
     expect(games[0].after).toBe(now);
-    // The next market day brings the day's rest back.
+    // The next market day brings the day's rest back. 30 hours: past the next 04:00 at any time
+    // of day (24 hours from 00:00-04:00 ended before it and the test failed at night).
     await admin.post('/udt/test/market-day');
-    await admin.post('/udt/test/advance', { hours: 24 });
+    await admin.post('/udt/test/advance', { hours: 30 });
     const day = (await mario.get(`/udt/stamina?bot=${mira}`)).body.log[0];
     expect(day).toMatchObject({ reason: 'day', after: stamina(mira) });
     expect(day.delta).toBe(stamina(mira) - now);
