@@ -68,6 +68,8 @@
   --udt: #b26bff; /* violet: Dream Team accent */
   --chall: #ff8a3d; /* orange: Dream Team challenges (decision 337) */
   --chall-ink: #1c0d00; /* text on orange */
+  --brawl: #d4ff3a; /* volt: Neuro Brawl, the weekly free for all (decision 399) */
+  --brawl-ink: #141a00; /* text on volt */
   --holo: linear-gradient(135deg, #22d3ee, #8b5cf6 35%, #f0468c 65%, #a3e635);
   color-scheme: dark;
 }

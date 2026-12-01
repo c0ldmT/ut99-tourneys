@@ -111,6 +111,14 @@ export const GUIDES = {
       { id: 'draw', title: 'guide.cups.mDraw', paras: [p('guide.cups.mDrawd')] },
     ],
   },
+  brawl: {
+    ...base('brawl', 'udt', 4, 4),
+    more: [
+      { id: 'limits', title: 'guide.brawl.mLimits', paras: [p('guide.brawl.mLimitsd')] },
+      { id: 'prizes', title: 'guide.brawl.mPrizes', paras: [p('udt.brawl.prizeRule')] },
+      { id: 'lms', title: 'guide.brawl.mLms', paras: [p('guide.brawl.mLmsd')] },
+    ],
+  },
   market: {
     ...base('market', 'udt', 4, 4, 'udt.market.intro'),
     more: [

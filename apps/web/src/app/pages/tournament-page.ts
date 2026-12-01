@@ -675,6 +675,15 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                 </span>
                 <span class="fx-team r" [class.win]="f.winner === 1">{{ f.names[1] }}</span>
               </button>
+            } @else if (b.definition.format === 'ffa') {
+              <!-- Neuro Brawl (decision 399): one free for all, its stage is the match page. -->
+              <a class="card brawl-card" [routerLink]="['/t', t.id, 'm', 'W1-1']">
+                <span class="bn">Neuro Brawl</span>
+                <span class="muted">{{ 'udt.brawl.cardLine' | t: { n: b.definition.size } }}</span>
+                <span class="go">{{
+                  (liveNow() ? 'udt.brawl.toLive' : 'udt.brawl.toMatch') | t
+                }}</span>
+              </a>
             } @else {
               <div class="card">
                 <app-bracket
@@ -1409,6 +1418,27 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     }
     table.races tr.win td {
       color: var(--accent);
+    }
+    .brawl-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 16px;
+      border-color: color-mix(in srgb, var(--brawl) 45%, transparent);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brawl-card .bn {
+      font:
+        italic 800 var(--fs-3xl) 'Barlow Condensed',
+        sans-serif;
+      text-transform: uppercase;
+      color: var(--brawl);
+    }
+    .brawl-card .go {
+      margin-left: auto;
+      font-weight: 700;
+      color: var(--brawl);
     }
     .players {
       columns: 3 180px;

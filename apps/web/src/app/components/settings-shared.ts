@@ -32,4 +32,13 @@ export const SETTINGS_STYLES = `
  * page marks a tab as unsaved while one of its keyed forms has changes.
  */
 export type SettingsForm =
-  'rating' | 'season' | 'betting' | 'shop' | 'botAi' | 'live' | 'udt' | 'league' | 'challenge';
+  | 'rating'
+  | 'season'
+  | 'betting'
+  | 'shop'
+  | 'botAi'
+  | 'live'
+  | 'udt'
+  | 'league'
+  | 'challenge'
+  | 'brawl';

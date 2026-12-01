@@ -20,6 +20,7 @@ export function searchPages(o: {
   udt: boolean;
   league: boolean;
   challenges?: boolean;
+  brawl?: boolean;
 }): SearchPage[] {
   const main = 'search.group.site';
   const out: SearchPage[] = [
@@ -33,7 +34,7 @@ export function searchPages(o: {
   ];
   if (o.udt) {
     out.push({ label: 'udt.title', group: 'udt.title', link: '/udt' });
-    for (const a of udtAreas(o.league, !!o.challenges))
+    for (const a of udtAreas(o.league, !!o.challenges, !!o.brawl))
       for (const i of a.items)
         out.push({
           label: i.label,

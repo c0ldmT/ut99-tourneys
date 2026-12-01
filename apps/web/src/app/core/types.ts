@@ -36,6 +36,8 @@ export interface SiteConfig {
   udtLeague?: boolean;
   /** Dream Team challenges show (their area, decision 337). */
   udtChallenges?: boolean;
+  /** Neuro Brawl is on (decision 399). */
+  udtBrawl?: boolean;
   /** The newest patch note's id (decision 243). */
   patchLatest?: number;
   /** Live map (decision 341): on, and still marked experimental. */
@@ -124,6 +126,8 @@ export interface UdtHub {
   } | null;
   transfers: { tradesIn: number; marketAt: string | null };
   /** The challenges area (decision 337); null while they are off. */
+  /** Neuro Brawl (decision 398): the week's brawl. */
+  brawl?: UdtBrawlHub | null;
   challenges?: {
     /** Today's Monster Hunt showcase, for every manager (decision 338). */
     showcase: {
@@ -1325,6 +1329,9 @@ export interface MatchDetailView {
   wins: Partial<Record<string, number>>;
   /** Monster Hunt in a season: the map records to beat (decision 340). */
   records?: { map: string; finalMs: number; team: string }[];
+  /** Neuro Brawl (decision 399): every entrant of the free for all, the final ranking. */
+  field?: MatchSideView[];
+  ranking?: string[];
 }
 
 // --- Tournament series ------------------------------------------------------------------------
@@ -1403,7 +1410,9 @@ export interface KillFeedEntry {
   at: number;
   /** Seconds since the game (run) went live. */
   sec?: number;
-  kind?: 'kill' | 'chat' | 'item' | 'thought' | 'trait';
+  kind?: 'kill' | 'chat' | 'item' | 'thought' | 'trait' | 'out';
+  /** kind "out" (Neuro Brawl, last man standing): the place of the bot that is out. */
+  place?: number;
   humans?: boolean;
   killerHealth?: number;
   /** Unreal units. */
@@ -1455,6 +1464,8 @@ export interface LivePlayer {
   ping?: number;
   loss?: number;
   items: ItemCounts;
+  /** Neuro Brawl, last man standing (decision 399): out on this place. */
+  out?: number;
 }
 
 export interface LiveStateView {
@@ -2097,6 +2108,132 @@ export interface UdtSettings {
   challenge: ChallengeSettings;
   /** Weekly cup bonus (index 1) for places 1-3 of the cup ranking. */
   cupBonus: number[];
+  /** Neuro Brawl (decision 398): sent as a whole block. */
+  brawl?: BrawlSettings;
+}
+
+/** Neuro Brawl settings (decision 398). Empty days/times: the challenge window's. */
+export interface BrawlSettings {
+  enabled: boolean;
+  days: number[];
+  from: string;
+  to: string;
+  sizeMin: number;
+  sizeMax: number;
+  lmsWeight: number;
+  mode: 'random' | 'dm' | 'lms';
+  targetMin: number;
+  limitMin: number;
+  /** Percent of the reference net worth for places 1-3. */
+  prizes: number[];
+  mapPool: string[];
+  lockMin: number;
+}
+
+export type BrawlMode = 'dm' | 'lms';
+
+/** A bot of the brawl's field (decision 398). */
+export interface BrawlFieldItem {
+  userId: string;
+  team: { tag: string; name: string } | null;
+  ai: boolean;
+  /** Would play if drawn now (open) / plays (locked). */
+  inNow: boolean;
+  rank?: number;
+  botId: string | null;
+  bot: { botId: string; name: string; skill: number; rarity: string } | null;
+}
+
+export interface BrawlPlace {
+  place: number;
+  entrantId: string;
+  userId: string | null;
+  name: string;
+  team: string | null;
+  score: number;
+  kills: number;
+  deaths: number;
+  prize: number;
+}
+
+export interface BrawlHallItem {
+  id: string;
+  season: number;
+  week: string;
+  at: string;
+  mode: BrawlMode;
+  size: number;
+  map: string | null;
+  tournamentId: string | null;
+  winner: BrawlPlace | null;
+  bestManager: BrawlPlace | null;
+}
+
+/** GET /udt/brawl (decision 398). */
+export interface UdtBrawlView {
+  enabled: boolean;
+  now: string;
+  window: { days: number[]; from: string; to: string };
+  targetMin: number;
+  shares: number[];
+  brawl: {
+    id: string;
+    week: string;
+    status: 'open' | 'locked' | 'played' | 'void';
+    scheduledAt: string;
+    lockAt: string;
+    size: number;
+    mode: BrawlMode;
+    map: string | null;
+    lives: number;
+    fragLimit: number;
+    timeLimit: number;
+    tournamentId: string | null;
+    reason: string | null;
+    players: number;
+    aiTeams: number;
+    fillers: number;
+    field: BrawlFieldItem[];
+    entered: boolean;
+    leftHand: boolean;
+    botId: string | null;
+    missed: boolean;
+    places: BrawlPlace[] | null;
+  } | null;
+  prizes?: number[];
+  hall: BrawlHallItem[];
+  me: {
+    auto: boolean;
+    bots: {
+      botId: string;
+      name: string;
+      skill: number;
+      stamina: number;
+      rarity: string;
+      dmSlot: number | null;
+    }[];
+    brake: number;
+  } | null;
+}
+
+/** The hub's Neuro Brawl card (decision 398). */
+export interface UdtBrawlHub {
+  id: string;
+  status: 'open' | 'locked' | 'played' | 'void';
+  scheduledAt: string;
+  mode: BrawlMode;
+  size: number;
+  tournamentId: string | null;
+  entered: boolean;
+}
+
+export interface BrawlAdmin {
+  window: { days: number[]; from: string; to: string };
+  max: number;
+  servers: number;
+  maps: { id: string; ideal: string | null }[];
+  current: { id: string; status: string; scheduledAt: string; size: number; mode: string } | null;
+  played: { n: number; rate: number }[];
 }
 
 /** The challenge window and its rules (decision 334; the admin tab, decision 339). */

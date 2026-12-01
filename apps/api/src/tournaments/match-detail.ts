@@ -64,6 +64,12 @@ export interface MatchDetail {
    * this tournament (the pace of a run against the record, decision 340).
    */
   records?: { map: string; finalMs: number; team: string }[];
+  /**
+   * Neuro Brawl (free for all, decision 399): every entrant of the match, and after it the
+   * ranking (every entrant in order).
+   */
+  field?: MatchSide[];
+  ranking?: string[];
 }
 
 function side(id: string, proj: TournamentProjection): MatchSide {
@@ -106,9 +112,10 @@ export function matchDetail(
   if (!node) return undefined;
   const [a, b] = node.entrants;
   const entrants = [a, b].filter((x): x is string => !!x).map((id) => side(id, proj));
+  const field = node.field?.map((id) => side(id, proj));
   // Bots of the control center by name in the game (statistics report names).
   const botIds = new Map<string, string>();
-  for (const s of entrants)
+  for (const s of field ?? entrants)
     for (const x of s.bots) if (x.id) botIds.set(x.name.slice(0, 24).toLowerCase(), x.id);
   // Only the events after the last call of the match count.
   let from = 0;
@@ -171,5 +178,7 @@ export function matchDetail(
     entrants,
     games: list,
     wins,
+    ...(field ? { field } : {}),
+    ...(node.result?.ranking ? { ranking: node.result.ranking } : {}),
   };
 }

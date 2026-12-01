@@ -20,6 +20,8 @@ import type {
   UdtChallengeRecord,
   UdtRivalry,
   UdtChallenges,
+  UdtBrawlView,
+  BrawlAdmin,
   UdtChallengeSlots,
   TraitReport,
   UdtBotLookBody,
@@ -524,6 +526,23 @@ export class Api {
     this.call<UdtTrades>('DELETE', `/udt/trades/${encodeURIComponent(id)}`, undefined, {
       ok: 'ok.udt.tradeWithdrawn',
     });
+  // Neuro Brawl (decision 398)
+  udtBrawl = (quiet = false) => this.call<UdtBrawlView>('GET', '/udt/brawl', undefined, { quiet });
+  udtBrawlEnter = (botId: string | null) =>
+    this.call<UdtBrawlView>('POST', '/udt/brawl/enter', { botId }, { ok: 'ok.udt.brawlIn' });
+  udtBrawlLeave = () =>
+    this.call<UdtBrawlView>('POST', '/udt/brawl/leave', undefined, { ok: 'ok.udt.brawlOut' });
+  udtBrawlAuto = (auto: boolean, botId: string | null) =>
+    this.call<UdtBrawlView>('PUT', '/udt/brawl/auto', { auto, botId });
+  udtBrawlAdmin = () =>
+    this.call<BrawlAdmin>('GET', '/udt/brawl/admin', undefined, { quiet: true });
+  udtBrawlStart = (minutes: number) =>
+    this.call<unknown>(
+      'POST',
+      '/udt/brawl/admin/start',
+      { minutes },
+      { ok: 'ok.udt.brawlStarted' },
+    );
   // Challenges (decisions 334-337)
   udtChallenges = (quiet = false) =>
     this.call<UdtChallenges>('GET', '/udt/challenges', undefined, { quiet });

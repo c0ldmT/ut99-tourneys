@@ -613,6 +613,8 @@ export class LiveMap {
   readonly live = input(false);
   /** Entrant ids of side a and b, and their names (legend, colours). */
   readonly sides = input<readonly { id: string; name: string }[]>([]);
+  /** Neuro Brawl (decision 399): a colour per entrant of a free for all (else sides a/b). */
+  readonly palette = input<ReadonlyMap<string, string> | null>(null);
   readonly delaySec = input(0);
 
   protected readonly speeds = SPEEDS;
@@ -1011,6 +1013,7 @@ export class LiveMap {
       // the map's items with UT's pickup meshes (decision 389)
       this.l3.setItems(this.items, (name) => this.gibOf(name));
       this.l3.sideA = this.sides()[0]?.id ?? '';
+      this.l3.palette = this.palette();
       this.l3.setCamera(this.cam(), this.target());
       // UT models (decision 344): the bots' looks of the tournament, players the standard one
       const looks = await this.api
@@ -1302,9 +1305,7 @@ export class LiveMap {
           : c.monster
         : d.side === null
           ? c.none
-          : d.side === sideA
-            ? c.a
-            : c.b;
+          : (this.palette()?.get(d.side) ?? (d.side === sideA ? c.a : c.b));
       const rr = d.monster ? (d.boss ? r * 1.2 : r * 0.75) : r;
       if (!d.monster) {
         // view cone
@@ -1461,7 +1462,11 @@ export class LiveMap {
   ): void {
     const sideA = this.sides()[0]?.id;
     const team = (d: Dot | undefined) =>
-      !d ? c.monster : d.side === null ? c.none : d.side === sideA ? c.a : c.b;
+      !d
+        ? c.monster
+        : d.side === null
+          ? c.none
+          : (this.palette()?.get(d.side) ?? (d.side === sideA ? c.a : c.b));
     ctx.lineCap = 'round';
     const flicker = 0.55 + 0.45 * Math.abs(Math.sin(now / 37));
     for (const d of dots) {

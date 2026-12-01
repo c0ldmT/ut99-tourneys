@@ -222,6 +222,8 @@ export class Live3D {
   }[] = [];
   /** Entrant id of side a (red); the other side is blue. */
   sideA = '';
+  /** Neuro Brawl (decision 399): a colour per side (entrant) of a free for all. */
+  palette: ReadonlyMap<string, string> | null = null;
   /** Players' UT models (decision 344); without it they stay figures. */
   modelSource?: ModelSource;
   /** A team game: the models wear their team's colours. */
@@ -651,6 +653,8 @@ export class Live3D {
   private colourOf(d: Dot): string {
     if (d.monster) return d.boss ? this.colors.boss : this.colors.monster;
     if (d.side === null) return this.colors.none;
+    const own = this.palette?.get(d.side);
+    if (own) return own;
     return d.side === this.sideA ? this.colors.a : this.colors.b;
   }
 

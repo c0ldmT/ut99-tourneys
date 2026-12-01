@@ -88,8 +88,10 @@ export const UDT_AREAS: readonly UdtArea[] = [
     items: [
       { label: 'udt.nav.events', link: '/udt/events' },
       { label: 'udt.nav.table', link: '/udt/table' },
+      // Neuro Brawl (decision 399): the weekly free for all, a page of the cups' area
+      { label: 'udt.nav.brawl', link: '/udt/brawl' },
     ],
-    paths: ['/udt/events', '/udt/table'],
+    paths: ['/udt/events', '/udt/table', '/udt/brawl'],
   },
   {
     // Challenges (decision 337): orange, crossed swords; only while they are on.
@@ -123,8 +125,12 @@ export const UDT_AREAS: readonly UdtArea[] = [
 ];
 
 /** The areas shown (the league and the challenges only while they show). */
-export function udtAreas(league: boolean, challenges = false): UdtArea[] {
-  return UDT_AREAS.filter((a) => (league || a.id !== 'league') && (challenges || a.id !== 'chall'));
+export function udtAreas(league: boolean, challenges = false, brawl = false): UdtArea[] {
+  return UDT_AREAS.filter(
+    (a) => (league || a.id !== 'league') && (challenges || a.id !== 'chall'),
+  ).map((a) =>
+    brawl || a.id !== 'cups' ? a : { ...a, items: a.items.filter((i) => i.link !== '/udt/brawl') },
+  );
 }
 
 /** The area of a page (by its path), null for the hub and unknown pages. */

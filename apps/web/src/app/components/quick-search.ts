@@ -310,6 +310,7 @@ export class QuickSearch {
       udt: !!cfg.udt,
       league: !!cfg.udtLeague,
       challenges: !!cfg.udtChallenges,
+      brawl: !!cfg.udtBrawl,
     })
       .map((p) => ({
         kind: 'page' as const,

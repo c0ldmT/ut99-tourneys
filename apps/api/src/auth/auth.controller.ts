@@ -88,6 +88,8 @@ export class AuthController {
       udtLeague: this.settings.get().udt.enabled && this.league.visible(),
       /** Dream Team challenges show (their area, decision 337). */
       udtChallenges: this.settings.get().udt.enabled && this.settings.get().udt.challenge.enabled,
+      /** Neuro Brawl is on (its page in the cups' area, decision 399). */
+      udtBrawl: this.settings.get().udt.enabled && this.settings.get().udt.brawl.enabled,
       /** Live map (decision 341): on, and still marked experimental. */
       spectate: spectateConfig(this.settings.get()),
       testMode: this.config.testMode,

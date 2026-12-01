@@ -128,6 +128,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/udt-events').then((m) => m.UdtEventsPage),
       },
       {
+        path: 'udt/brawl',
+        title: 'udt.nav.brawl',
+        loadComponent: () => import('./pages/udt-brawl').then((m) => m.UdtBrawlPage),
+      },
+      {
         path: 'udt/squads',
         title: 'udt.nav.squads',
         loadComponent: () => import('./pages/udt-squads').then((m) => m.UdtSquadsPage),

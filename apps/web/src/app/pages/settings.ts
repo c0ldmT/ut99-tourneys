@@ -18,6 +18,7 @@ import { map } from 'rxjs';
 import { SettingsBets } from '../components/settings-bets';
 import { SettingsBots } from '../components/settings-bots';
 import { SettingsChallenges } from '../components/settings-challenges';
+import { SettingsBrawl } from '../components/settings-brawl';
 import { SettingsLeague } from '../components/settings-league';
 import { SettingsSeason } from '../components/settings-season';
 import type { SettingsForm } from '../components/settings-shared';
@@ -28,7 +29,7 @@ import { I18n, TPipe } from '../core/i18n';
 import { Guide } from '../components/guide';
 import { PageToc } from '../components/page-toc';
 
-const TABS = ['season', 'bets', 'bots', 'udt', 'league', 'challenge', 'system'] as const;
+const TABS = ['season', 'bets', 'bots', 'udt', 'league', 'challenge', 'brawl', 'system'] as const;
 export type SettingsTab = (typeof TABS)[number];
 
 /**
@@ -50,6 +51,7 @@ export type SettingsTab = (typeof TABS)[number];
     SettingsUdt,
     SettingsLeague,
     SettingsChallenges,
+    SettingsBrawl,
     SettingsSystem,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -97,6 +99,9 @@ export type SettingsTab = (typeof TABS)[number];
           }
           @case ('challenge') {
             <app-settings-challenges (saved)="saved($event)" />
+          }
+          @case ('brawl') {
+            <app-settings-brawl (saved)="saved($event)" />
           }
           @case ('system') {
             <app-settings-system />
@@ -239,7 +244,7 @@ export class SettingsPage {
 
   /** The league and challenge tabs need the Dream Team module (tab "Dream Team"). */
   protected off(t: SettingsTab): boolean {
-    return (t === 'league' || t === 'challenge') && !this.auth.config().udt;
+    return (t === 'league' || t === 'challenge' || t === 'brawl') && !this.auth.config().udt;
   }
 
   /** A field of a saving form changed. */

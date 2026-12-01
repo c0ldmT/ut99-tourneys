@@ -4,6 +4,7 @@ import { Guide } from '../components/guide';
 import { UdtCrestMark } from '../components/udt-crest';
 import { UdtFirstSteps } from '../components/udt-first-steps';
 import { UdtForYou } from '../components/udt-for-you';
+import { BrawlBanner } from '../components/brawl-banner';
 import { Api } from '../core/api';
 import { Auth } from '../core/auth';
 import { I18n, TPipe } from '../core/i18n';
@@ -37,7 +38,7 @@ interface AreaView {
  */
 @Component({
   selector: 'app-udt-hub',
-  imports: [RouterLink, TPipe, Guide, UdtNav, UdtCrestMark, UdtFirstSteps, UdtForYou],
+  imports: [RouterLink, TPipe, Guide, UdtNav, UdtCrestMark, UdtFirstSteps, UdtForYou, BrawlBanner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <udt-nav [bare]="true" (changed)="load()" />
@@ -55,6 +56,7 @@ interface AreaView {
     <!-- New managers: their first steps; everybody: what needs them (decisions 311, 312). -->
     @if (hub(); as h) {
       <udt-first-steps [hub]="h" />
+      <na-brawl-banner [brawl]="h.brawl" />
       <udt-for-you [hub]="h" />
     }
 
@@ -539,6 +541,7 @@ export class UdtHubPage {
     udtAreas(
       !!this.auth.config().udtLeague || !!this.hub()?.league.visible,
       !!this.auth.config().udtChallenges || !!this.hub()?.challenges,
+      !!this.auth.config().udtBrawl || !!this.hub()?.brawl,
     ),
   );
   protected readonly tradesIn = computed(() => this.hub()?.transfers.tradesIn ?? 0);

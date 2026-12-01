@@ -525,7 +525,11 @@ export class UdtNav {
     { initialValue: this.router.url },
   );
   protected readonly areas = computed(() =>
-    udtAreas(!!this.auth.config().udtLeague, !!this.auth.config().udtChallenges),
+    udtAreas(
+      !!this.auth.config().udtLeague,
+      !!this.auth.config().udtChallenges,
+      !!this.auth.config().udtBrawl,
+    ),
   );
   protected readonly area = computed(() => udtAreaOf(this.url()));
   /** The area of the page (also one hidden from the row, e.g. a league before the config knows). */

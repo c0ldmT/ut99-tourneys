@@ -15,6 +15,8 @@ import { TournamentStream } from '../core/stream';
 import { KillFeed, type FeedSection } from '../components/kill-feed';
 import { LiveBoard, type LiveSide } from '../components/live-board';
 import { MomentumChart, type RaceLine } from '../components/momentum-chart';
+import { BrawlLive } from '../components/brawl-live';
+import { brawlColor } from '../core/brawl';
 import { DamageItems, type CompareRow, type SideTotals } from '../components/damage-items';
 import { RacePanel } from '../components/race-panel';
 import { ConnectBox } from '../components/connect-box';
@@ -93,6 +95,7 @@ const SUM_KEYS = [
     LiveMap,
     ConnectBox,
     PlayerStats,
+    BrawlLive,
   ],
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -103,7 +106,7 @@ const SUM_KEYS = [
     @if (d(); as d) {
       <div class="mhead">
         <h1>
-          {{ d.matchId }}
+          {{ ffa() ? '' : d.matchId }}
           @if (d.bestOf > 1) {
             <span class="muted small">· Bo{{ d.bestOf }}</span>
           }
@@ -112,7 +115,24 @@ const SUM_KEYS = [
         <na-guide page="match" />
       </div>
 
-      <div class="versus">
+      @if (ffa()) {
+        <!-- Neuro Brawl (decision 399): the free for all's own stage, live and after the game. -->
+        <na-brawl-live
+          [field]="d.field ?? []"
+          [palette]="palette()"
+          [mode]="brawlMode()"
+          [limit]="brawlLimit()"
+          [target]="brawlTarget()"
+          [map]="current()?.game?.map ?? null"
+          [live]="!!current()?.game?.live"
+          [clock]="current()?.game?.live ? clock() : null"
+          [players]="liveState()?.players ?? null"
+          [ranking]="d.ranking ?? null"
+          [scores]="current()?.game?.scores ?? null"
+          [stats]="current()?.players ?? []"
+        />
+      }
+      <div class="versus" [style.display]="ffa() ? 'none' : null">
         @for (s of d.entrants; track s.id; let i = $index) {
           <div class="side card" [class.b]="i === 1" [class.won]="d.winnerId === s.id">
             <div class="spread">
@@ -159,7 +179,7 @@ const SUM_KEYS = [
               @if (g.map) {
                 <b>{{ g.map }}</b>
               }
-              @if (g.scores && !race()) {
+              @if (g.scores && !race() && !ffa()) {
                 · {{ g.scores[d.entrants[0]!.id] ?? 0 }} : {{ g.scores[d.entrants[1]!.id] ?? 0 }}
               }
               @if (g.endReason) {
@@ -180,7 +200,7 @@ const SUM_KEYS = [
           }
 
           @if (v.game?.live) {
-            @if (!race() && liveScore(); as ls) {
+            @if (!race() && !ffa() && liveScore(); as ls) {
               <div class="livescore card">
                 <span class="nm">{{ d.entrants[0]!.name }}</span>
                 <span class="mid">
@@ -213,7 +233,9 @@ const SUM_KEYS = [
               />
             }
             @if (liveState(); as st) {
-              <app-live-board [players]="st.players" [sides]="liveSides()" [race]="race()" />
+              @if (!ffa()) {
+                <app-live-board [players]="st.players" [sides]="liveSides()" [race]="race()" />
+              }
             }
           }
           @if (v.game && spectate() && t(); as tt) {
@@ -224,7 +246,8 @@ const SUM_KEYS = [
                 [matchId]="d.matchId"
                 [game]="v.game.game"
                 [live]="!!v.game.live"
-                [sides]="d.entrants"
+                [sides]="d.field ?? d.entrants"
+                [palette]="palette()"
                 [delaySec]="snapshot()?.delaySec ?? 0"
                 [liveState]="liveState()"
               />
@@ -264,7 +287,7 @@ const SUM_KEYS = [
             </div>
           }
 
-          @if (v.players.length) {
+          @if (v.players.length && !ffa()) {
             @if (v.game?.live) {
               <h3 class="sh">{{ 'match.statsDone' | t }}</h3>
             }
@@ -296,28 +319,30 @@ const SUM_KEYS = [
         <p class="muted">{{ 'match.notPlayed' | t }}</p>
       }
 
-      <h2 class="bets-title">{{ 'bets.title' | t }}</h2>
-      @if (bets(); as b) {
-        @if (b.state === 'open') {
-          <p class="muted small">
-            {{ 'match.betsOpen' | t }}
-            @if (t(); as t) {
-              <a [routerLink]="['/t', t.id]">{{ 'match.toBets' | t }}</a>
-            }
-          </p>
-        } @else if (b.bettors) {
-          <app-bet-columns [match]="b" [names]="names()" />
+      @if (!ffa()) {
+        <h2 class="bets-title">{{ 'bets.title' | t }}</h2>
+        @if (bets(); as b) {
+          @if (b.state === 'open') {
+            <p class="muted small">
+              {{ 'match.betsOpen' | t }}
+              @if (t(); as t) {
+                <a [routerLink]="['/t', t.id]">{{ 'match.toBets' | t }}</a>
+              }
+            </p>
+          } @else if (b.bettors) {
+            <app-bet-columns [match]="b" [names]="names()" />
+          } @else {
+            <p class="muted small">{{ 'bets.noBets' | t }}</p>
+          }
         } @else {
-          <p class="muted small">{{ 'bets.noBets' | t }}</p>
+          <p class="muted small">{{ 'match.noBetting' | t }}</p>
         }
-      } @else {
-        <p class="muted small">{{ 'match.noBetting' | t }}</p>
       }
     }
 
     <!-- Momentum, damage and items, feed: below the live board, after the statistics later. -->
     <ng-template #extras let-v let-d="d">
-      @if (chart(); as c) {
+      @if (!ffa() && chart(); as c) {
         <div class="grid2" [class.one]="!totals() && !raceCompare()">
           <div class="card">
             <div class="lc-head">
@@ -353,6 +378,7 @@ const SUM_KEYS = [
       @if (sections().length) {
         <app-kill-feed
           [sections]="sections()"
+          [palette]="palette()"
           [sideA]="d.entrants[0]!.id"
           [live]="!!v.game?.live"
           [title]="v.game?.live ? 'feed.title' : 'feed.titleDone'"
@@ -603,6 +629,21 @@ export class MatchPage {
   protected readonly raceTime = (ms: number) => raceTime(ms);
 
   protected readonly race = computed(() => this.t()?.settings.game.adapter === MH_ADAPTER);
+  /** Neuro Brawl (decision 399): a free for all of every entrant. */
+  protected readonly ffa = computed(() => !!this.d()?.field?.length);
+  protected readonly palette = computed<ReadonlyMap<string, string> | null>(() => {
+    const f = this.d()?.field;
+    return f?.length ? new Map(f.map((e, i) => [e.id, brawlColor(i)])) : null;
+  });
+  private readonly brawlRules = computed(
+    () =>
+      (this.t()?.settings.game.rules ?? {}) as { lastManStanding?: boolean; fragLimit?: number },
+  );
+  protected readonly brawlMode = computed(() =>
+    this.brawlRules().lastManStanding ? ('lms' as const) : ('dm' as const),
+  );
+  protected readonly brawlLimit = computed(() => this.brawlRules().fragLimit ?? 0);
+  protected readonly brawlTarget = computed(() => 40);
   /** Share of the side only matters with more than one player per side. */
   protected readonly showShare = computed(
     () => this.race() || (this.t()?.settings.teamSize ?? 1) > 1,

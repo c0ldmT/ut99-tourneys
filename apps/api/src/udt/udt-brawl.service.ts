@@ -1007,6 +1007,8 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
       now: this.nowIso(),
       window: this.window(c),
       targetMin: c.targetMin,
+      /** The prizes of places 1-3 in percent of the reference net worth. */
+      shares: c.prizes,
     };
     if (!c.enabled || season === null) return { ...base, brawl: null, hall: [], me: null };
     const b = this.current(season);
