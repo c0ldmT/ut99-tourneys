@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Resource plan for admins (`/admin/plan`): which server is planned when, a week at a time and eight weeks ahead, free gaps and windows free every week, conflicts, how long series, league evenings, challenges and the Neuro Brawl really take, and a new series from a free gap (decision 409).
 - Resource plan API: `GET /admin/plan`, `/admin/plan/durations`, `POST /admin/plan/fit` - placing like the server pool, lengths measured from the event log (decision 408).
 - Dream Team cups: highest skill and highest rating per bot as cup rules
 - Neuro Brawl badge in the Matches list and a volt live tile

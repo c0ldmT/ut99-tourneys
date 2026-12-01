@@ -212,6 +212,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/tournament-form').then((m) => m.TournamentFormPage),
       },
       {
+        path: 'admin/plan',
+        title: 'plan.title',
+        canActivate: [adminOnly],
+        loadComponent: () => import('./pages/admin-plan').then((m) => m.AdminPlanPage),
+      },
+      {
         path: 'admin/series',
         title: 'series.title',
         canActivate: [adminOnly],

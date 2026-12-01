@@ -1362,6 +1362,170 @@ export interface SeriesFields {
   leadMinutes: number;
 }
 
+/** Resource plan (decision 408): what runs on which server when. Times are epoch ms. */
+export interface PlanServer {
+  id: string;
+  name: string;
+  pool: boolean;
+  online: boolean;
+}
+export type PlanKind = 'tournament' | 'cup' | 'league' | 'challenge' | 'brawl';
+export type PlanSource = 'series' | 'single' | 'league' | 'challenge' | 'brawl';
+export type PlanState = 'projected' | 'planned' | 'live' | 'done';
+export interface PlanBlock {
+  key: string;
+  source: PlanSource;
+  kind: PlanKind;
+  /** Name; league blocks: evening | relegation | final. */
+  title: string;
+  ref: string | null;
+  link: string | null;
+  meta?: Record<string, unknown>;
+  server: string;
+  start: number;
+  end: number;
+  safeEnd: number;
+  estimated: boolean;
+  state: PlanState;
+  auto: boolean;
+  extra: boolean;
+}
+export interface PlanConflict {
+  key: string;
+  source: PlanSource;
+  kind: PlanKind;
+  title: string;
+  ref: string | null;
+  link: string | null;
+  start: number;
+  end: number;
+  safeEnd: number;
+  reason: 'overlap' | 'noServer' | 'extraShort';
+  estimated: boolean;
+  server: string | null;
+  with: string | null;
+  withSource: PlanSource | null;
+  waitUntil: number | null;
+  missing: number;
+}
+export interface PlanGap {
+  server: string;
+  start: number;
+  end: number;
+}
+export interface PlanMark {
+  date: string;
+  kind: 'seasonStart' | 'seasonEnd' | 'final' | 'relegation';
+  season: number;
+}
+export interface PlanDay {
+  date: string;
+  weekday: number;
+  start: number;
+  end: number;
+  capacity: number[];
+  utilization: number;
+  conflicts: number;
+  marks: PlanMark[];
+}
+export interface PlanWindow {
+  kind: 'challenge' | 'brawl';
+  date: string;
+  from: string;
+  to: string;
+  servers: number | null;
+}
+export interface PlanRegular {
+  weekday: number;
+  server: string;
+  from: number;
+  to: number;
+  weeks: number;
+}
+export interface PlanWeek {
+  monday: string;
+  days: { date: string; utilization: number; conflicts: number }[];
+  utilization: number;
+  conflicts: number;
+  marks: PlanMark[];
+}
+export interface PlanView {
+  timeZone: string;
+  today: string;
+  now: number;
+  monday: string;
+  current: string;
+  range: { back: number; ahead: number };
+  servers: PlanServer[];
+  days: PlanDay[];
+  blocks: PlanBlock[];
+  conflicts: PlanConflict[];
+  gaps: PlanGap[];
+  windows: PlanWindow[];
+  outlook: PlanWeek[];
+  regular: PlanRegular[];
+  kpis: { utilization: number; freeWindows: number; conflicts: number; extraShort: number };
+  /** Every series with the length the plan gives it (templates of a new series). */
+  series: {
+    id: string;
+    name: string;
+    active: boolean;
+    kind: PlanKind;
+    agentId: string;
+    serverAuto: boolean;
+    parallel: number;
+    avgMs: number;
+    safeMs: number;
+    estimated: boolean;
+  }[];
+}
+export interface PlanDurationGroup {
+  key: string;
+  source: PlanSource;
+  kind: PlanKind;
+  title: string | null;
+  seriesId: string | null;
+  active: boolean;
+  format: {
+    game: 'dm' | 'mh';
+    teamSize: number;
+    size: number;
+    format: string;
+    bestOf: number;
+  } | null;
+  n: number;
+  avgMs: number;
+  medianMs: number;
+  p10Ms: number;
+  p90Ms: number;
+  lateMs: number;
+  estimateMs: number | null;
+}
+export interface PlanDurations {
+  range: 'season' | 'weeks' | 'all';
+  from: string;
+  groups: PlanDurationGroup[];
+  modes: {
+    key: string;
+    game: 'dm' | 'mh';
+    teamSize: number;
+    games: number;
+    gameMs: number;
+    breakMs: number;
+  }[];
+}
+export interface PlanFit {
+  starts: {
+    at: number;
+    ok: boolean;
+    server: string | null;
+    with: string | null;
+    extraFree: number;
+  }[];
+  fits: number;
+  fullyFits: number;
+}
+
 export interface SeriesView extends SeriesFields {
   id: string;
   active: boolean;

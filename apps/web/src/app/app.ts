@@ -144,6 +144,7 @@ import { DtWelcome, DtWelcomeState } from './components/dt-welcome';
                   <a routerLink="/admin/series" routerLinkActive="active">{{
                     'series.title' | t
                   }}</a>
+                  <a routerLink="/admin/plan" routerLinkActive="active">{{ 'plan.title' | t }}</a>
                   <a routerLink="/admin/bots" routerLinkActive="active">{{ 'nav.bots' | t }}</a>
                   <a routerLink="/admin/users" routerLinkActive="active">{{ 'nav.users' | t }}</a>
                   <a routerLink="/admin/settings" routerLinkActive="active">{{

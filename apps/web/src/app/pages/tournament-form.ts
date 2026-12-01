@@ -1771,6 +1771,18 @@ export class TournamentFormPage {
   /** ?mode=series: a new series; ?from=<tournament id>: prefilled from that tournament. */
   readonly mode = input<string | undefined>(undefined);
   readonly from = input<string | undefined>(undefined);
+  /**
+   * A new series from the resource plan (decision 408): ?copy=<series id> copies a series'
+   * settings; planDays (ISO weekdays "3,5"), planTime, planAgent, planAuto (1/0) and planWeeks
+   * set its schedule and server, planParallel its servers at once.
+   */
+  readonly copy = input<string | undefined>(undefined);
+  readonly planDays = input<string | undefined>(undefined);
+  readonly planTime = input<string | undefined>(undefined);
+  readonly planAgent = input<string | undefined>(undefined);
+  readonly planAuto = input<string | undefined>(undefined);
+  readonly planWeeks = input<string | undefined>(undefined);
+  readonly planParallel = input<string | undefined>(undefined);
   private readonly api = inject(Api);
   /** Long explanations live in the page's guide (decision 329). */
   protected readonly guides = inject(Guides);
@@ -2233,13 +2245,18 @@ export class TournamentFormPage {
         this.m.set(this.fromSeries(s));
       } else {
         const from = this.from();
-        const f = from
-          ? this.fromDetail(await this.api.tournament(from))
-          : this.defaults(agents.find((x) => x.online) ?? agents[0]);
+        const copy = this.copy();
+        const copied = copy ? (await this.api.series()).find((x) => x.id === copy) : undefined;
+        const f = copied
+          ? { ...this.fromSeries(copied), name: '' }
+          : from
+            ? this.fromDetail(await this.api.tournament(from))
+            : this.defaults(agents.find((x) => x.online) ?? agents[0]);
         if (this.mode() === 'series') this.toSeries(f);
+        this.fromPlan(f, agents);
         this.m.set(f);
         // A copy keeps its maps; a new one starts medium with every map of the server.
-        if (!from) {
+        if (!from && !copied) {
           this.mapsByHand = false;
           this.applyLength(f, 'medium');
           this.autoMaps(f);
@@ -2249,6 +2266,33 @@ export class TournamentFormPage {
     } catch {
       // the Api shows the error as a toast
     }
+  }
+
+  /** The schedule and server the resource plan passed (decision 408). */
+  private fromPlan(f: Model, agents: AgentView[]) {
+    const days = (this.planDays() ?? '')
+      .split(',')
+      .map(Number)
+      .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7);
+    if (days.length) {
+      f.repeat = days.length === 7 ? 'daily' : 'weekly';
+      f.days = days.length === 7 ? f.days : [...new Set(days)].sort();
+    }
+    const time = this.planTime();
+    if (time && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      f.timeMode = 'fixed';
+      f.times = [time];
+    }
+    const a = agents.find((x) => x.id === this.planAgent());
+    if (a) {
+      f.agentId = a.id;
+      f.profileId = a.profiles[0]?.id ?? f.profileId;
+    }
+    if (this.planAuto() === '1' || this.planAuto() === '0') f.serverAuto = this.planAuto() === '1';
+    const weeks = Number(this.planWeeks());
+    if (Number.isInteger(weeks) && weeks >= 1 && weeks <= 8) f.everyWeeks = weeks;
+    const parallel = Number(this.planParallel());
+    if (Number.isInteger(parallel) && parallel >= 1 && parallel <= 8) f.parallel = parallel;
   }
 
   private defaults(a?: AgentView): Model {

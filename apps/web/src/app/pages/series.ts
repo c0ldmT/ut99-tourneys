@@ -17,6 +17,7 @@ import type { SeriesView } from '../core/types';
     <div class="spread">
       <h1>{{ 'series.title' | t }}</h1>
       <na-guide page="series" />
+      <a class="btn" routerLink="/admin/plan">{{ 'plan.title' | t }}</a>
       <a class="btn primary" routerLink="/new" [queryParams]="{ mode: 'series' }">
         <na-icon name="plus" [size]="16" /> {{ 'series.new' | t }}
       </a>

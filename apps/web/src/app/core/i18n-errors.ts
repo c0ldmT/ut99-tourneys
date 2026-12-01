@@ -140,6 +140,9 @@ export const ERRORS_DE: Record<string, string> = {
   'at most {max} tournaments a day': 'Höchstens {max} Turniere pro Tag.',
   'no admin to create the tournament': 'Kein Admin, der das Turnier anlegen kann.',
   'series {id} not found': 'Serie {id} nicht gefunden.',
+  'server {id} not found': 'Server {id} nicht gefunden.',
+  'the plan shows {back} weeks back and {ahead} weeks ahead':
+    'Der Ressourcenplan zeigt {back} Wochen zurück und {ahead} Wochen voraus.',
   'preset not found': 'Vorlage nicht gefunden.',
   'a preset named {name} already exists': 'Es gibt schon eine Vorlage „{name}“.',
   'at most {n} presets': 'Höchstens {n} Vorlagen je Admin.',

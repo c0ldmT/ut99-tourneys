@@ -98,6 +98,9 @@ import type {
   TournamentPreset,
   TournamentPresetBody,
   SeriesView,
+  PlanDurations,
+  PlanFit,
+  PlanView,
   LookView,
   SearchResult,
   ShopView,
@@ -1032,6 +1035,20 @@ export class Api {
     this.call<SeriesView>('POST', `/series/${id}/run`, undefined, { ok: 'ok.series.run' });
   deleteSeries = (id: string) =>
     this.call<void>('DELETE', `/series/${id}`, undefined, { ok: 'ok.series.deleted' });
+  /** The resource plan (decision 408). */
+  plan = (week?: string) => this.call<PlanView>('GET', `/admin/plan${week ? `?week=${week}` : ''}`);
+  planDurations = (range: PlanDurations['range']) =>
+    this.call<PlanDurations>('GET', `/admin/plan/durations?range=${range}`, undefined, {
+      background: true,
+    });
+  planFit = (body: {
+    days: number[];
+    times: string[];
+    everyWeeks: number;
+    agentId: string | null;
+    minutes: number;
+    extra: number;
+  }) => this.call<PlanFit>('POST', '/admin/plan/fit', body, { quiet: true, read: true });
   /** The admin's own presets of the tournament form (decision 325). */
   presets = () =>
     this.call<TournamentPreset[]>('GET', '/tournament-presets', undefined, { quiet: true });

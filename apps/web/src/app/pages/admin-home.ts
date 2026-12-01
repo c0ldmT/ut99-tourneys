@@ -12,6 +12,7 @@ const PAGES = [
   { link: '/moderation', label: 'nav.moderation' },
   { link: '/admin/agents', label: 'nav.agents' },
   { link: '/admin/series', label: 'series.title' },
+  { link: '/admin/plan', label: 'plan.title' },
   { link: '/admin/bots', label: 'nav.bots' },
   { link: '/admin/users', label: 'nav.users' },
   { link: '/admin/settings', label: 'nav.settings' },

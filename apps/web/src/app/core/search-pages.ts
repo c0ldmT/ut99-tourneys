@@ -51,6 +51,7 @@ export function searchPages(o: {
       { label: 'nav.new', group: admin, link: '/new' },
       { label: 'nav.agents', group: admin, link: '/admin/agents' },
       { label: 'series.title', group: admin, link: '/admin/series' },
+      { label: 'plan.title', group: admin, link: '/admin/plan' },
       { label: 'nav.bots', group: admin, link: '/admin/bots' },
       { label: 'nav.users', group: admin, link: '/admin/users' },
       { label: 'nav.settings', group: admin, link: '/admin/settings' },

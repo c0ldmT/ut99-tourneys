@@ -283,6 +283,14 @@ export const GUIDES = {
       { id: 'names', title: 'guide.series.mNames', paras: [p('series.nameHint')] },
     ],
   },
+  plan: {
+    ...base('plan', 'admin', 4, 4),
+    more: [
+      { id: 'lengths', title: 'guide.plan.mLengths', paras: [p('guide.plan.lengths')] },
+      { id: 'pool', title: 'guide.plan.mPool', paras: [p('guide.plan.pool')] },
+      { id: 'windows', title: 'guide.plan.mWindows', paras: [p('guide.plan.windows')] },
+    ],
+  },
   servers: {
     ...base('servers', 'admin', 4, 4, 'agents.intro'),
     more: [
