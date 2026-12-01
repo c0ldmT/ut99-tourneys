@@ -113,6 +113,7 @@ export interface TraitDrop {
                 <udt-card
                   [bot]="card(b)"
                   [small]="true"
+                  fill
                   [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
                   [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
                   (pointsClick)="open.emit(b.botId)"
@@ -170,6 +171,7 @@ export interface TraitDrop {
                 <udt-card
                   [bot]="card(b)"
                   [small]="true"
+                  fill
                   [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
                   [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
                   (pointsClick)="open.emit(b.botId)"
@@ -288,6 +290,7 @@ export interface TraitDrop {
                     class="full"
                     [bot]="card(b)"
                     [small]="true"
+                    fill
                     [note]="placeLabel(b.botId)"
                     [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
                     [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
@@ -429,7 +432,7 @@ export interface TraitDrop {
       display: flex;
       flex-wrap: wrap;
       gap: 16px;
-      align-items: center;
+      align-items: stretch;
       justify-content: center;
       padding: 10px;
       border: 1px solid var(--border);
@@ -458,6 +461,14 @@ export interface TraitDrop {
       touch-action: manipulation;
       border-radius: var(--radius-lg);
       transition: transform 0.12s;
+      /* As tall as the place: cards of one row line up (traits, prestige, POT). */
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .dcard > udt-card {
+      display: block;
+      flex: 1 1 auto;
     }
     .dcard.sel {
       transform: translateY(-6px);
@@ -565,8 +576,11 @@ export interface TraitDrop {
     .mini {
       display: none;
     }
+    .benchrow > .kpi {
+      align-self: center;
+    }
     @media (max-width: 560px) {
-      .full {
+      .dcard > .full {
         display: none;
       }
       .mini {
