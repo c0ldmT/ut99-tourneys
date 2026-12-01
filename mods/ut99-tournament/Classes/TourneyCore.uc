@@ -17,8 +17,8 @@
 //=============================================================================
 class TourneyCore extends Info;
 
-const MOD_VERSION = "0.30.0";
-const MAXBOTS = 10;
+const MOD_VERSION = "0.31.0";
+const MAXBOTS = 32;   // 0.31.0: a Neuro Brawl has up to 32 bots (was 10)
 const MAXSAVED = 16;
 const PROTOCOL_VERSION = 1;
 const MAXACL = 64;
@@ -26,7 +26,7 @@ const MAXTRACK = 64;
 const MAXST = 32;   // players and bots with statistics per game
 const MAXW = 8;     // weapons per player
 const MAXU = 6;     // damage types of suicides per player (mod 0.19.0)
-const MAXCFG = 16;  // website bots with a configuration
+const MAXCFG = 32;  // website bots with a configuration (0.31.0: 32, was 16)
 const MAXSAY = 192; // their chat lines
 const MAXRIV = 96;  // their rivals
 const MAXDED = 64;  // dedications of the players (Neuro shop)
@@ -53,17 +53,21 @@ var string NameA, NameB;
 var int MatchFragLimit, MatchTimeLimit;
 var int TeamSize;                  // players per side: 1 = one on one, else team deathmatch
 var int MatchFF;                   // team games: friendly fire in percent
+var bool bFfa;                     // 0.31.0 Neuro Brawl: free for all, every bot its own side 0..31
+var int OutPlace[32];              // 0.31.0 last man standing: the place of a side that is out (0 = in)
+var int FfaSide[32];               // 0.31.0: the final standing of a free for all (sides), FfaN of them
+var int FfaN;
 // Bots of the match: 1v1 the bot side, team games the bots of both teams (also stand-ins).
-var string BotName[10];
-var int BotSkill[10];
-var string BotCls[10];
-var byte BotSide[10];              // 0 = side a, 1 = side b
-var Bot BotPawn[10];
+var string BotName[32];
+var int BotSkill[32];
+var string BotCls[32];
+var byte BotSide[32];              // 0 = side a, 1 = side b
+var Bot BotPawn[32];
 var int BotCount;
 // The list before the last "match" line: its bots are taken over by the new list.
-var string OldBotName[10];
-var Bot OldBotPawn[10];
-var byte OldBotSide[10];
+var string OldBotName[32];
+var Bot OldBotPawn[32];
+var byte OldBotSide[32];
 var int OldBotCount;
 var bool bTeamReadyA, bTeamReadyB; // team games: the bridge declared the side ready
 var string AclTok[64], AclName[64], AclRole[64];
@@ -99,7 +103,7 @@ var string SavedKey[16];           // 1v1: the side (a/b), team games: the playe
 var float SavedScore[16], SavedDeaths[16];
 var string PendingAddr;
 var string PendingEnd;
-var string PendingStat[600];       // statistics lines of the end, sent again with PendingEnd (600 since 0.20.0)
+var string PendingStat[1024];      // statistics lines of the end, sent again with PendingEnd (0.31.0: 1024 for 32 bots)
 var int PendingStatCount;
 var bool bTokenFromAddress;
 var float ReleaseAt; // see ReleaseScoreboards
@@ -160,105 +164,105 @@ var int MsTake[32], MsWait[32], MsQuick[32]; // power items taken, seconds they 
 
 // Website bots (bridge lines bcfg/btr/bpers/bsay/brv, sent before their "bot" line): look, play
 // style, chat lines and rivals by name in the game. Bots without these lines use the ini.
-var string CfgName[16], CfgSkin[16], CfgFace[16], CfgVoice[16], CfgWeapon[16];
-var float CfgAcc[16], CfgAlert[16], CfgStyle[16], CfgCamp[16], CfgStrafe[16];
-var byte CfgJump[16];
-var byte CfgTraits[16];            // 1 = a btr line came (else the play style stays as spawned)
-var int CfgTalk[16];               // chance to say something, percent
-var float CfgSayAt[16];            // no line before this time (per bot cooldown)
-var byte CfgStarted[16];           // 1 = had its chance for a start line
-var byte CfgBet[16];               // latest bet with Neuro: 0 none, 1 won, 2 lost (bbet)
-var int CfgBetAmt[16];             // Neuro won or lost
-var string CfgBetPick[16];         // whom the bot backed
+var string CfgName[32], CfgSkin[32], CfgFace[32], CfgVoice[32], CfgWeapon[32];
+var float CfgAcc[32], CfgAlert[32], CfgStyle[32], CfgCamp[32], CfgStrafe[32];
+var byte CfgJump[32];
+var byte CfgTraits[32];            // 1 = a btr line came (else the play style stays as spawned)
+var int CfgTalk[32];               // chance to say something, percent
+var float CfgSayAt[32];            // no line before this time (per bot cooldown)
+var byte CfgStarted[32];           // 1 = had its chance for a start line
+var byte CfgBet[32];               // latest bet with Neuro: 0 none, 1 won, 2 lost (bbet)
+var int CfgBetAmt[32];             // Neuro won or lost
+var string CfgBetPick[32];         // whom the bot backed
 var int CfgCount;
-var int CfgBody[16];               // Dream Team game traits (btrt): 1 start armour, 2 thick skin,
+var int CfgBody[32];               // Dream Team game traits (btrt): 1 start armour, 2 thick skin,
                                    // 4 adrenaline, 8 glass cannon, 16 vampire, 32 phoenix
-var byte CfgPhoenix[16];           // 1 = the phoenix was used this game
-var float CfgAdrUntil[16];         // adrenaline: faster until then (0 = not boosted)
-var float CfgAdrSpeed[16];         // the ground speed before the boost
-var int CfgBeh[16];                // behaviour traits (btrt, mod 0.10.0): 1 vulture, 2 kamikaze,
+var byte CfgPhoenix[32];           // 1 = the phoenix was used this game
+var float CfgAdrUntil[32];         // adrenaline: faster until then (0 = not boosted)
+var float CfgAdrSpeed[32];         // the ground speed before the boost
+var int CfgBeh[32];                // behaviour traits (btrt, mod 0.10.0): 1 vulture, 2 kamikaze,
                                    // 4 berserker, 8 revenant, 16 bounty hunter
-var byte CfgAggr[16];              // 1 = the hurt bot's aggressiveness was changed by a trait
-var int CfgVal[16];                // values traits as curve edges (btrt, mod 0.14.0): 1 steady
+var byte CfgAggr[32];              // 1 = the hurt bot's aggressiveness was changed by a trait
+var int CfgVal[32];                // values traits as curve edges (btrt, mod 0.14.0): 1 steady
                                    // hand, 2 watchdog, 4 side-stepper, 8 patient hunter, 16
                                    // eagle eye, 32 all-rounder, 0.15.0: 64 daredevil, 128
                                    // bouncer (TourneySkillCurve.SetEdges)
-var string CfgAvenge[16];          // revenant: its last killer
+var string CfgAvenge[32];          // revenant: its last killer
                                    // mod 0.11.0: 32 sniper's nest, 64 team player, 128 shuffle
                                    // dancer, 256 item controller
-var NavigationPoint CfgNest[16];   // sniper's nest: the nest it heads for
-var NavigationPoint CfgLastNest[16];
-var float CfgNestUntil[16];        // gives up the way there then
-var float CfgNestNext[16];         // no new nest before then
-var float CfgNestHit[16];          // mod 0.19.2: hit on the way to or in its nest (then)
-var float CfgNestCamp[16];         // mod 0.19.2: camps in the nest it reached until then
-var float CfgDanceNext[16];        // shuffle dancer: next dodge not before then
-var byte CfgDanceSide[16];
-var Inventory CfgItem[16];         // item controller: the item it heads for or waits at
+var NavigationPoint CfgNest[32];   // sniper's nest: the nest it heads for
+var NavigationPoint CfgLastNest[32];
+var float CfgNestUntil[32];        // gives up the way there then
+var float CfgNestNext[32];         // no new nest before then
+var float CfgNestHit[32];          // mod 0.19.2: hit on the way to or in its nest (then)
+var float CfgNestCamp[32];         // mod 0.19.2: camps in the nest it reached until then
+var float CfgDanceNext[32];        // shuffle dancer: next dodge not before then
+var byte CfgDanceSide[32];
+var Inventory CfgItem[32];         // item controller: the item it heads for or waits at
 // Mod 0.17.0: trait log; mod 0.18.0: per bot configuration c up to 8 game traits in slots
 // c * 8 + s (TrId: the trait, see TrCode): whether an episode runs, since when, the counters.
-var byte TrId[128];
-var int CfgTrN[16];
-var byte TrOn[128];
-var float TrSince[128], TrSec[128];
-var int TrAct[128], TrKills[128], TrDeaths[128], TrVal[128], TrVal2[128], TrEpK[128];
-var int TrStartSec[128];           // game second the episode began (StGameSec, pauses excluded)
-var float TrLast[128];             // last time the condition held (traits that flicker end 3 s later)
+var byte TrId[256];
+var int CfgTrN[32];
+var byte TrOn[256];
+var float TrSince[256], TrSec[256];
+var int TrAct[256], TrKills[256], TrDeaths[256], TrVal[256], TrVal2[256], TrEpK[256];
+var int TrStartSec[256];           // game second the episode began (StGameSec, pauses excluded)
+var float TrLast[256];             // last time the condition held (traits that flicker end 3 s later)
 var bool bTrFinal;                 // SendTraitStats runs: "tv" lines are kept for a resend
 var name TrKillDmg;                // damage type of the kill GameTraitKill looks at
 // Mod 0.18.0 (catalogue v2, decision 242): per bot configuration.
-var float CfgHitAt[16];            // regeneration: last hit taken
-var byte CfgSwUsed[16];            // second wind: used in this life, running until
-var float CfgSwUntil[16];
-var int CfgOlKills[16];            // overload: kills in this life
-var byte CfgDrUsed[16];            // deemer dream: the redeemer was given this game
-var byte CfgRwUsed[16];            // rewind: used this game, pending for the next spawn
-var byte CfgRwPend[16];
-var vector CfgRwLoc[16];
-var float CfgRwAt[16];
-var float CfgCaUntil[16];          // counter-attacker: more aggressive until then
-var float CfgMwHitAt[16];          // monster whisperer: it last hurt a monster then
-var float CfgWnNext[16];           // warden: next taunt not before then
-var vector CfgSvLoc[16];           // scavenger: where its victim died, until when it looks there
-var float CfgSvUntil[16];
-var Actor CfgGoal[16];             // scavenger / health hound: the item it heads for
-var float CfgGoalUntil[16];
-var float CfgGoalNext[16];
-var Weapon CfgAmmoW[16];           // ammo hoarder: the weapon held at the last tick, its ammo
-var int CfgAmmoN[16];
-var float CfgRunAim[16];           // cold blood / weapon master: the run-time aim edge set
-var float CfgPhxAt[16];            // phoenix: when it rose
-var int CfgFocus[16];              // mod 0.17.0: Monster Hunt focus of its manager, -2 hunter .. 2 sprinter
+var float CfgHitAt[32];            // regeneration: last hit taken
+var byte CfgSwUsed[32];            // second wind: used in this life, running until
+var float CfgSwUntil[32];
+var int CfgOlKills[32];            // overload: kills in this life
+var byte CfgDrUsed[32];            // deemer dream: the redeemer was given this game
+var byte CfgRwUsed[32];            // rewind: used this game, pending for the next spawn
+var byte CfgRwPend[32];
+var vector CfgRwLoc[32];
+var float CfgRwAt[32];
+var float CfgCaUntil[32];          // counter-attacker: more aggressive until then
+var float CfgMwHitAt[32];          // monster whisperer: it last hurt a monster then
+var float CfgWnNext[32];           // warden: next taunt not before then
+var vector CfgSvLoc[32];           // scavenger: where its victim died, until when it looks there
+var float CfgSvUntil[32];
+var Actor CfgGoal[32];             // scavenger / health hound: the item it heads for
+var float CfgGoalUntil[32];
+var float CfgGoalNext[32];
+var Weapon CfgAmmoW[32];           // ammo hoarder: the weapon held at the last tick, its ammo
+var int CfgAmmoN[32];
+var float CfgRunAim[32];           // cold blood / weapon master: the run-time aim edge set
+var float CfgPhxAt[32];            // phoenix: when it rose
+var int CfgFocus[32];              // mod 0.17.0: Monster Hunt focus of its manager, -2 hunter .. 2 sprinter
 // Mod 0.20.0: prestige points of a website bot (bprs): 9 per configuration (c * 9 + k, k in the
 // order aim, react, dodge, view, tough, fire, armour, sprint, ammo), 0..3 each, and their sum.
-var byte CfgPr[144];
-var int CfgPrSum[16];
+var byte CfgPr[288];
+var int CfgPrSum[32];
 // Mod 0.21.0: the signature of a library bot (bsig, decision 272): code 1 weapon, 2 marksman,
 // 3 streak, 4 multi, 5 tough, 6 opener, 7 home (0: none), its level (1, 2), the weapon class
 // name or the map, and when the bot last spawned (opener).
-var byte CfgSig[16];
-var byte CfgSigLv[16];
-var string CfgSigW[16];
-var string CfgSigMap[16];
-var float CfgSpawnAt[16];
-var float CfgItemUntil[16];
-var float CfgItemNext[16];
+var byte CfgSig[32];
+var byte CfgSigLv[32];
+var string CfgSigW[32];
+var string CfgSigMap[32];
+var float CfgSpawnAt[32];
+var float CfgItemUntil[32];
+var float CfgItemNext[32];
 // Mod 0.22.0 (decision 276, Season 3 P5 wave 1): per bot configuration.
-var int CfgMoKills[16];            // momentum: kills in this life (at most 3 count)
-var float CfgQdUntil[16];          // quick draw: its window runs until then (kills in it count)
-var byte CfgGoalKind[16];          // the goal errand (CfgGoal): 1 scavenger, 2 health hound, 3 quartermaster
-var byte CfgClBehind[16];          // clutch: its side was behind at the last tick
-var byte CfgArNext[16];            // arsenal: 0 flak cannon, 1 rocket launcher at the next spawn
-var byte CfgArGiven[16];           // arsenal: the spawn weapon came in this life
-var byte CfgArUsed[16];            // arsenal: the refill was used in this life
-var Weapon CfgArW[16];             // arsenal: the weapon in hand at the last tick
-var class<Weapon> CfgArClass[16];  // arsenal: the spawn weapon of this life (kills with it count)
-var float CfgFhAt[16];             // fast hands: its last early switch (kills within 3 s count)
+var int CfgMoKills[32];            // momentum: kills in this life (at most 3 count)
+var float CfgQdUntil[32];          // quick draw: its window runs until then (kills in it count)
+var byte CfgGoalKind[32];          // the goal errand (CfgGoal): 1 scavenger, 2 health hound, 3 quartermaster
+var byte CfgClBehind[32];          // clutch: its side was behind at the last tick
+var byte CfgArNext[32];            // arsenal: 0 flak cannon, 1 rocket launcher at the next spawn
+var byte CfgArGiven[32];           // arsenal: the spawn weapon came in this life
+var byte CfgArUsed[32];            // arsenal: the refill was used in this life
+var Weapon CfgArW[32];             // arsenal: the weapon in hand at the last tick
+var class<Weapon> CfgArClass[32];  // arsenal: the spawn weapon of this life (kills with it count)
+var float CfgFhAt[32];             // fast hands: its last early switch (kills within 3 s count)
 // Mod 0.23.0 (decision 278, Season 3 P5 wave 2).
-var float CfgPsUntil[16];          // power surge: more damage until then
-var float CfgLsUntil[16];          // last stand: running until then
-var byte CfgLsUsed[16];            // last stand: used in this life
-var byte CfgEaOn[16];              // escape artist: on the retreat below 40 health (last tick)
+var float CfgPsUntil[32];          // power surge: more damage until then
+var float CfgLsUntil[32];          // last stand: running until then
+var byte CfgLsUsed[32];            // last stand: used in this life
+var byte CfgEaOn[32];              // escape artist: on the retreat below 40 health (last tick)
 var byte FfTeam[4];                // focus fire: the team has a living focus fire bot (its configuration)
 var int FfCfg[4];
 var Pawn FfVictim[32];             // focus fire: recent hits of focus fire teams (victim, by, team, when)
@@ -526,6 +530,7 @@ function HandleBridgeMessage(TourneyMsg M)
 				PendingStatCount = 0;
 				bTeamReadyA = false;
 				bTeamReadyB = false;
+				ClearOut();
 			}
 			MatchId = M.Get("mid");
 			GameNo = M.GetInt("g");
@@ -538,6 +543,7 @@ function HandleBridgeMessage(TourneyMsg M)
 			MatchTimeLimit = M.GetInt("tl");
 			TeamSize = Max(1, M.GetInt("ts"));
 			MatchFF = M.GetInt("ff");
+			bFfa = M.GetBool("ffa");
 			AiLevel = Clamp(M.GetInt("ai"), 0, 2);
 			// Skill curve: on unless the bridge sends sc=0 (bridges before 0.13.0 send nothing).
 			bSkillCurve = M.Get("sc") != "0";
@@ -741,7 +747,7 @@ function HandleBridgeMessage(TourneyMsg M)
 			Game.BroadcastMessage("Next map:" @ M.Get("map"), true, 'CriticalEvent');
 			break;
 		case "travel":
-			DoTravel(M.Get("map"), M.Get("opt"));
+			DoTravel(M.Get("map"), M.Get("opt"), M.Get("gc"));
 			break;
 		case "cd":
 			CountdownLeft = Max(1, M.GetInt("sec"));
@@ -935,6 +941,9 @@ function bool SideTaken(string SRole)
 
 function int SideIndex(string SRole)
 {
+	// 0.31.0: in a free for all the bridge numbers the sides (bots only)
+	if (bFfa)
+		return Clamp(int(SRole), 0, 31);
 	if (SRole == "b")
 		return 1;
 	return 0;
@@ -942,6 +951,8 @@ function int SideIndex(string SRole)
 
 function string SideRole(int Side)
 {
+	if (bFfa)
+		return string(Side);
 	if (Side == 1)
 		return "b";
 	return "a";
@@ -1249,6 +1260,11 @@ function ApplyMatchRules()
 	}
 	if (Game.GameReplicationInfo != None)
 		Game.GameReplicationInfo.RemainingTime = Game.RemainingTime;
+	// 0.31.0: last man standing reads its lives from the frag limit only in InitGame
+	if (LastManStanding(Game) != None)
+		LastManStanding(Game).Lives = MatchFragLimit;
+	if (LastManStanding(Game) != None && MatchFragLimit <= 0)
+		LastManStanding(Game).Lives = 10;
 }
 
 // 1v1: the bot side waits from the ready check on (team games get their bots with the countdown).
@@ -1401,7 +1417,220 @@ function SpawnBots()
 // The game's RestartPlayer asks this first.
 function bool MayRestart(Pawn aPlayer)
 {
-	return !(Bot(aPlayer) != None && (!bGameLive || bTourneyPaused || Game.bGameEnded));
+	if (Bot(aPlayer) != None && (!bGameLive || bTourneyPaused || Game.bGameEnded))
+		return false;
+	// 0.31.0: last man standing - no life left, the game's RestartPlayer makes it a ghost
+	if (bGameLive && LastManStanding(Game) != None && aPlayer.PlayerReplicationInfo != None
+		&& aPlayer.PlayerReplicationInfo.Score < 1)
+		MarkOut(aPlayer);
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Neuro Brawl (mod 0.31.0): free for all and last man standing
+
+function ClearOut()
+{
+	local int i;
+	for (i = 0; i < 32; i++)
+		OutPlace[i] = 0;
+	FfaN = 0;
+}
+
+// Last man standing: every bot starts the game with all its lives.
+function StartLives()
+{
+	local Pawn P;
+	local int L;
+
+	L = LastManStanding(Game).Lives;
+	for (P = Level.PawnList; P != None; P = P.NextPawn)
+		if (P.bIsPlayer && P.PlayerReplicationInfo != None && !P.PlayerReplicationInfo.bIsSpectator)
+			P.PlayerReplicationInfo.Score = L;
+}
+
+// Sides still in the game (a life left), not counting Skip.
+function int SidesIn(Pawn Skip)
+{
+	local Pawn P;
+	local int N;
+	for (P = Level.PawnList; P != None; P = P.NextPawn)
+		if (P != Skip && P.bIsPlayer && P.PlayerReplicationInfo != None
+			&& !P.PlayerReplicationInfo.bIsSpectator && P.PlayerReplicationInfo.Score >= 1)
+			N++;
+	return N;
+}
+
+// A bot lost its last life: its place is the number of those still in plus one. Line "lo".
+function MarkOut(Pawn P)
+{
+	local int s, i;
+
+	if (!bGameLive || bEndReported)
+		return;
+	s = StatSide(P);
+	if (s < 0 || s > 31 || OutPlace[s] != 0)
+		return;
+	OutPlace[s] = SidesIn(P) + 1;
+	i = StatIndex(P, true);
+	if (i < 0 && P.PlayerReplicationInfo != None)
+		i = StatOfBot(P.PlayerReplicationInfo.PlayerName);
+	if (i < 0)
+		return;
+	LiveHead("lo", i);
+	OutMsg.AddInt("sd", s);
+	OutMsg.AddInt("pl", OutPlace[s]);
+	Send();
+}
+
+// The statistics slot of a bot by its name (also for a ghost of last man standing), -1 if none.
+function int StatOfBot(string BName)
+{
+	local int i;
+	for (i = 0; i < StCount; i++)
+		if (StKey[i] == "" && SameBotName(StBot[i], BName))
+			return i;
+	return -1;
+}
+
+// The pawn of a free for all side (its bot), None if it is gone.
+function Pawn FfaPawn(int Side)
+{
+	local int i;
+	for (i = 0; i < BotCount; i++)
+		if (BotSide[i] == Side)
+		{
+			if (BotPawn[i] == None || BotPawn[i].bDeleteMe)
+				BotPawn[i] = FindBotPawn(BotName[i]);
+			return BotPawn[i];
+		}
+	return None;
+}
+
+// Ranking key of a side: deathmatch frags first, fewer deaths break a tie; last man standing
+// the ones still in by lives, then the one that fell last without a place yet (the last
+// kill ends the game before it respawns), then the others by their place. Kills break ties.
+function int FfaKey(int Side)
+{
+	local Pawn P;
+	local int i, Sc, K, D;
+
+	P = FfaPawn(Side);
+	if (P != None && P.PlayerReplicationInfo != None)
+	{
+		Sc = int(P.PlayerReplicationInfo.Score);
+		i = StatOfBot(P.PlayerReplicationInfo.PlayerName); // a ghost (spectator) has no StatIndex
+		if (i >= 0)
+		{
+			K = StKills[i];
+			D = StDeaths[i];
+		}
+	}
+	if (LastManStanding(Game) == None)
+		return Sc * 1000 - Min(D, 999);
+	K = Min(K, 999);
+	if (OutPlace[Side] != 0)
+		return (100 - OutPlace[Side]) * 1000 + K;
+	if (Sc < 1)
+		return 200000 + K;
+	return 300000 + Sc * 1000 + K;
+}
+
+// The end of a free for all: the standing as "rk" lines (kept with the statistics, sent again
+// with the end), then "end" with the winning side, the two best scores and why it ended.
+function ReportFfaEnd(string Reason, bool bWasOvertime)
+{
+	local int i, j, n, Best, T;
+	local int Key[32];
+	local string Why;
+	local Pawn P;
+
+	n = 0;
+	for (i = 0; i < BotCount && n < 32; i++)
+	{
+		FfaSide[n] = BotSide[i];
+		Key[n] = FfaKey(BotSide[i]);
+		n++;
+	}
+	for (i = 0; i < n - 1; i++)
+	{
+		Best = i;
+		for (j = i + 1; j < n; j++)
+			if (Key[j] > Key[Best])
+				Best = j;
+		T = FfaSide[i];
+		FfaSide[i] = FfaSide[Best];
+		FfaSide[Best] = T;
+		T = Key[i];
+		Key[i] = Key[Best];
+		Key[Best] = T;
+	}
+	FfaN = n;
+	SendStats(0, StGameSec); // before bEndReported: the last frag still counted; with the rk lines
+	bEndReported = true;
+	if (bWasOvertime)
+		Why = "sd";
+	else if (Reason ~= "timelimit")
+		Why = "time";
+	else if (Reason ~= "lastmanstanding")
+		Why = "lms";
+	else
+		Why = "frag";
+	OutMsg.Begin("end");
+	OutMsg.AddStr("mid", MatchId);
+	OutMsg.AddInt("g", GameNo);
+	OutMsg.AddInt("sa", FfaScore(0));
+	OutMsg.AddInt("sb", FfaScore(1));
+	if (n > 0)
+		OutMsg.AddStr("w", string(FfaSide[0]));
+	else
+		OutMsg.AddStr("w", "0");
+	OutMsg.AddStr("why", Why);
+	PendingEnd = OutMsg.Finish();
+	Send();
+	if (n > 0)
+		BotTalkEnd(FfaSide[0]);
+}
+
+// The score of place k (0 = first) of the final standing, 0 if there is none.
+function int FfaScore(int k)
+{
+	local Pawn P;
+	if (k >= FfaN)
+		return 0;
+	P = FfaPawn(FfaSide[k]);
+	if (P == None || P.PlayerReplicationInfo == None)
+		return 0;
+	return Max(int(P.PlayerReplicationInfo.Score), 0);
+}
+
+// The final standing as "rk" lines: "side:score" in order, 8 a line (k = line, n = sides).
+function SendRankLines()
+{
+	local int i, Line, InLine;
+	local string R;
+
+	R = "";
+	for (i = 0; i < FfaN; i++)
+	{
+		if (R != "")
+			R = R $ " ";
+		R = R $ FfaSide[i] $ ":" $ FfaScore(i);
+		InLine++;
+		if (InLine == 8 || i == FfaN - 1)
+		{
+			InLine = 0;
+			OutMsg.Begin("rk");
+			OutMsg.AddStr("mid", MatchId);
+			OutMsg.AddInt("g", GameNo);
+			OutMsg.AddInt("k", Line);
+			OutMsg.AddInt("n", FfaN);
+			OutMsg.AddStr("r", R);
+			SendStat();
+			Line++;
+			R = "";
+		}
+	}
 }
 
 
@@ -1659,6 +1888,9 @@ function StartTournamentMatch()
 	Game.CountDown = 0;
 	Game.bNetReady = false;
 	ApplyMatchRules();
+	ClearOut();
+	if (LastManStanding(Game) != None)
+		StartLives();
 	bGameLive = true;
 	bEndReported = false;
 	ResetGameTraits();
@@ -1752,7 +1984,7 @@ function byte StatSide(Pawn P)
 		return 0;
 	}
 	for (i = 0; i < BotCount; i++)
-		if (BotName[i] ~= P.PlayerReplicationInfo.PlayerName)
+		if (SameBotName(BotName[i], P.PlayerReplicationInfo.PlayerName))
 			return BotSide[i];
 	return Min(P.PlayerReplicationInfo.Team, 1);
 }
@@ -1912,6 +2144,9 @@ function string FeedName(Pawn P)
 // Side of a pawn in the kill feed: 0 = a, 1 = b, 2 = none (monster).
 function int FeedSide(Pawn P)
 {
+	// 0.31.0: a free for all numbers its sides 0..31, nobody (monster, world) is 99 there
+	if ((P == None || P.PlayerReplicationInfo == None) && bFfa)
+		return 99;
 	if (P == None || P.PlayerReplicationInfo == None)
 		return 2;
 	return StatSide(P);
@@ -2059,6 +2294,8 @@ function SendStats(int N, int Sec)
 			SendMeasures(N, i);
 	}
 	SendTraitStats(N);
+	if (bFfa && N == 0 && FfaN > 0)
+		SendRankLines();
 	OutMsg.Begin("pse");
 	OutMsg.AddStr("mid", MatchId);
 	OutMsg.AddInt("g", GameNo);
@@ -2074,7 +2311,7 @@ function SendStat()
 	local string Line;
 
 	Line = OutMsg.Finish();
-	if (PendingStatCount < 600)
+	if (PendingStatCount < 1024)
 	{
 		PendingStat[PendingStatCount] = Line;
 		PendingStatCount++;
@@ -2466,6 +2703,12 @@ function ReportEnd(string Reason, bool bWasOvertime)
 	local int A, B;
 	local string Why;
 
+	if (bFfa)
+	{
+		ReportFfaEnd(Reason, bWasOvertime);
+		return;
+	}
+
 	A = SideScore(0);
 	B = SideScore(1);
 	SendStats(0, StGameSec); // before bEndReported: the last frag still counted
@@ -2530,11 +2773,14 @@ function AbortGame(string Winner, string Why)
 }
 
 
-function DoTravel(string MapName, string Opt)
+// GC (mod 0.31.0): the game class to travel with (deathmatch <-> last man standing), else ours.
+function DoTravel(string MapName, string Opt, optional string GC)
 {
 	local string URL;
 	SaveCache();
-	URL = MapName $ "?game=" $ string(Game.Class) $ Opt;
+	if (GC == "")
+		GC = string(Game.Class);
+	URL = MapName $ "?game=" $ GC $ Opt;
 	Log("travel to" @ URL, 'UTTourney');
 	Level.ServerTravel(URL, false);
 }
@@ -2587,6 +2833,9 @@ function SetTourneyPause(bool bOn, string Why)
 	{
 		P = BotPawn[i];
 		if (P == None || P.bDeleteMe)
+			continue;
+		// 0.31.0: a ghost of last man standing stays out
+		if (LastManStanding(Game) != None && P.PlayerReplicationInfo != None && P.PlayerReplicationInfo.Score < 1)
 			continue;
 		if (bOn)
 			P.GotoState('Dying', 'WaitingForStart');
@@ -5170,6 +5419,9 @@ function SaveCache()
 	if (bSkillCurve)
 		class'TournamentConfig'.default.CachedSkillCurve = 1;
 	class'TournamentConfig'.default.CachedBotCount = BotCount;
+	class'TournamentConfig'.default.CachedFfa = 0;
+	if (bFfa)
+		class'TournamentConfig'.default.CachedFfa = 1;
 	for (i = 0; i < MAXBOTS; i++)
 	{
 		class'TournamentConfig'.default.CachedBotName[i] = BotName[i];
@@ -5201,6 +5453,7 @@ function LoadCache()
 	MatchFF = class'TournamentConfig'.default.CachedFF;
 	bSkillCurve = class'TournamentConfig'.default.CachedSkillCurve != 0;
 	BotCount = Clamp(class'TournamentConfig'.default.CachedBotCount, 0, MAXBOTS);
+	bFfa = class'TournamentConfig'.default.CachedFfa != 0;
 	for (i = 0; i < BotCount; i++)
 	{
 		BotName[i] = class'TournamentConfig'.default.CachedBotName[i];
@@ -5525,7 +5778,7 @@ function ResetGameTraits()
 		FfTeam[c] = 0;
 	for (c = 0; c < 32; c++)
 		FfVictim[c] = None;
-	for (c = 0; c < 128; c++)
+	for (c = 0; c < 256; c++)
 	{
 		TrOn[c] = 0;
 		TrSince[c] = 0;

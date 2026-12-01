@@ -32,10 +32,11 @@ var config int CachedFF;
 var config byte CachedSkillCurve;                 // 1 = bots on the skill curve (mod 0.13.0)
 // Bots of the match (1v1: the bot side; team games: the bots of both teams).
 var config int CachedBotCount;
-var config string CachedBotName[10];
-var config int CachedBotSkill[10];
-var config string CachedBotCls[10];
-var config byte CachedBotSide[10];
+var config string CachedBotName[32];
+var config int CachedBotSkill[32];
+var config string CachedBotCls[32];
+var config byte CachedBotSide[32];
+var config byte CachedFfa;                         // 1 = a free for all (mod 0.31.0)
 // Monster Hunt settings for the next level (-1 = not known yet, keep Monster Hunt's own).
 var config int CachedLives;
 var config int CachedMonsterSkill;

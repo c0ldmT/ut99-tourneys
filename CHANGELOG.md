@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Mod 0.31.0: free for all of up to 32 bots (Neuro Brawl) with lines rk (final standing) and lo (out in last man standing), game type TournamentLMS (decision 396).
 - Neuro Brawl rules: the week's size, mode, start and map, lives or frag limit for about 40 minutes (calibrated by the brawls played), prizes for the three best managers with a wealth brake (decision 395).
 - Dream Team cups: a direct message after the draw of a cup with more players than places - in, or not drawn this time (decision 394).
 - Dream Team cups: the standing in cups with more players than places (cups page, tournament page with a next-in-line line, Matches list), not drawn on drawn cups, the rules behind a ? and in the cups guide, entries for places on the hub card, a settings switch for the fair draw (decision 393).

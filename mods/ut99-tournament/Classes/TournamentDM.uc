@@ -137,6 +137,15 @@ function float GameThreatAdd(Bot aBot, Pawn Other)
 	return F;
 }
 
+// Neuro Brawl (mod 0.31.0): with up to 32 bots UT would wait NumBots x FRand() seconds before a
+// bot respawns; a free for all waits at most 2 s. Other games as before.
+function float SpawnWait(Bot B)
+{
+	if (Core != None && Core.bFfa)
+		return FMin(Super.SpawnWait(B), 2.0);
+	return Super.SpawnWait(B);
+}
+
 // Never restart or rotate maps on our own: the bridge sends the next map.
 function RestartGame()
 {

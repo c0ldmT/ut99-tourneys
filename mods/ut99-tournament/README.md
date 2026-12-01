@@ -228,6 +228,11 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 > back (real time; 0 there, -1 gone for good), and every 5 s those that are away again. The website fades taken items
 > in 2D (power items with a ring and the seconds until they are back), hides them in 3D, where the items now show with
 > UT's pickup meshes.
+> Mod 0.31.0: Neuro Brawl (decision 396) - a free for all of up to 32 bots (the `match` line's `ffa`, every bot its own
+> numbered side; 32 bots and 32 bot configurations instead of 10 and 16) and the game type `TournamentLMS` (last man
+> standing: the frag limit is the lives; `travel` carries the game class `gc`). Lines `rk` (final standing) and `lo` (a
+> bot is out). Build the Monster Hunt
+> package again (the core changed).
 
 > Mod 0.28.1: monsters with a look of their own on the live map (decision 367) - a monster the mapper gave its own skin,
 > size or mesh (like a boss three times as big) gets an `ml` line of its own with `l` (1-31), and its `mp` lines carry
@@ -256,6 +261,7 @@ UnrealScript package for UT99 469f. It turns a dedicated server into a tournamen
 | `TournamentDM` | Game type (extends `Botpack.DeathMatchPlus`), 1v1: spawns the core and forwards the engine events (login, logout, timer, end of game) |
 | `TourneyCoreTDM` | Core for team games: puts players and bots into the red/blue team, team scores |
 | `TournamentTDM` | Team deathmatch (extends `TournamentDM`): red = side a, blue = side b; team scores, friendly fire, team skins, end of game and bot attitude taken over from `TeamGamePlus`; teams come from the access list |
+| `TournamentLMS` | Mod 0.31.0, last man standing for the Neuro Brawl (extends `Botpack.LastManStanding`): forwards like `TournamentDM`, its own end check (no aggressiveness boost at each kill, ends only while the tournament game is live) |
 | `TourneyCoreMH` (package `UTTourneyMH_v1`) | Core for the Monster Hunt time race: the running team are the hunters, run clock without pauses, deaths of the team (bots included), time limit, `rp`/`runend` to the bridge, race state for the HUD |
 | `TourneyMHBotExtension` (package `UTTourneyMH_v1`) | Monster Hunt's bot extension with the bot AI enhancements that fix bot behaviour in Monster Hunt (sorted waypoints, jump routes, movers, closed doors, unstick); always on |
 | `TournamentMH` (package `UTTourneyMH_v1`) | Game type (extends `MonsterHunt.MonsterHunt`, Monster Hunt 613): spawns the core and forwards the engine events like `TournamentDM`; hunters only, counts deaths (`Killed`) |
@@ -461,6 +467,7 @@ the test quicker. "You + bot" against a bot team is enough.
 | 82 | **Monsters with their own look on the live map** (mod 0.28.1, experimental) | Mod 0.28.1 built, bridge and website updated, live map on. 1) MH-Canyon (Icy Canyon) in 3D: the boss Ice Skaarj (`IceSkaarj9`) three times as big and with its watery skin (`Liquids.liquid4`) like in the game, the other Ice Skaarj normal; the flies (`DrawScale` 2) bigger than usual. 2) A map without such monsters: all monsters as before. 3) Watching for more than 30 s and coming in late: the looks stay the same. 4) Logs without `line too long` or `Accessed None` |
 | 83 | **Hits on the live map** (mod 0.29.0, experimental) | Mod 0.29.0 built, bridge and website updated, live map on. 1) Bot game in 2D and 3D: a bot that is hit shows the damage as a number rising over its name (big hits from 50 on red), in 2D a skull where it died, in 3D it bursts into gibs with blood. 2) A health pack or armour picked up: no number. 3) After the game the replay shows the numbers too. 4) Logs without `line too long` or `Accessed None` |
 | 84 | **Items on the live map** (mod 0.30.0, experimental) | Mod 0.30.0 built, bridge and website updated, live map on. 1) Bot game on a map with power items (e.g. Deck16][: amp, belt, armour, keg) in 2D: an item a bot picks up turns pale; the amp, belt, armour and keg get a ring that runs out and the seconds until they are back (amp 120, belt 60, keg 100, armour 30 at normal speed); it is solid again when it respawns in the game. Weapons with weapon stay stay solid. 2) 3D: the items lie on the map with UT's models and turn; a taken one is gone until it is back, power items show the seconds over their place. 3) Open the match page in the middle of a game: items away show within 5 s. 4) After the game the replay shows them going away and coming back (also when seeking). 5) Monster Hunt: items as above. 6) Logs without `line too long` or `Accessed None` from TourneyTracker; the CPU about as before |
+| 85 | **Neuro Brawl: free for all and last man standing** (mod 0.31.0) | Mod 0.31.0 built (main and Monster Hunt package), bridge and website updated, a Neuro Brawl started from the admin (test). 1) Deathmatch with 12-16 bots: all spawn, each fights everyone, the game ends at the frag limit; the website shows the standing of all bots, kills in the feed with the right names. 2) Last man standing (`TournamentLMS`): every bot spawns with all weapons and armour, no pickups lie on the map, the scoreboard shows lives; a bot without lives stays out (ghost), the website shows it out with its place; the last one standing ends the game. 3) Bots do not get wild over time (no aggressiveness boost). 4) The result on the website lists all places. 5) Logs without `Accessed None`, `line too long` or `too many configured bots` |
 
 ## SmartStockBots (optional)
 
