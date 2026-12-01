@@ -1393,7 +1393,14 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
         mode: b.mode as BrawlMode,
         size: b.size,
         tournamentId: b.tournamentId,
+        agentId: b.agentId,
+        endsAt: b.endsAt,
       }));
+  }
+
+  /** On (the resource plan shows its window in weeks without a brawl yet). */
+  enabled(): boolean {
+    return this.cfg().enabled && this.udt.seasonNumber() !== null;
   }
 
   // ------------------------------------------------------------------------------------------

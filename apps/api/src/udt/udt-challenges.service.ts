@@ -1719,6 +1719,40 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
    * the first start, the last end, the games, whether the manager's team plays (first own game
    * and opponent), whether a Monster Hunt showcase is on, and the state.
    */
+  /**
+   * The resource plan (decision 408): booked challenges with their server in [from, to) (ms),
+   * and the window challenges can be booked in (weekdays 0 = Monday, servers at once).
+   */
+  planned(from: number, to: number) {
+    if (!this.visible()) return [];
+    const name = (user: string | null, season: number) =>
+      (user && this.udt.team(user, season)?.name) || '?';
+    return this.db
+      .select()
+      .from(udtChallenges)
+      .where(inArray(udtChallenges.status, ['accepted', 'locked', 'played']))
+      .all()
+      .filter((c) => Date.parse(c.scheduledAt) < to && Date.parse(c.endsAt) > from)
+      .map((c) => ({
+        id: c.id,
+        agentId: c.agentId,
+        start: Date.parse(c.scheduledAt),
+        end: Date.parse(c.endsAt),
+        status: c.status,
+        title: `${name(c.fromUser, c.season)} vs ${name(c.toUser, c.season)}`,
+        mode: c.mode,
+        teamSize: c.teamSize,
+        bestOf: c.bestOf,
+        tournamentId: c.tournamentId,
+      }));
+  }
+
+  planWindow(): { days: number[]; from: string; to: string; servers: number } | null {
+    if (!this.visible()) return null;
+    const c = this.cfg();
+    return { days: c.days, from: c.from, to: c.to, servers: c.servers };
+  }
+
   calendar(from: string, to: string, userId: string) {
     if (!this.visible()) return [];
     const now = this.nowIso();

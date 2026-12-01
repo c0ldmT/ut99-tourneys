@@ -610,6 +610,11 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
     return Math.ceil(Math.max(1, games) / this.parallelServers()) * GAME_MINUTES;
   }
 
+  /** The servers the league evening keeps free (the resource plan, decision 408). */
+  planServers(): string[] {
+    return this.servers();
+  }
+
   /** The servers the league evening keeps free: the pool (automatic games), else its server. */
   private servers(): string[] {
     const own = this.server();

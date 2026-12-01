@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Resource plan API: `GET /admin/plan`, `/admin/plan/durations`, `POST /admin/plan/fit` - placing like the server pool, lengths measured from the event log (decision 408).
 - Dream Team cups: highest skill and highest rating per bot as cup rules
 - Neuro Brawl badge in the Matches list and a volt live tile
 - Neuro Brawl record on the bot page and the season's brawl winners in the yearbook

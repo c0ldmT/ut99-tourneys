@@ -50,6 +50,8 @@ import { SpectateService } from './spectate/spectate.service.js';
 import { BotsService } from './bots/bots.service.js';
 import { SeriesController, SeriesOverviewController } from './series/series.controller.js';
 import { CalendarController } from './calendar/calendar.controller.js';
+import { PlanController } from './plan/plan.controller.js';
+import { PlanService } from './plan/plan.service.js';
 import { CalendarService } from './calendar/calendar.service.js';
 import { ShopController } from './shop/shop.controller.js';
 import { LedgerService } from './ledger/ledger.service.js';
@@ -123,6 +125,7 @@ class AppModule {
         BetsController,
         SeriesOverviewController,
         CalendarController,
+        PlanController,
         SeriesController,
         ShopController,
         UdtController,
@@ -165,6 +168,7 @@ class AppModule {
         NeuroHub,
         ServerActivity,
         CalendarService,
+        PlanService,
         EventLogService,
         AgentConnections,
         ServerProblems,

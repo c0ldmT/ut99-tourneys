@@ -1,7 +1,7 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { eq, isNotNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { TournamentSettingsSchema } from '@tourney/protocol';
+import { TournamentSettingsSchema, type TournamentSettings } from '@tourney/protocol';
 import { UsersService } from '../auth/users.service.js';
 import { badRequest, conflict, notFound } from '../common/http.js';
 import { randomId } from '../common/ids.js';
@@ -409,6 +409,11 @@ export class SeriesService implements OnModuleInit, OnModuleDestroy {
     teamSize: number;
     size: number;
     estimateMs: number;
+    /** The preferred (automatic) or fixed server, extra servers (the resource plan). */
+    agentId: string;
+    serverAuto: boolean;
+    parallel: number;
+    settings: TournamentSettings;
   }[] {
     const now = this.clock.now();
     const out: ReturnType<SeriesService['projected']> = [];
@@ -440,6 +445,10 @@ export class SeriesService implements OnModuleInit, OnModuleDestroy {
           teamSize: set.teamSize,
           size: set.size,
           estimateMs: estimateMs(set),
+          agentId: t.agentId,
+          serverAuto: !!t.serverAuto,
+          parallel: t.parallel ?? 1,
+          settings: set,
         });
       }
     }
