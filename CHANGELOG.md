@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Neuro Brawl rules: the week's size, mode, start and map, lives or frag limit for about 40 minutes (calibrated by the brawls played), prizes for the three best managers with a wealth brake (decision 395).
 - Dream Team cups: a direct message after the draw of a cup with more players than places - in, or not drawn this time (decision 394).
 - Dream Team cups: the standing in cups with more players than places (cups page, tournament page with a next-in-line line, Matches list), not drawn on drawn cups, the rules behind a ? and in the cups guide, entries for places on the hub card, a settings switch for the fair draw (decision 393).
 - Dream Team cups: players may enter beyond the bracket's size; the draw gives the places by the fair share (cups played against the sum of places / entries of each draw the team could play, furthest behind first, ties by the cup's lot), players before AI teams; automatic entries no longer wait for busy bots; setting `udt.fairDraw` (on; off = first come, first served); migration 66: `udt_draw_log` (decision 392).
