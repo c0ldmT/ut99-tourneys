@@ -74,6 +74,16 @@ import { UdtNav } from '../core/udt';
             @if (e.valueCapNow !== null) {
               <span class="udt-mark">{{ 'udt.events.cap' | t }} {{ e.valueCapNow | neuro }}</span>
             }
+            @if (e.rules.skillCap !== null && e.rules.skillCap !== undefined) {
+              <span class="udt-mark star">{{
+                'udt.events.skillCap' | t: { n: e.rules.skillCap }
+              }}</span>
+            }
+            @if (e.rules.ratingCap) {
+              <span class="udt-mark">{{
+                'udt.events.ratingCap' | t: { n: e.rules.ratingCap }
+              }}</span>
+            }
             @if (e.rules.starLimit !== null) {
               <span class="udt-mark star">{{
                 'udt.events.stars' | t: { n: e.rules.starLimit }
@@ -331,6 +341,7 @@ export class UdtEventsPage {
       mode: e.game,
       picks: e.lineup?.picks ?? null,
       starLimit: e.rules.starLimit,
+      skillCap: e.rules.skillCap ?? null,
     });
   }
 

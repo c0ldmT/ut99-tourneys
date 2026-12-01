@@ -24,6 +24,8 @@ export interface PickTarget {
   picks: string[] | null;
   /** The cup's limit of bots of skill 6-7 (null or missing: none). */
   starLimit?: number | null;
+  /** The cup's highest skill of a bot (decision 405; null or missing: none). */
+  skillCap?: number | null;
 }
 
 /**
@@ -98,6 +100,14 @@ export interface PickTarget {
             </div>
           } @else {
             <p class="muted small">…</p>
+          }
+          @if (overSkill().length) {
+            <p class="warn small">
+              {{
+                'udt.pick.skillWarn'
+                  | t: { list: overSkill().join(', '), n: target()?.skillCap ?? 0 }
+              }}
+            </p>
           }
           @if (overStars(); as n) {
             <p class="warn small">{{ 'udt.pick.starWarn' | t: { n } }}</p>
@@ -313,6 +323,14 @@ export class UdtPickDialog {
     ]
       .filter((b) => !b.striking)
       .map((b) => b.botId);
+  });
+  /** Picked bots above the cup's skill cap (they do not play, decision 405). */
+  protected readonly overSkill = computed(() => {
+    const cap = this.target()?.skillCap;
+    if (cap === null || cap === undefined) return [];
+    return (this.roster() ?? [])
+      .filter((b) => this.chosen().includes(b.botId) && b.skill > cap)
+      .map((b) => b.name);
   });
   /** More picked bots of skill 6-7 than the cup allows: its limit, else 0. */
   protected readonly overStars = computed(() => {

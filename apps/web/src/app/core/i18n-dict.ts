@@ -2506,7 +2506,9 @@ const en = {
   'udt.market.salary': 'Salary / week',
   'udt.events.title': 'Dream Team cups',
   'udt.events.cap': 'Team value at most',
-  'udt.events.stars': 'at most {n} stars',
+  'udt.events.stars': 'at most {n} bots of skill 6-7',
+  'udt.events.skillCap': 'bots up to skill {n}',
+  'udt.events.ratingCap': 'bots up to rating {n}',
   'udt.events.entered': 'signed up',
   'udt.events.won': 'Winner',
   'udt.events.place': 'Place {n}',
@@ -2531,7 +2533,10 @@ const en = {
   'udt.settings.budget': 'Starter budget (points)',
   'udt.settings.extra': 'Extra points to allocate',
   'form.udtCap': 'Team value cap (reference, 0 = none)',
-  'form.udtStars': 'Bots of skill 6-7 at most',
+  'form.udtStars': 'Number of bots of skill 6-7 (at most)',
+  'form.udtSkillCap': 'Highest skill of a bot',
+  'form.udtSkillUpTo': 'up to skill {n}',
+  'form.udtRatingCap': 'Highest rating of a bot (0 = none)',
   'form.udtNoLimit': 'no limit',
   'form.udtHint':
     'Managers enter their Dream Team on the tournament page or under Dream Team › Events (one sign-up); free library bots fill the bracket. Not in the statistics.',
@@ -2786,6 +2791,7 @@ const en = {
   'udt.pick.bench': 'Bench',
   'udt.pick.tiredWarn':
     '{list} play tired (below {n}): accuracy −10. Rest them or let automatic rest do it before the draw.',
+  'udt.pick.skillWarn': 'Above skill {n}, these do not play in this cup: {list}',
   'udt.pick.starWarn':
     'The cup allows {n} {n|bot|bots} of skill 6-7: the next one in line plays instead of the others.',
   'udt.pick.tiredShort': 'Plays tired: {list} (accuracy −10).',
@@ -7060,7 +7066,9 @@ const de: Record<TKey, string> = {
   'udt.market.salary': 'Gehalt / Woche',
   'udt.events.title': 'Dream-Team-Cups',
   'udt.events.cap': 'Teamwert höchstens',
-  'udt.events.stars': 'höchstens {n} Stars',
+  'udt.events.stars': 'höchstens {n} Bots mit Skill 6–7',
+  'udt.events.skillCap': 'Bots bis Skill {n}',
+  'udt.events.ratingCap': 'Bots bis Rating {n}',
   'udt.events.entered': 'angemeldet',
   'udt.events.won': 'Sieger',
   'udt.events.place': 'Platz {n}',
@@ -7085,7 +7093,10 @@ const de: Record<TKey, string> = {
   'udt.settings.budget': 'Starter-Budget (Punkte)',
   'udt.settings.extra': 'Extrapunkte zum Verteilen',
   'form.udtCap': 'Teamwert-Grenze (Referenz, 0 = keine)',
-  'form.udtStars': 'Höchstens Bots mit Skill 6–7',
+  'form.udtStars': 'Anzahl Bots mit Skill 6–7 (höchstens)',
+  'form.udtSkillCap': 'Höchster Skill eines Bots',
+  'form.udtSkillUpTo': 'bis Skill {n}',
+  'form.udtRatingCap': 'Höchstes Rating eines Bots (0 = keine)',
   'form.udtNoLimit': 'keine Grenze',
   'form.udtHint':
     'Manager melden ihr Dream Team auf der Turnierseite oder unter Dream Team › Events an (eine Anmeldung); freie Bibliotheks-Bots füllen das Bracket auf. Nicht in der Statistik.',
@@ -7345,6 +7356,7 @@ const de: Record<TKey, string> = {
   'udt.pick.bench': 'Bank',
   'udt.pick.tiredWarn':
     '{list} spielen müde (unter {n}): Treffsicherheit −10. Erhole sie oder lass Auto-Erholen das vor dem Auslosen machen.',
+  'udt.pick.skillWarn': 'Über Skill {n}, spielen in diesem Cup nicht: {list}',
   'udt.pick.starWarn':
     'Der Cup erlaubt {n} {n|Bot|Bots} mit Skill 6–7: Für die übrigen spielt der Nächste aus der Reihe.',
   'udt.pick.tiredShort': 'Spielt müde: {list} (Treffsicherheit −10).',

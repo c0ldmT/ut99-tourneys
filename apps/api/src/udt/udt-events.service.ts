@@ -199,6 +199,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       this.tournaments.udtRules(t) ?? {
         valueCap: null,
         starLimit: null,
+        skillCap: null,
+        ratingCap: null,
         ticket: null,
         ticketIndexed: true,
         minTeams: 4,
@@ -794,8 +796,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * The bots a manager's team plays with: the lineup slots in order, the bench before tired
-   * players, strikers never; at most `starLimit` bots of skill 6-7 and a total market value up
-   * to the cap × index.
+   * players, strikers never; at most `starLimit` bots of skill 6-7, a total market value up
+   * to the cap × index, each bot at most skill `skillCap` and rating `ratingCap` (decision 405).
    */
   lineup(
     userId: string,
@@ -836,13 +838,29 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       ...rest(bench).filter((r) => playable(r) && !fit(r)),
     ];
     const cap = rules.valueCap === null ? Infinity : rules.valueCap * this.udt.index(season);
+    const skillCap = rules.skillCap ?? null;
+    const ratingCap = rules.ratingCap ?? null;
     const picked: RosterBot[] = [];
     let value = 0;
     let stars = 0;
     let capped = false;
     let starred = false;
+    let skilled = false;
+    let rated = false;
     for (const r of order) {
       if (picked.length >= settings.teamSize) break;
+      // Decision 405: the skill on the bot's card, the rating as the match shows it.
+      if (skillCap !== null && r.skill > skillCap) {
+        skilled = true;
+        continue;
+      }
+      if (
+        ratingCap !== null &&
+        this.tournaments.botRating(settings, r.botId, r.effective.skill) > ratingCap
+      ) {
+        rated = true;
+        continue;
+      }
       const star = bracketOf(r.effective.skill) === 'strong';
       if (star && rules.starLimit !== null && stars >= rules.starLimit) {
         starred = true;
@@ -863,6 +881,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       );
       if (capped) problems.push(`team value cap ${Math.round(cap)} Neuro`);
       if (starred) problems.push(`at most ${rules.starLimit} bots of skill 6-7`);
+      if (skilled) problems.push(`bots up to skill ${skillCap}`);
+      if (rated) problems.push(`bots up to rating ${ratingCap}`);
     }
     return { bots: picked, value, problems };
   }
@@ -1032,11 +1052,16 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         { minTeams: rules.minTeams, humans },
       );
     }
-    // Free library bots, closest to the managers' average skill first (ties at random).
+    // Free library bots, closest to the managers' average skill first (ties at random); within
+    // the cup's skill and rating caps too (decision 405).
     const owners = this.udt.owners(season);
     const avg = skills.length ? skills.reduce((a, b) => a + b, 0) / skills.length : 4;
+    const withinCaps = (b: LibraryBot) =>
+      (rules.skillCap === null || b.skill <= rules.skillCap) &&
+      (rules.ratingCap === null ||
+        this.tournaments.botRating(settings, b.id, b.skill) <= rules.ratingCap);
     const free = [...lib.values()]
-      .filter((b) => b.active && !b.udtOwner && !owners.has(b.id))
+      .filter((b) => b.active && !b.udtOwner && !owners.has(b.id) && withinCaps(b))
       .map((b) => ({ b, k: Math.abs(b.skill - avg) + rng() * 0.9 }))
       .sort((x, y) => x.k - y.k)
       .map((x) => x.b);

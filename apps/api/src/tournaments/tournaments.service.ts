@@ -148,11 +148,16 @@ function modeMatches(s: TournamentSettings, mode: NonNullable<ArchiveQuery['mode
 
 /**
  * Rules of a Dream Team tournament: the lineup's market value at most `valueCap` reference
- * Neuro (× the economy index), at most `starLimit` bots of skill 6-7. Null = no limit.
+ * Neuro (× the economy index), at most `starLimit` bots of skill 6-7, every bot at most skill
+ * `skillCap` (the skill on its card) and at most rating `ratingCap` (its strength as the match
+ * shows it, decision 405). Null = no limit. All of them count at the draw, with the bots as
+ * they are then.
  */
 export const UdtEventRulesSchema = z.object({
   valueCap: z.number().int().min(100).max(10_000_000).nullable().default(null),
   starLimit: z.number().int().min(0).max(5).nullable().default(null),
+  skillCap: z.number().int().min(0).max(7).nullable().default(null),
+  ratingCap: z.number().int().min(100).max(9999).nullable().default(null),
   /** High stakes: the entry ticket in Neuro (null: none), at the economy index or fixed. */
   ticket: z.number().int().min(10).max(10_000_000).nullable().default(null),
   ticketIndexed: z.boolean().default(true),
@@ -1750,6 +1755,14 @@ export class TournamentsService {
     if (ref.userId) return this.stats.strength(mode, userKey(ref.userId));
     // Ratings are kept under the bot's id (`botKey(id ?? name)`, decision 181), not its name.
     return this.stats.strength(mode, botKey(ref.bot!.id ?? ref.bot!.name), ref.bot!.skill);
+  }
+
+  /**
+   * A bot's rating as the bracket and the match show it (decision 405: the cups' rating cap):
+   * its rating in the tournament's mode, its skill as the game gets it on top.
+   */
+  botRating(settings: TournamentSettings, botId: string, skill: number): number {
+    return this.strengthOf(settings, { bot: { id: botId, name: botId, skill } });
   }
 
   /** Strength of an entrant: the player, the bot, or the average of a team's starters and bots. */

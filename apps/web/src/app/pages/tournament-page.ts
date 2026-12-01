@@ -2044,6 +2044,7 @@ export class TournamentPage {
       mode: t.settings.game.adapter === 'ut99-mh' ? 'mh' : 'dm',
       picks: mb.picked ? mb.ids : null,
       starLimit: t.udt?.starLimit ?? null,
+      skillCap: t.udt?.skillCap ?? null,
     });
   }
 

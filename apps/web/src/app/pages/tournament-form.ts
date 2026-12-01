@@ -167,6 +167,9 @@ interface Model {
   udt: boolean;
   udtCap: number;
   udtStars: number;
+  /** Decision 405: highest skill (-1: none) and rating (0: none) of every bot. */
+  udtSkillCap: number;
+  udtRatingCap: number;
   /** High stakes: ticket in Neuro (0 = none), at the index, fewest human teams. */
   udtTicket: number;
   udtTicketIndexed: boolean;
@@ -369,6 +372,33 @@ function toLocalInput(iso: string | null): string {
                         <option [ngValue]="n">{{ n }}</option>
                       }
                     </select>
+                  </div>
+                  <div class="field">
+                    <label for="fuskill">{{ 'form.udtSkillCap' | t }}</label>
+                    <select
+                      id="fuskill"
+                      name="udtSkillCap"
+                      [(ngModel)]="f.udtSkillCap"
+                      (ngModelChange)="touch()"
+                    >
+                      <option [ngValue]="-1">{{ 'form.udtNoLimit' | t }}</option>
+                      @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+                        <option [ngValue]="n">{{ 'form.udtSkillUpTo' | t: { n } }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="furating">{{ 'form.udtRatingCap' | t }}</label>
+                    <input
+                      id="furating"
+                      type="number"
+                      name="udtRatingCap"
+                      min="0"
+                      max="9999"
+                      step="50"
+                      [(ngModel)]="f.udtRatingCap"
+                      (ngModelChange)="touch()"
+                    />
                   </div>
                   <div class="field">
                     <label for="futicket">{{ 'form.udtTicket' | t }}</label>
@@ -2277,6 +2307,8 @@ export class TournamentFormPage {
       udt: false,
       udtCap: 0,
       udtStars: -1,
+      udtSkillCap: -1,
+      udtRatingCap: 0,
       udtTicket: 0,
       udtTicketIndexed: true,
       udtMinTeams: 4,
@@ -2336,6 +2368,8 @@ export class TournamentFormPage {
       udt: p.kind === 'udt',
       udtCap: p.udt?.valueCap ?? 0,
       udtStars: p.udt?.starLimit ?? -1,
+      udtSkillCap: p.udt?.skillCap ?? -1,
+      udtRatingCap: p.udt?.ratingCap ?? 0,
       udtTicket: p.udt?.ticket ?? 0,
       udtTicketIndexed: p.udt?.ticketIndexed ?? true,
       udtMinTeams: p.udt?.minTeams ?? 4,
@@ -2708,6 +2742,8 @@ export class TournamentFormPage {
             udt: {
               valueCap: Number(f.udtCap) > 0 ? Math.round(Number(f.udtCap)) : null,
               starLimit: Number(f.udtStars) >= 0 ? Number(f.udtStars) : null,
+              skillCap: Number(f.udtSkillCap) >= 0 ? Number(f.udtSkillCap) : null,
+              ratingCap: Number(f.udtRatingCap) >= 100 ? Math.round(Number(f.udtRatingCap)) : null,
               ticket: Number(f.udtTicket) > 0 ? Math.round(Number(f.udtTicket)) : null,
               ticketIndexed: !!f.udtTicketIndexed,
               minTeams: Math.min(16, Math.max(2, Math.round(Number(f.udtMinTeams) || 4))),

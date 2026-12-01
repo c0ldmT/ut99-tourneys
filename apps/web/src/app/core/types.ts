@@ -1991,6 +1991,9 @@ export interface TournamentPreset {
 export interface UdtEventRules {
   valueCap: number | null;
   starLimit: number | null;
+  /** Every bot at most this skill (the one on its card) and this rating (decision 405). */
+  skillCap?: number | null;
+  ratingCap?: number | null;
   /** High stakes: entry ticket (null: none), at the index or fixed, fewest human teams. */
   ticket?: number | null;
   ticketIndexed?: boolean;

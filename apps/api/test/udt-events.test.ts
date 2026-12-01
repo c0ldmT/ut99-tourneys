@@ -198,6 +198,54 @@ describe('Unreal Dream Team: events', () => {
     expect(after.bot.skill).toBe(drawn.bot.skill);
   });
 
+  it('skill and rating caps per bot: the skill on the card, the rating of the match; fillers too', async () => {
+    const { admin, mario } = await setup();
+    const marioId = (await mario.get('/me')).body.id as string;
+    const mira = (await mario.get('/udt')).body.roster[0].botId as string;
+    const db = api!.app.get<Db>(DB);
+    const skill = (n: number) => db.update(bots).set({ skill: n }).where(eq(bots.id, mira)).run();
+    const seed = (id: string) =>
+      admin.post(`/tournaments/${id}/seed`, { mode: 'auto', rngSeed: 's' });
+    const lineupOf = async (id: string) =>
+      (
+        (await mario.get('/udt/events')).body as { id: string; lineup: { problems: string[] } }[]
+      ).find((e) => e.id === id)!.lineup;
+    const skills = (p: any) =>
+      Object.values(p.entrants).map((e: any) => (e.kind === 'bot' ? e.bot : e.bots[0]));
+    // Skill cap 4: Mira (3) plays, library bots of skill 5-7 do not fill the bracket.
+    const capped = (await admin.post('/tournaments', udtCup(1, { skillCap: 4 }))).body.id as string;
+    expect((await admin.get(`/tournaments/${capped}`)).body.udt).toMatchObject({ skillCap: 4 });
+    expect((await mario.post(`/udt/events/${capped}/enter`)).status).toBe(200);
+    const a = await seed(capped);
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    expect(a.body.projection.entrants[`udt-${marioId}`]).toBeTruthy();
+    const lib = new Map(
+      (await admin.get('/bots')).body.bots.map((b: { id: string; skill: number }) => [
+        b.id,
+        b.skill,
+      ]),
+    );
+    for (const b of skills(a.body.projection)) expect(lib.get(b.id) ?? 0).toBeLessThanOrEqual(4);
+    // Developed to skill 5: over the cap, at the sign-up and at the draw.
+    skill(5);
+    const again = (await admin.post('/tournaments', udtCup(1, { skillCap: 4 }))).body.id as string;
+    expect((await lineupOf(again)).problems.join()).toMatch(/bots up to skill 4/);
+    expect((await mario.post(`/udt/events/${again}/enter`)).status).toBe(409);
+    // Rating cap: the strength the match shows (a skill-5 bot without games: 1700).
+    const rated = (await admin.post('/tournaments', udtCup(1, { ratingCap: 1600 }))).body
+      .id as string;
+    expect((await lineupOf(rated)).problems.join()).toMatch(/bots up to rating 1600/);
+    skill(3);
+    expect((await lineupOf(rated)).problems).toEqual([]);
+    expect((await mario.post(`/udt/events/${rated}/enter`)).status).toBe(200);
+    skill(5);
+    const r = await seed(rated);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.projection.entrants[`udt-${marioId}`]).toBeUndefined();
+    for (const v of Object.values(r.body.projection.seedRatings ?? {}))
+      expect(v as number).toBeLessThanOrEqual(1600);
+  });
+
   it('a bot plays one Dream Team tournament at a time; matches are never simulated', async () => {
     const { admin, mario, tim } = await setup();
     const marioId = (await mario.get('/me')).body.id as string;

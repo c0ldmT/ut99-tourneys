@@ -1561,6 +1561,8 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
       const rules = {
         valueCap: null,
         starLimit: null,
+        skillCap: null,
+        ratingCap: null,
         ticket: null,
         ticketIndexed: true,
         minTeams: 4,
@@ -1790,6 +1792,8 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
           udt: {
             valueCap: null,
             starLimit: null,
+            skillCap: null,
+            ratingCap: null,
             ticket: null,
             ticketIndexed: true,
             minTeams: 2,

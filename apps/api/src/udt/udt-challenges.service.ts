@@ -1273,6 +1273,8 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
           udt: {
             valueCap: null,
             starLimit: null,
+            skillCap: null,
+            ratingCap: null,
             ticket: null,
             ticketIndexed: true,
             minTeams: 2,

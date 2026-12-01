@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Dream Team cups: highest skill and highest rating per bot as cup rules
 - Neuro Brawl badge in the Matches list and a volt live tile
 - Neuro Brawl record on the bot page and the season's brawl winners in the yearbook
 - Neuro Brawl: a reminder half an hour before the lock (direct message), the field in the channel at the lock, a direct message to players left out (decision 401).
