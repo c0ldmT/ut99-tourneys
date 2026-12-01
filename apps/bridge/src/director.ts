@@ -28,6 +28,7 @@ import {
 } from '@tourney/protocol';
 import {
   ADAPTER_MH,
+  gameModeOf,
   finalMs,
   firstRunner,
   formatRaceTime,
@@ -353,6 +354,8 @@ export class MatchDirector extends EventEmitter {
   private stopped = false;
   /** Player statistics lines of the current game/run (ps, px, pw), until `pse` completes them. */
   private statLines = new Map<string, StatLine>();
+  /** Free for all (decision 397): the `rk` lines of a game (key mid/g), by line number. */
+  private rankLines = new Map<string, Map<number, string>>();
   private reminder?: TimerHandle;
   /** When the game (Monster Hunt: run) in progress went live (feed times). */
   private liveSince?: number;
@@ -883,6 +886,16 @@ export class MatchDirector extends EventEmitter {
     return this.proj.settings.teamSize;
   }
 
+  /** Neuro Brawl (decision 397): one free for all of every entrant, all bots. */
+  private get ffaMode(): boolean {
+    return this.proj.bracketDefinition?.format === 'ffa';
+  }
+
+  /** Free for all: every entrant, the mod numbers them as sides 0 … n-1. */
+  private ffaField(): string[] {
+    return this.proj.bracketDefinition?.slots ?? [];
+  }
+
   /** Monster Hunt: every game is two runs on the same map, one per team, the faster wins. */
   private get raceMode(): boolean {
     return this.proj.settings.game.adapter === ADAPTER_MH;
@@ -903,6 +916,7 @@ export class MatchDirector extends EventEmitter {
   private activeEntrants(): string[] {
     const { entrants } = this.current();
     const runner = this.raceMode ? this.runner() : undefined;
+    if (this.ffaMode) return this.ffaField();
     return runner ? [runner] : [...entrants];
   }
 
@@ -990,7 +1004,8 @@ export class MatchDirector extends EventEmitter {
     );
     const head = lines[0];
     // Monster Hunt has its own bot help; the mod applies this to deathmatch games only.
-    if (head?.t === 'match' && this.antiIdle > 0 && !this.raceMode) head.ai = this.antiIdle;
+    if (head?.t === 'match' && this.antiIdle > 0 && !this.raceMode && !this.ffaMode)
+      head.ai = this.antiIdle;
     // The skill curve applies to all game types (Monster Hunt too).
     if (head?.t === 'match') head.sc = this.skillCurve ? 1 : 0;
     const cm = this.myMatch;
@@ -1059,7 +1074,14 @@ export class MatchDirector extends EventEmitter {
       game: s.game,
       ...(this.raceMode ? { run: this.raceRun() } : {}),
       // Race mode: the running team plays alone, its side is the runner.
-      sideEntrant: (n) => (n > 1 ? null : this.raceMode ? runner : (cm?.entrants[n] ?? null)),
+      sideEntrant: (n) =>
+        this.ffaMode
+          ? (this.ffaField()[n] ?? null)
+          : n > 1
+            ? null
+            : this.raceMode
+              ? runner
+              : (cm?.entrants[n] ?? null),
       player: (token) => {
         const { entry } = this.entrantFor(token);
         return entry
@@ -1638,7 +1660,7 @@ export class MatchDirector extends EventEmitter {
       ...this.matchLinesFor(s.matchId, s.game, entrants),
       ...this.aclFor(entrants),
       this.phase(),
-      travelLine(this.rules, s.map, s.matchId, s.game),
+      travelLine(this.rules, s.map, s.matchId, s.game, gameModeOf(this.proj.settings)),
     ]);
     this.telemetry('loading');
     this.setTimer(this.timing.loadingTimeoutMs, () => {
@@ -2170,6 +2192,15 @@ export class MatchDirector extends EventEmitter {
         if (s.kind === 'live') this.board.objective(msg, this.liveCtx(s));
         return;
       }
+      case 'rk': {
+        // Free for all: the final standing comes with the statistics, before the end.
+        const key = `${msg.mid}/${msg.g}`;
+        const lines = this.rankLines.get(key) ?? new Map<number, string>();
+        lines.set(msg.k, msg.r);
+        this.rankLines.set(key, lines);
+        return;
+      }
+      case 'lo':
       case 'lr':
       case 'st':
       case 'sx':
@@ -2313,7 +2344,9 @@ export class MatchDirector extends EventEmitter {
       const x = l.px;
       let name = p.bn;
       let userId: string | undefined;
-      let entrantId: string | undefined = entrants[p.s === 'a' ? 0 : 1];
+      let entrantId: string | undefined = this.ffaMode
+        ? this.ffaField()[Number(p.s)]
+        : entrants[p.s === 'a' ? 0 : 1];
       if (p.tk) {
         const { entry, entrantId: eid } = this.entrantFor(p.tk);
         if (!entry) continue; // unknown token: nothing to attribute
@@ -2655,10 +2688,17 @@ export class MatchDirector extends EventEmitter {
     if (s.kind !== 'live' || s.matchId !== msg.mid || s.game !== msg.g) return;
     this.clearTimer();
     this.resetGame();
+    if (this.ffaMode) return this.onFfaEnd(msg, s.matchId, s.game, s.map);
     const { entrants } = this.current();
     const winnerId = entrants[msg.w === 'a' ? 0 : 1];
     const endReason = (
-      { frag: 'fragLimit', time: 'timeLimit', sd: 'suddenDeath', forfeit: 'forfeit' } as const
+      {
+        frag: 'fragLimit',
+        time: 'timeLimit',
+        sd: 'suddenDeath',
+        forfeit: 'forfeit',
+        lms: 'lastMan',
+      } as const
     )[msg.why];
     if (
       !(await this.append({
@@ -2677,6 +2717,71 @@ export class MatchDirector extends EventEmitter {
     }
     this.say(`${this.name(winnerId)} wins game ${s.game} (${msg.sa}:${msg.sb})`);
     await this.afterGame(s.matchId, s.game, winnerId);
+  }
+
+  /**
+   * Neuro Brawl (decision 397): the free for all is over. The standing comes from the `rk`
+   * lines (side:score in order); sides it misses follow in field order. One game decides.
+   */
+  private async onFfaEnd(
+    msg: Extract<ModToBridge, { t: 'end' }>,
+    matchId: string,
+    game: number,
+    map: string,
+  ): Promise<void> {
+    const field = this.ffaField();
+    const { entrants } = this.current();
+    const key = `${matchId}/${game}`;
+    const parts = [...(this.rankLines.get(key)?.entries() ?? [])]
+      .sort(([a], [b]) => a - b)
+      .flatMap(([, r]) => r.split(' '))
+      .filter(Boolean);
+    this.rankLines.delete(key);
+    const scores: Record<string, number> = {};
+    let ranking: string[] = [];
+    for (const part of parts) {
+      const [side, score] = part.split(':');
+      const id = field[Number(side)];
+      if (!id || ranking.includes(id)) continue;
+      ranking.push(id);
+      scores[id] = Math.max(0, Number(score) || 0);
+    }
+    const winner = field[Number(msg.w)] ?? ranking[0] ?? field[0];
+    if (!winner) return;
+    ranking = [winner, ...ranking.filter((id) => id !== winner)];
+    for (const id of field) if (!ranking.includes(id)) ranking.push(id);
+    for (const id of field) scores[id] ??= 0;
+    const endReason = (
+      {
+        frag: 'fragLimit',
+        time: 'timeLimit',
+        sd: 'suddenDeath',
+        forfeit: 'forfeit',
+        lms: 'lastMan',
+      } as const
+    )[msg.why];
+    if (
+      !(await this.append({
+        type: 'match.gameFinished',
+        data: { matchId, game, map, scores, winnerId: winner, endReason, ranking },
+      }))
+    )
+      return;
+    this.say(`${this.name(winner)} wins the Neuro Brawl`);
+    const result: MatchResult = {
+      matchId,
+      entrants,
+      winnerId: winner,
+      outcome: 'played',
+      ranking,
+      games: (this.proj.games[matchId] ?? []).map((g) => ({
+        map: g.map,
+        scores: g.scores,
+        winnerId: g.winnerId,
+      })),
+    };
+    if (!(await this.append({ type: 'match.result', data: { result } }))) return;
+    await this.afterResult();
   }
 
   /** A game of the series is recorded: next game, or the match result. */

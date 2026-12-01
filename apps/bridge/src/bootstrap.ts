@@ -30,7 +30,8 @@ export const TournamentFileSchema = z.object({
   rngSeed: z.string().optional(),
   settings: TournamentSettingsSchema,
   /** Human players. With humanOrder "seeded" the order is the seed order. */
-  players: z.array(Person).min(1),
+  // a Neuro Brawl (free for all, decision 397) is bots only
+  players: z.array(Person),
   spectators: z.array(Person).default([]),
   /** Bots that may fill empty slots or replace no-shows. */
   botPool: z.array(BotSpecSchema).min(1),

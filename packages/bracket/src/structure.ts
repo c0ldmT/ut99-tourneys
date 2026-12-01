@@ -8,7 +8,7 @@ import type {
   MatchSource,
   MatchStage,
 } from './types.js';
-import { BRACKET_SIZES, FIXTURE_SIZES } from './types.js';
+import { BRACKET_SIZES, FFA_SIZES, FIXTURE_SIZES } from './types.js';
 
 export const matchId = (side: 'W' | 'L', round: number, index: number): MatchId =>
   `${side}${round}-${index}`;
@@ -63,6 +63,9 @@ interface RawNode {
   sources: [MatchSource, MatchSource];
 }
 
+/** The one match of a free for all. */
+export const FFA_MATCH = 'W1-1';
+
 /** Generates the static match graph (without results) for a format and size. */
 export function buildStructure(
   format: BracketFormat,
@@ -71,6 +74,25 @@ export function buildStructure(
   grandFinalReset: boolean,
 ): MatchNode[] {
   const raw: RawNode[] = [];
+  if (format === 'ffa') {
+    // Free for all: one match of every slot (its node names the first two).
+    return [
+      {
+        id: FFA_MATCH,
+        side: 'W',
+        round: 1,
+        index: 1,
+        stage: 'final',
+        sources: [
+          { kind: 'slot', slot: 0 },
+          { kind: 'slot', slot: 1 },
+        ],
+        depth: 0,
+        height: 0,
+        bestOf: 1,
+      },
+    ];
+  }
   if (format === 'fixtures') {
     // Independent pairings: match W1-i is slots 2i-2 vs 2i-1, nothing follows.
     for (let i = 1; i <= size / 2; i++)
@@ -197,9 +219,15 @@ export function buildStructure(
 
 export function validateDefinition(def: BracketDefinition): string[] {
   const errors: string[] = [];
-  const sizes: readonly number[] = def.format === 'fixtures' ? FIXTURE_SIZES : BRACKET_SIZES;
+  const sizes: readonly number[] =
+    def.format === 'fixtures' ? FIXTURE_SIZES : def.format === 'ffa' ? FFA_SIZES : BRACKET_SIZES;
   if (!sizes.includes(def.size)) errors.push(`unsupported size ${def.size}`);
-  if (def.format !== 'single' && def.format !== 'double' && def.format !== 'fixtures')
+  if (
+    def.format !== 'single' &&
+    def.format !== 'double' &&
+    def.format !== 'fixtures' &&
+    def.format !== 'ffa'
+  )
     errors.push(`unknown format ${def.format}`);
   if (def.slots.length !== def.size)
     errors.push(`expected ${def.size} slots, got ${def.slots.length}`);

@@ -46,6 +46,8 @@ const int = z.number().int();
 const pid = int.nonnegative();
 /** Side of a match: "a" = first entrant, "b" = second entrant. */
 const side = z.enum(['a', 'b']);
+/** Mod 0.31.0: a free for all numbers its sides "0" … "31" (Neuro Brawl, decision 397). */
+const anySide = z.union([side, z.string().regex(/^\d{1,2}$/)]);
 
 // ---------------------------------------------------------------------------------------------
 // Mod -> Bridge
@@ -95,8 +97,31 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
     g: int.positive(),
     sa: int,
     sb: int,
-    w: side,
-    why: z.enum(['frag', 'time', 'sd', 'forfeit']),
+    w: anySide,
+    /** `lms`: last man standing, one left (mod 0.31.0). */
+    why: z.enum(['frag', 'time', 'sd', 'forfeit', 'lms']),
+  }),
+  /**
+   * Mod 0.31.0, free for all: the final standing, sent with the statistics before `pse`. `r` =
+   * "side:score" in order, 8 a line (`k` the line, `n` the sides).
+   */
+  z.object({
+    t: z.literal('rk'),
+    mid: str(16),
+    g: int.positive(),
+    k: int.nonnegative(),
+    n: int.nonnegative().max(32),
+    r: str(200),
+  }),
+  /** Mod 0.31.0, last man standing: the bot in slot `i` (side `sd`) is out on place `pl`. */
+  z.object({
+    t: z.literal('lo'),
+    mid: str(16),
+    g: int.positive(),
+    n: int.min(0).max(2),
+    i: int.nonnegative().max(63),
+    sd: int.min(0).max(31),
+    pl: int.positive().max(32),
   }),
   /**
    * Mod 0.7.3, kill feed: one line per kill of a player or by a player. `ks`/`vs` side of
@@ -111,9 +136,9 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
     mid: str(16),
     g: int.positive(),
     k: str(MAX_NAME_CHARS),
-    ks: int.min(0).max(2),
+    ks: int.min(0).max(99), // mod 0.31.0 free for all: side 0-31, nobody 99
     v: str(MAX_NAME_CHARS),
-    vs: int.min(0).max(2),
+    vs: int.min(0).max(99),
     w: str(32),
     f: int.nonnegative(),
     sp: int.nonnegative(),
@@ -172,7 +197,7 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
     i: int.nonnegative().max(63),
     tk: str(64), // the player's join token ('' for bots)
     bn: str(MAX_NAME_CHARS), // the bot's name ('' for players)
-    s: side,
+    s: anySide,
     k: int.nonnegative(), // kills
     d: int.nonnegative(), // deaths
     su: int.nonnegative(), // suicides
@@ -317,7 +342,7 @@ export const ModToBridgeSchema = z.discriminatedUnion('t', [
     n: int.min(0).max(2),
     i: int.nonnegative().max(63),
     nm: str(MAX_NAME_CHARS), // name in the game
-    sd: int.min(0).max(1), // side 0 = a, 1 = b
+    sd: int.min(0).max(31), // side 0 = a, 1 = b (mod 0.31.0 free for all: 0-31)
     b: z.boolean(), // a bot
     tk: str(64), // the player's join token ('' for bots)
   }),
@@ -467,6 +492,8 @@ export const BridgeToModSchema = z.discriminatedUnion('t', [
      * UT's novice switch, 0 = UT's own levels. Missing = on.
      */
     sc: int.min(0).max(1).optional(),
+    /** Mod 0.31.0: a free for all of bots (Neuro Brawl), the bot lines number the sides. */
+    ffa: z.boolean().optional(),
   }),
   /**
    * A bot playing for a side. 1v1: the side is a bot (sent with the match). Team games: the bots
@@ -474,7 +501,7 @@ export const BridgeToModSchema = z.discriminatedUnion('t', [
    */
   z.object({
     t: z.literal('bot'),
-    s: side,
+    s: anySide,
     name: str(MAX_NAME_CHARS),
     sk: int.min(0).max(7),
     cls: str(128),
@@ -660,6 +687,8 @@ export const BridgeToModSchema = z.discriminatedUnion('t', [
     mid: str(16),
     g: int.positive(),
     opt: str(100),
+    /** Mod 0.31.0: the game class to travel with (else the running one). */
+    gc: str(64).optional(),
   }),
   z.object({ t: z.literal('cd'), sec: int.positive() }),
   z.object({ t: z.literal('pause'), on: z.boolean(), why: str(100) }),

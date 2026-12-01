@@ -2,7 +2,10 @@ import type { KillFeedEntry, LivePlayer, LiveState, ModToBridge } from '@tourney
 import type { Clock, TimerHandle } from './clock.js';
 
 /** The mod's live data lines (mod 0.16.0). */
-export type LiveLine = Extract<ModToBridge, { t: 'lr' | 'st' | 'sx' | 'pk' | 'bt' | 'tv' | 'ts' }>;
+export type LiveLine = Extract<
+  ModToBridge,
+  { t: 'lr' | 'st' | 'sx' | 'pk' | 'bt' | 'tv' | 'ts' | 'lo' }
+>;
 
 /** What the board needs to know about the game the lines belong to. */
 export interface LiveContext {
@@ -140,6 +143,19 @@ export class LiveBoard {
     const p = this.slots.get(msg.i);
     if (!p) return; // a slot without its roster line (it comes first)
     switch (msg.t) {
+      case 'lo':
+        // Mod 0.31.0, last man standing: out for good, on this place
+        p.out = msg.pl;
+        p.alive = false;
+        this.emitFeed({
+          ...blankFeed(ctx, this.clock.now()),
+          kind: 'out',
+          humans: this.humans,
+          killer: p.name,
+          killerSide: p.side,
+          place: msg.pl,
+        });
+        return this.changed();
       case 'st':
         Object.assign(p, {
           alive: msg.al,

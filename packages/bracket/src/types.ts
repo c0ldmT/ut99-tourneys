@@ -14,11 +14,16 @@ export type MatchId = string;
  * league matchday: every match is ready at the start, the tournament ends when all are decided,
  * there is no champion and no placement).
  */
-export type BracketFormat = 'single' | 'double' | 'fixtures';
+export type BracketFormat = 'single' | 'double' | 'fixtures' | 'ffa';
 export const BRACKET_SIZES = [4, 8, 16, 32] as const;
 /** Sizes of a fixtures bracket: 1-8 pairings. */
 export const FIXTURE_SIZES = [2, 4, 6, 8, 10, 12, 14, 16] as const;
-export type BracketSize = (typeof BRACKET_SIZES)[number] | (typeof FIXTURE_SIZES)[number];
+/**
+ * Sizes of a free for all (Neuro Brawl, decision 397): one match of all entrants (2-32), the
+ * result ranks them all. Its node keeps the first two as `entrants`, `field` holds everyone.
+ */
+export const FFA_SIZES = Array.from({ length: 31 }, (_, i) => i + 2) as readonly number[];
+export type BracketSize = number;
 
 /** W = winners bracket (also used for single elimination), L = losers bracket, GF = grand final. */
 export type BracketSide = 'W' | 'L' | 'GF';
@@ -97,6 +102,8 @@ export interface MatchResult {
   winnerId: EntrantId;
   outcome: ResultOutcome;
   games?: GameResult[];
+  /** Free for all: every entrant in final order (the winner first). */
+  ranking?: EntrantId[];
 }
 
 export type MatchStatus =
@@ -110,6 +117,8 @@ export type MatchStatus =
 
 export interface MatchState extends MatchNode {
   entrants: [EntrantId | null, EntrantId | null];
+  /** Free for all: every entrant of the match (the slots). */
+  field?: EntrantId[];
   status: MatchStatus;
   result?: MatchResult;
   winnerId?: EntrantId;

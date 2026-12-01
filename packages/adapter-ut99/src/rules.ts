@@ -6,11 +6,17 @@ export const ADAPTER_ID = 'ut99-dm';
 export const ADAPTER_MH = 'ut99-mh';
 export const GAME_ADAPTERS = [ADAPTER_ID, ADAPTER_MH] as const;
 
-export type GameMode = 'dm' | 'tdm' | 'mh';
+/** `lms`: last man standing, a free for all of the Neuro Brawl (mod 0.31.0, decision 397). */
+export type GameMode = 'dm' | 'tdm' | 'mh' | 'lms';
 
 /** The game mode of a tournament. */
-export function gameModeOf(settings: { teamSize: number; game: { adapter: string } }): GameMode {
+export function gameModeOf(settings: {
+  teamSize: number;
+  game: { adapter: string; rules?: unknown };
+}): GameMode {
   if (settings.game.adapter === ADAPTER_MH) return 'mh';
+  if ((settings.game.rules as { lastManStanding?: boolean } | undefined)?.lastManStanding)
+    return 'lms';
   return settings.teamSize > 1 ? 'tdm' : 'dm';
 }
 
@@ -22,6 +28,8 @@ export const MOD_PACKAGE = 'UTTourney_v1';
 export const MOD_GAME_CLASS = `${MOD_PACKAGE}.TournamentDM`;
 /** Team deathmatch (2on2, 3on3, 5on5): a subclass of TournamentDM with teams. */
 export const MOD_TEAM_GAME_CLASS = `${MOD_PACKAGE}.TournamentTDM`;
+/** Last man standing (mod 0.31.0, Neuro Brawl): UT's LastManStanding with the core. */
+export const MOD_LMS_GAME_CLASS = `${MOD_PACKAGE}.TournamentLMS`;
 
 /**
  * Monster Hunt lives in its own package (it depends on MonsterHunt.u, so the main package keeps
@@ -34,6 +42,7 @@ export const MONSTER_HUNT_PACKAGE = 'MonsterHunt';
 /** Game class the server runs for a game mode. */
 export function gameClassFor(mode: GameMode): string {
   if (mode === 'mh') return MOD_MH_GAME_CLASS;
+  if (mode === 'lms') return MOD_LMS_GAME_CLASS;
   return mode === 'tdm' ? MOD_TEAM_GAME_CLASS : MOD_GAME_CLASS;
 }
 
@@ -93,6 +102,11 @@ export const Ut99DmRulesSchema = z
 
     /** Monster Hunt: seconds added to a run per death in the team (humans and bots). */
     penaltySec: z.number().int().min(0).max(60).default(5),
+    /**
+     * Neuro Brawl (decision 397): last man standing (game class TournamentLMS) - the frag limit
+     * is the lives of each bot. Needs mod 0.31.0.
+     */
+    lastManStanding: z.boolean().default(false),
     /** Monster Hunt: monster difficulty 0 (easy) .. 7 (hardest), Monster Hunt's MonsterSkill. */
     monsterSkill: z.number().int().min(0).max(7).default(5),
     /**

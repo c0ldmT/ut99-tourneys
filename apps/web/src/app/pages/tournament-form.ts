@@ -2300,8 +2300,8 @@ export class TournamentFormPage {
       scheduledAt: toLocalInput(scheduledAt),
       registrationOpen: p.registrationOpen,
       autoStart: p.autoStart,
-      // League matchdays (fixtures) are made by the league, not with this form.
-      format: s.format === 'fixtures' ? 'single' : s.format,
+      // League matchdays (fixtures) and Neuro Brawls (ffa) are made by the Dream Team, not here.
+      format: s.format === 'fixtures' || s.format === 'ffa' ? 'single' : s.format,
       size: s.size,
       teamSize: s.teamSize ?? 1,
       game: s.game.adapter === MH_ADAPTER ? 'mh' : 'dm',

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   BRACKET_SIZES,
+  FFA_SIZES,
   FIXTURE_SIZES,
   type BestOfPolicy,
   type BracketDefinition,
@@ -26,19 +27,13 @@ export const BestOfPolicySchema = z.object({
   grandFinal: OddBestOf.optional(),
 }) satisfies z.ZodType<BestOfPolicy>;
 
-/** "fixtures": independent pairings of a league matchday (sizes 2-16, see FIXTURE_SIZES). */
-export const BracketFormatSchema = z.enum(['single', 'double', 'fixtures']);
-export const BracketSizeSchema = z.union([
-  z.literal(2),
-  z.literal(4),
-  z.literal(6),
-  z.literal(8),
-  z.literal(10),
-  z.literal(12),
-  z.literal(14),
-  z.literal(16),
-  z.literal(32),
-]);
+/**
+ * "fixtures": independent pairings of a league matchday (sizes 2-16, see FIXTURE_SIZES); "ffa":
+ * one free for all of every entrant (Neuro Brawl, 2-32, decision 397).
+ */
+export const BracketFormatSchema = z.enum(['single', 'double', 'fixtures', 'ffa']);
+/** The sizes each format allows are checked by `settingsProblems` / the bracket engine. */
+export const BracketSizeSchema = z.number().int().min(2).max(32);
 
 export const BracketDefinitionSchema = z.object({
   format: BracketFormatSchema,
@@ -60,6 +55,8 @@ export const MatchResultSchema = z.object({
   winnerId: Id,
   outcome: z.enum(['played', 'forfeit', 'simulated', 'override']),
   games: z.array(GameResultSchema).optional(),
+  /** Free for all: every entrant in final order (decision 397). */
+  ranking: z.array(Id).max(32).optional(),
 }) satisfies z.ZodType<MatchResult>;
 
 /** Bot skill as in UT99: 0 (Novice) .. 7 (Godlike). */
@@ -272,8 +269,10 @@ export type TournamentSettings = z.infer<typeof TournamentSettingsSchema>;
 /** Cross-field checks the schema cannot express. Returns human-readable problems. */
 export function settingsProblems(s: TournamentSettings): string[] {
   const problems: string[] = [];
-  const sizes: readonly number[] = s.format === 'fixtures' ? FIXTURE_SIZES : BRACKET_SIZES;
+  const sizes: readonly number[] =
+    s.format === 'fixtures' ? FIXTURE_SIZES : s.format === 'ffa' ? FFA_SIZES : BRACKET_SIZES;
   if (!sizes.includes(s.size)) problems.push(`a ${s.format} bracket cannot hold ${s.size}`);
+  if (s.format === 'ffa' && s.teamSize > 1) problems.push('a free for all is one bot each');
   if (s.teamSize > 1 && s.size > MAX_TEAM_BRACKET) {
     problems.push(`team tournaments hold at most ${MAX_TEAM_BRACKET} teams`);
   }

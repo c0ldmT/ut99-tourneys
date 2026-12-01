@@ -561,7 +561,8 @@ export const KillFeedEntrySchema = z.object({
   /** Seconds since the game (Monster Hunt: run) went live. */
   sec: z.number().int().nonnegative().optional(),
   /** What the entry is; missing: a kill, or a chat line when `chat` is set (older bridges). */
-  kind: z.enum(['kill', 'chat', 'item', 'thought', 'trait']).optional(),
+  /** `out` (mod 0.31.0, last man standing): the bot `killer` lost its last life, on `place`. */
+  kind: z.enum(['kill', 'chat', 'item', 'thought', 'trait', 'out']).optional(),
   /** A human plays in the game: the website shows items and thoughts with a delay. */
   humans: z.boolean().optional(),
   killer: z.string().max(64),
@@ -604,6 +605,8 @@ export const KillFeedEntrySchema = z.object({
       died: z.boolean(),
     })
     .optional(),
+  /** kind "out": the place of the bot that is out. */
+  place: z.number().int().positive().max(32).optional(),
 });
 export type KillFeedEntry = z.infer<typeof KillFeedEntrySchema>;
 export const MatchFeed = envelope('match.feed', KillFeedEntrySchema);
@@ -647,6 +650,8 @@ export const LivePlayerSchema = z.object({
     armor: z.number().int().nonnegative(),
     keg: z.number().int().nonnegative(),
   }),
+  /** Mod 0.31.0, last man standing (Neuro Brawl): out on this place. */
+  out: z.number().int().positive().max(32).optional(),
 });
 export type LivePlayer = z.infer<typeof LivePlayerSchema>;
 

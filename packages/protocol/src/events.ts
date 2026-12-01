@@ -244,8 +244,21 @@ export const TournamentEventSchema = z.discriminatedUnion('type', [
       map: z.string(),
       scores: z.record(z.string(), z.number()),
       winnerId: Id,
-      /** `race`: Monster Hunt, decided by the two runs (scores are the final times in ms). */
-      endReason: z.enum(['fragLimit', 'timeLimit', 'suddenDeath', 'forfeit', 'admin', 'race']),
+      /**
+       * `race`: Monster Hunt, decided by the two runs (scores are the final times in ms).
+       * `lastMan`: last man standing, one left (Neuro Brawl, decision 397).
+       */
+      endReason: z.enum([
+        'fragLimit',
+        'timeLimit',
+        'suddenDeath',
+        'forfeit',
+        'admin',
+        'race',
+        'lastMan',
+      ]),
+      /** Free for all: every entrant in final order (scores: frags, or lives left). */
+      ranking: z.array(Id).max(32).optional(),
     }),
   ),
   /**

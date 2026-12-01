@@ -1,4 +1,11 @@
-import { buildStructure, GF1, GF2, losersRoundSize, validateDefinition } from './structure.js';
+import {
+  buildStructure,
+  FFA_MATCH,
+  GF1,
+  GF2,
+  losersRoundSize,
+  validateDefinition,
+} from './structure.js';
 import type {
   BracketDefinition,
   BracketIssue,
@@ -90,10 +97,14 @@ export function computeBracket(
       continue;
     }
     state.status = 'ready';
+    const ffa = definition.format === 'ffa';
+    if (ffa) state.field = [...definition.slots];
 
     const result = latest.get(node.id);
     if (!result) continue;
-    const problem = checkResult(result, a, b, node.bestOf);
+    const problem = ffa
+      ? checkFfaResult(result, a, b, definition.slots)
+      : checkResult(result, a, b, node.bestOf);
     if (problem) {
       issues.push({ matchId: node.id, ...problem });
       continue;
@@ -101,7 +112,11 @@ export function computeBracket(
     state.status = 'completed';
     state.result = result;
     state.winnerId = result.winnerId;
-    state.loserId = result.winnerId === a ? b : a;
+    state.loserId = ffa
+      ? (result.ranking?.[1] ?? definition.slots.find((s) => s !== result.winnerId))
+      : result.winnerId === a
+        ? b
+        : a;
   }
 
   const championId = findChampion(definition, byId);
@@ -170,11 +185,37 @@ function checkResult(
   return null;
 }
 
+/** A free for all: the winner and the ranking (if any) are entrants of the field, each once. */
+function checkFfaResult(
+  r: MatchResult,
+  a: EntrantId,
+  b: EntrantId,
+  field: readonly EntrantId[],
+): Omit<BracketIssue, 'matchId'> | null {
+  const [ra, rb] = r.entrants;
+  if (ra !== a || rb !== b)
+    return { code: 'stale_result', message: `result was reported for ${ra} vs ${rb}` };
+  const inField = new Set(field);
+  if (!inField.has(r.winnerId))
+    return { code: 'invalid_winner', message: `winner ${r.winnerId} is not part of the match` };
+  if (r.ranking) {
+    const seen = new Set(r.ranking);
+    if (
+      r.ranking[0] !== r.winnerId ||
+      seen.size !== r.ranking.length ||
+      r.ranking.some((x) => !inField.has(x))
+    )
+      return { code: 'invalid_winner', message: 'the ranking does not match the field' };
+  }
+  return null;
+}
+
 function findChampion(
   def: BracketDefinition,
   byId: Record<MatchId, MatchState>,
 ): EntrantId | undefined {
   if (def.format === 'fixtures') return undefined;
+  if (def.format === 'ffa') return byId[FFA_MATCH]?.winnerId;
   if (def.format === 'single') {
     return byId[`W${Math.log2(def.size)}-1`]?.winnerId;
   }
@@ -199,7 +240,35 @@ function computeStandings(
   // stage key -> placement
   const placementByStage = new Map<string, number>();
   let eliminated = 0;
-  if (def.format === 'fixtures') {
+  if (def.format === 'ffa') {
+    // Free for all: the places of the ranking (the unranked after it, in slot order).
+    const table: Standing[] = def.slots.map((id) => ({
+      entrantId: id,
+      placement: null,
+      wins: 0,
+      losses: 0,
+    }));
+    const m = matches[0];
+    if (m?.status === 'completed' && m.winnerId) {
+      const order = m.result?.ranking ?? [m.winnerId];
+      const rest = def.slots.filter((s) => !order.includes(s));
+      [...order, ...rest].forEach((id, i) => {
+        const st = table.find((t) => t.entrantId === id);
+        if (!st) return;
+        st.placement = order.includes(id) ? i + 1 : order.length + 1;
+        if (i === 0) st.wins = 1;
+        else {
+          st.losses = 1;
+          st.eliminatedIn = m.id;
+        }
+      });
+    }
+    return table.sort(
+      (x, y) =>
+        (x.placement ?? 999) - (y.placement ?? 999) ||
+        def.slots.indexOf(x.entrantId) - def.slots.indexOf(y.entrantId),
+    );
+  } else if (def.format === 'fixtures') {
     // No placements: wins and losses only.
   } else if (def.format === 'single') {
     for (let r = 1; r <= rounds; r++) {

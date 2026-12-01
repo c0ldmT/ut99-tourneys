@@ -41,6 +41,8 @@ export interface GameRecord {
   endReason: string;
   /** Monster Hunt race: both runs, in the order they were played. */
   runs?: RunRecord[];
+  /** Free for all: every entrant in final order (decision 397). */
+  ranking?: string[];
 }
 
 export interface CurrentMatch {
@@ -273,6 +275,7 @@ export function projectTournament(events: readonly TournamentEvent[]): Tournamen
           winnerId: e.data.winnerId,
           endReason: e.data.endReason,
           ...(cm.runs?.length ? { runs: cm.runs } : {}),
+          ...(e.data.ranking ? { ranking: e.data.ranking } : {}),
         });
         p.mapHistory.push({ matchId: e.data.matchId, map: e.data.map, entrants: cm.entrants });
         cm.game = e.data.game + 1;

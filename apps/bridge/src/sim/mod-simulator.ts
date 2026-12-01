@@ -112,7 +112,11 @@ export class ModSimulator {
   private acl = new Map<string, { name: string; r: 'a' | 'b' | 's' }>();
   private joined = new Map<string, Joined>();
   private voteOptions: string[] = [];
-  private match?: { mid: string; g: number; ts: number };
+  private match?: { mid: string; g: number; ts: number; ffa?: boolean; fl?: number };
+  /** Mod 0.31.0: the level runs last man standing (the travel's game class). */
+  private lms = false;
+  /** Free for all: kills and deaths per side, the place of a side that is out (mod 0.31.0). */
+  private ffaStats = new Map<string, { k: number; d: number; out: number }>();
   /** Monster Hunt: the run on this level (from the race line). */
   private race?: { rs: 'a' | 'b'; n: number };
   private runsPlayed = 0;
@@ -125,7 +129,7 @@ export class ModSimulator {
   private rng: Rng;
   private stopped = false;
   /** Bots of the current match (from the `bot` lines), for the statistics lines. */
-  private matchBots: { name: string; s: 'a' | 'b' }[] = [];
+  private matchBots: { name: string; s: string }[] = [];
   /** Live data ticks of the game (run) on this level (mod 0.16.0 lines). */
   private liveTicks = 0;
   /** Live map (decision 341): samples per second the bridge asked for (`spec`), 0 = off. */
@@ -241,9 +245,15 @@ export class ModSimulator {
         this.acl.delete(msg.tk);
         return;
       case 'match':
-        this.match = { mid: msg.mid, g: msg.g, ts: msg.ts };
+        this.match = {
+          mid: msg.mid,
+          g: msg.g,
+          ts: msg.ts,
+          ...(msg.ffa ? { ffa: true, fl: msg.fl } : {}),
+        };
         this.race = undefined;
         this.matchBots = [];
+        this.ffaStats.clear();
         return;
       case 'bot':
         this.matchBots.push({ name: msg.name, s: msg.s });
@@ -283,6 +293,7 @@ export class ModSimulator {
         return;
       case 'travel':
         this.travels.push(msg.map);
+        this.lms = !!msg.gc?.endsWith('.TournamentLMS');
         this.clearGame();
         this.inGame = false;
         this.level = msg.map;
@@ -366,8 +377,8 @@ export class ModSimulator {
   /** Who plays the game (run): match players and the match's bots, a race: the running side. */
   private gamePlayers(
     runSide: 'a' | 'b' | undefined,
-  ): { tk: string; bn: string; nm: string; s: 'a' | 'b' }[] {
-    const who: { tk: string; bn: string; nm: string; s: 'a' | 'b' }[] = [];
+  ): { tk: string; bn: string; nm: string; s: string }[] {
+    const who: { tk: string; bn: string; nm: string; s: string }[] = [];
     for (const j of this.matchPlayers()) {
       const s = j.role === 'b' ? 'b' : 'a';
       const nm = this.o.players.find((p) => p.token === j.token)?.name ?? j.token;
@@ -389,12 +400,12 @@ export class ModSimulator {
     who.forEach((p, i) => {
       const base = { mid: m.mid, g: m.g, n, i };
       if (tick === 1)
-        this.send({ t: 'lr', ...base, nm: p.nm, sd: p.s === 'a' ? 0 : 1, b: !p.tk, tk: p.tk });
+        this.send({ t: 'lr', ...base, nm: p.nm, sd: sideNo(p.s), b: !p.tk, tk: p.tk });
       if (tick === 1 && i === 0) this.send({ t: 'pk', ...base, it: 'amp' });
       this.send({
         t: 'st',
         ...base,
-        al: true,
+        al: !this.ffaStats.get(p.s)?.out,
         h: 40 + Math.floor(this.rng() * 60),
         a: i === 0 ? 150 : 0,
         w: 'Shock Rifle',
@@ -405,11 +416,12 @@ export class ModSimulator {
       });
       // mod 0.28.0: the bots' vulture episode begins (its `tv` line comes with the statistics)
       if (!p.tk && tick === 2) this.send({ t: 'ts', ...base, c: 'aa', s: 10 });
+      const fs = this.ffaStats.get(p.s);
       this.send({
         t: 'sx',
         ...base,
-        k: tick + i,
-        d: tick,
+        k: fs ? fs.k : tick + i,
+        d: fs ? fs.d : tick,
         su: 0,
         dd: tick * 100 + i,
         dt: tick * 90,
@@ -642,6 +654,7 @@ export class ModSimulator {
     this.send({ t: 'live', mid: m.mid, g: m.g });
     this.schedulePositions(m);
     if (this.race) return this.startRun(m, this.race);
+    if (m.ffa) return this.startFfa(m);
     let sa = 0;
     let sb = 0;
     const tick = () => {
@@ -727,6 +740,120 @@ export class ModSimulator {
     this.scheduleDrop();
   }
 
+  /**
+   * Mod 0.31.0, free for all (Neuro Brawl): every bot its own side. Each tick a few kills
+   * between random bots still in; last man standing: bots run out of lives over the game (a
+   * `lo` line with the place), the last one standing ends it early.
+   */
+  private startFfa(m: { mid: string; g: number; fl?: number }): void {
+    this.ffaStats.clear();
+    for (const b of this.matchBots) this.ffaStats.set(b.s, { k: 0, d: 0, out: 0 });
+    const n = this.matchBots.length;
+    const start = this.o.clock.now();
+    const tick = () => {
+      if (!this.inGame) return;
+      if (!this.paused) {
+        const inGame = this.matchBots.filter((b) => !this.ffaStats.get(b.s)?.out);
+        for (let x = 0; x < Math.max(1, Math.round(inGame.length / 3)); x++) this.ffaKill(m);
+        this.sendLive(m, 0, undefined);
+        if (this.lms && n > 1) {
+          // outs spread over the game (the last one before the time is up)
+          const share = (this.o.clock.now() - start) / this.b.gameDurationMs;
+          const due = Math.min(n - 1, Math.ceil(share * 1.3 * (n - 1)));
+          let out = n - inGame.length;
+          for (const b of shuffle(inGame, this.rng)) {
+            if (out >= due) break;
+            const st = this.ffaStats.get(b.s)!;
+            st.out = n - out;
+            out++;
+            const i = this.matchBots.indexOf(b);
+            this.send({ t: 'lo', mid: m.mid, g: m.g, n: 0, i, sd: sideNo(b.s), pl: st.out });
+          }
+          if (out >= n - 1) {
+            this.inGame = false;
+            this.clearGame();
+            return this.endFfa(m);
+          }
+        }
+      }
+      this.gameTimers.push(this.later(this.b.scoreIntervalMs, tick));
+    };
+    this.gameTimers.push(this.later(this.b.scoreIntervalMs, tick));
+    this.armEnd(this.b.gameDurationMs);
+  }
+
+  private ffaKill(m: { mid: string; g: number }): void {
+    const inGame = this.matchBots.filter((b) => !this.ffaStats.get(b.s)?.out);
+    if (inGame.length < 2) return;
+    const pick = () => inGame[Math.floor(this.rng() * inGame.length)]!;
+    const k = pick();
+    let v = pick();
+    for (let t = 0; v === k && t < 8; t++) v = pick();
+    if (v === k) return;
+    this.ffaStats.get(k.s)!.k++;
+    this.ffaStats.get(v.s)!.d++;
+    this.send({
+      t: 'kf',
+      mid: m.mid,
+      g: m.g,
+      k: k.name,
+      ks: sideNo(k.s),
+      v: v.name,
+      vs: sideNo(v.s),
+      w: ['Shock Rifle', 'Flak Cannon', 'Rocket Launcher'][Math.floor(this.rng() * 3)]!,
+      f: 0,
+      sp: 0,
+      mk: 0,
+      kh: 1 + Math.floor(this.rng() * 100),
+      kd: Math.floor(this.rng() * 2000),
+    });
+  }
+
+  /** The order of a free for all: in by kills (deathmatch) or lives, then out by place. */
+  private ffaOrder(): { s: string; score: number }[] {
+    const lives = this.match?.fl ?? 0;
+    return this.matchBots
+      .map((b) => {
+        const st = this.ffaStats.get(b.s) ?? { k: 0, d: 0, out: 0 };
+        const score = this.lms ? (st.out ? 0 : Math.max(1, lives - st.d)) : st.k;
+        return { s: b.s, score, key: st.out ? -st.out : score * 1000 - st.d };
+      })
+      .sort((a, b) => b.key - a.key)
+      .map(({ s, score }) => ({ s, score }));
+  }
+
+  private rankLines(m: { mid: string; g: number }): ModToBridge[] {
+    const order = this.ffaOrder();
+    const out: ModToBridge[] = [];
+    for (let k = 0; k * 8 < order.length; k++)
+      out.push({
+        t: 'rk',
+        mid: m.mid,
+        g: m.g,
+        k,
+        n: order.length,
+        r: order
+          .slice(k * 8, k * 8 + 8)
+          .map((o) => `${o.s}:${o.score}`)
+          .join(' '),
+      });
+    return out;
+  }
+
+  private endFfa(m: { mid: string; g: number }): void {
+    const order = this.ffaOrder();
+    this.sendStats(m, 0, undefined, Math.round(this.b.gameDurationMs / 1000));
+    this.send({
+      t: 'end',
+      mid: m.mid,
+      g: m.g,
+      sa: order[0]?.score ?? 0,
+      sb: order[1]?.score ?? 0,
+      w: order[0]?.s ?? '0',
+      why: this.lms ? 'lms' : 'frag',
+    });
+  }
+
   /** Disconnects the configured player during the running game (and brings them back). */
   private scheduleDrop(): void {
     const m = this.match;
@@ -766,6 +893,7 @@ export class ModSimulator {
       if (!this.inGame) return;
       this.inGame = false;
       this.clearGame();
+      if (m.ffa) return this.endFfa(m);
       const w = this.rng() < this.b.winChanceA ? 'a' : 'b';
       const loserScore = Math.floor(this.rng() * 20);
       this.sendStats(m, 0, undefined, Math.round(this.b.gameDurationMs / 1000));
@@ -792,7 +920,7 @@ export class ModSimulator {
     runSide: 'a' | 'b' | undefined,
     sec: number,
   ): void {
-    const who: { tk: string; bn: string; s: 'a' | 'b' }[] = [];
+    const who: { tk: string; bn: string; s: string }[] = [];
     for (const j of this.matchPlayers()) {
       const s = j.role === 'b' ? 'b' : 'a';
       if (!runSide || s === runSide) who.push({ tk: j.token, bn: '', s });
@@ -800,7 +928,8 @@ export class ModSimulator {
     for (const b of this.matchBots)
       if (!runSide || b.s === runSide) who.push({ tk: '', bn: b.name, s: b.s });
     who.forEach((p, i) => {
-      const k = Math.floor(this.rng() * 20);
+      const fs = this.ffaStats.get(p.s);
+      const k = fs ? fs.k : Math.floor(this.rng() * 20);
       const lines: ModToBridge[] = [
         {
           t: 'ps',
@@ -812,7 +941,7 @@ export class ModSimulator {
           bn: p.bn,
           s: p.s,
           k,
-          d: Math.floor(this.rng() * 20),
+          d: fs ? fs.d : Math.floor(this.rng() * 20),
           su: 0,
           tm: 0,
           sec,
@@ -881,6 +1010,7 @@ export class ModSimulator {
         this.send(l);
       }
     });
+    if (this.match?.ffa && n === 0) for (const l of this.rankLines(m)) this.send(l);
     const end: ModToBridge = { t: 'pse', mid: m.mid, g: m.g, n, c: who.length, sec };
     this.statsSent.push(end);
     this.send(end);
@@ -909,4 +1039,11 @@ export class ModSimulator {
     this.endRemaining = undefined;
     this.paused = false;
   }
+}
+
+/** A side on the wire: "a"/"b" are 0 and 1, a free for all numbers them (mod 0.31.0). */
+function sideNo(s: string): number {
+  if (s === 'a') return 0;
+  if (s === 'b') return 1;
+  return Math.max(0, Math.min(31, Number(s) || 0));
 }

@@ -12,7 +12,13 @@ import {
   type ModPhase,
   type TournamentProjection,
 } from '@tourney/protocol';
-import { ADAPTER_MH, travelOptions, type Ut99DmRules } from '@tourney/adapter-ut99';
+import {
+  ADAPTER_MH,
+  gameClassFor,
+  travelOptions,
+  type GameMode,
+  type Ut99DmRules,
+} from '@tourney/adapter-ut99';
 
 /** Builds the bridge -> mod lines from the tournament projection. Pure functions. */
 
@@ -170,7 +176,7 @@ export function botConfigLines(b: BotSpec, personas?: Personalities): BridgeToMo
   return lines;
 }
 
-const botLine = (s: Side, b: BotSpec): BridgeToMod => ({
+const botLine = (s: Side | `${number}`, b: BotSpec): BridgeToMod => ({
   t: 'bot',
   s,
   name: wireName(b.name),
@@ -193,6 +199,8 @@ export function matchLines(
   dedications?: readonly Dedication[],
 ): BridgeToMod[] {
   const node = proj.bracket?.byId[matchId];
+  if (proj.bracketDefinition?.format === 'ffa')
+    return ffaLines(proj, rules, matchId, game, personas, dedications);
   const [wa, wb] = seriesWins(proj, matchId, entrants);
   const lines: BridgeToMod[] = [
     {
@@ -220,6 +228,44 @@ export function matchLines(
       lines.push(...botConfigLines(e.bots[0], personas), botLine(side, e.bots[0]));
     for (const b of teamBots?.[id] ?? [])
       lines.push(...botConfigLines(b, personas), botLine(side, b));
+  });
+  lines.push(...dedicationLines(dedications));
+  return lines;
+}
+
+/**
+ * Neuro Brawl (decision 397): a free for all - the header says `ffa`, every entrant of the field
+ * is a bot with its own side number (its place in the field).
+ */
+function ffaLines(
+  proj: TournamentProjection,
+  rules: Ut99DmRules,
+  matchId: string,
+  game: number,
+  personas?: Personalities,
+  dedications?: readonly Dedication[],
+): BridgeToMod[] {
+  const lines: BridgeToMod[] = [
+    {
+      t: 'match',
+      mid: matchId,
+      g: game,
+      bo: 1,
+      wa: 0,
+      wb: 0,
+      na: wireName(proj.name),
+      nb: '',
+      fl: rules.fragLimit,
+      tl: rules.timeLimitMin,
+      ts: 1,
+      ff: 0,
+      ffa: true,
+    },
+  ];
+  (proj.bracketDefinition?.slots ?? []).forEach((id, i) => {
+    const e = proj.entrants[id];
+    const bot = e?.kind === 'bot' ? e.bot : e?.kind === 'team' ? e.bots[0] : undefined;
+    if (bot) lines.push(...botConfigLines(bot, personas), botLine(`${i}`, bot));
   });
   lines.push(...dedicationLines(dedications));
   return lines;
@@ -309,13 +355,25 @@ export function voteLines(
   ];
 }
 
+/**
+ * `gc` (mod 0.31.0): the game class of the tournament, so a server that ran last man standing
+ * goes back to deathmatch (older mods ignore it and keep the running class).
+ */
 export function travelLine(
   rules: Ut99DmRules,
   map: string,
   matchId: string,
   game: number,
+  mode?: GameMode,
 ): BridgeToMod {
-  return { t: 'travel', map, mid: matchId, g: game, opt: travelOptions(rules) };
+  return {
+    t: 'travel',
+    map,
+    mid: matchId,
+    g: game,
+    opt: travelOptions(rules),
+    ...(mode ? { gc: gameClassFor(mode) } : {}),
+  };
 }
 
 export function phaseLine(p: ModPhase, matchId = '', sec = -1): BridgeToMod {
