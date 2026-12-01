@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 405,
+    date: '2026-12-01',
+    en: {
+      title: 'Skill and rating limits for cups',
+      items: [
+        'Dream Team cups can now limit every bot: highest skill (the number on the bot card) and highest rating (as the match shows it). The cups page shows the limits.',
+        'They count at the start with your bots as they are then: a bot developed past the limit after the sign-up does not play - the next one of your lineup or bench takes its place. The bots that fill the bracket keep to the limits too.',
+      ],
+    },
+    de: {
+      title: 'Skill- und Rating-Grenzen für Cups',
+      items: [
+        'Dream-Team-Cups können jetzt jeden Bot begrenzen: höchster Skill (die Zahl auf der Bot-Karte) und höchstes Rating (wie im Match angezeigt). Die Cups-Seite zeigt die Grenzen.',
+        'Sie gelten zum Start mit deinen Bots, wie sie dann sind: Ein Bot, der nach der Anmeldung über die Grenze entwickelt wurde, spielt nicht – der Nächste aus Aufstellung oder Bank rückt nach. Auch die Bots, die das Bracket auffüllen, halten sich an die Grenzen.',
+      ],
+    },
+  },
+  {
     id: 404,
     date: '2026-12-01',
     en: {
