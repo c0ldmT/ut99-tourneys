@@ -159,6 +159,45 @@ describe('Unreal Dream Team: events', () => {
     expect((await lineup()).problems.join()).toMatch(/team value cap/);
   });
 
+  it('limits count at the draw: a bot developed past them after the sign-up does not play', async () => {
+    const { admin, mario } = await setup();
+    const marioId = (await mario.get('/me')).body.id as string;
+    const mira = (await mario.get('/udt')).body.roster[0].botId as string;
+    const db = api!.app.get<Db>(DB);
+    const skill = (n: number) => db.update(bots).set({ skill: n }).where(eq(bots.id, mira)).run();
+    const seed = (id: string) =>
+      admin.post(`/tournaments/${id}/seed`, { mode: 'auto', rngSeed: 's' });
+    // Value cap: entered and picked within the cap, developed to skill 5 before the start.
+    const capped = (await admin.post('/tournaments', udtCup(1, { valueCap: 1000 }))).body
+      .id as string;
+    expect((await mario.post(`/udt/events/${capped}/enter`)).status).toBe(200);
+    expect((await mario.req('PUT', `/udt/picks/cup/${capped}`, { bots: [mira] })).status).toBe(200);
+    skill(5);
+    const a = await seed(capped);
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    expect(a.body.projection.entrants[`udt-${marioId}`]).toBeUndefined();
+    // Star limit: at most 0 bots of skill 6-7, Mira developed to 6.
+    skill(5);
+    const starred = (await admin.post('/tournaments', udtCup(1, { starLimit: 0 }))).body
+      .id as string;
+    expect((await mario.post(`/udt/events/${starred}/enter`)).status).toBe(200);
+    skill(6);
+    const b = await seed(starred);
+    expect(b.body.projection.entrants[`udt-${marioId}`]).toBeUndefined();
+    // After the draw the game keeps the bot as it was drawn.
+    skill(3);
+    const open = (await admin.post('/tournaments', udtCup(1, { starLimit: 0 }))).body.id as string;
+    expect((await mario.post(`/udt/events/${open}/enter`)).status).toBe(200);
+    const c = await seed(open);
+    const drawn = c.body.projection.entrants[`udt-${marioId}`];
+    expect(drawn.bot.skill).toBeLessThan(6);
+    skill(7);
+    const after = (await admin.get(`/tournaments/${open}`)).body.projection.entrants[
+      `udt-${marioId}`
+    ];
+    expect(after.bot.skill).toBe(drawn.bot.skill);
+  });
+
   it('a bot plays one Dream Team tournament at a time; matches are never simulated', async () => {
     const { admin, mario, tim } = await setup();
     const marioId = (await mario.get('/me')).body.id as string;
