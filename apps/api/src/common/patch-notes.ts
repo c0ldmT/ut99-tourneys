@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 413,
+    date: '2026-12-02',
+    en: {
+      title: 'Dream Team cups and lineup',
+      items: [
+        'A team entered in a cup whose lineup no longer fits its rules - say two bots developed past the cup\'s skill cap and too few may play - now leaves the cup at once instead of holding a place until the draw: the ticket goes back and you get a direct message saying why. With "enter automatically" it enters again once the lineup fits.',
+        'The cards of the lineup board are all as tall as the tallest in their row, traits or not.',
+      ],
+    },
+    de: {
+      title: 'Dream-Team-Cups und Aufstellung',
+      items: [
+        'Passt die Aufstellung eines angemeldeten Teams nicht mehr zu den Regeln eines Cups – etwa weil zwei Bots über das Skill-Limit gewachsen sind und zu wenige spielen dürfen –, wird es jetzt sofort abgemeldet, statt bis zur Auslosung einen Platz zu belegen: Das Ticket kommt zurück, und eine Direktnachricht sagt dir, warum. Mit „Automatisch anmelden“ ist es wieder dabei, sobald die Aufstellung passt.',
+        'Die Karten der Aufstellung sind in jeder Reihe gleich hoch, ob mit Traits oder ohne.',
+      ],
+    },
+  },
+  {
     id: 411,
     date: '2026-12-02',
     en: {
