@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 407,
+    date: '2026-12-01',
+    en: {
+      title: 'Neuro Brawl live in Matches',
+      items: [
+        "While a Neuro Brawl runs, its tile under Matches shows the standing of all bots instead of a pairing: how many are still in (or the leader's kills) and the three best in the colours of the live map.",
+      ],
+    },
+    de: {
+      title: 'Neuro Brawl live unter Matches',
+      items: [
+        'Während ein Neuro Brawl läuft, zeigt seine Kachel unter Matches den Stand aller Bots statt einer Paarung: wie viele noch im Spiel sind (oder die Kills des Führenden) und die drei Besten in den Farben der Live-Karte.',
+      ],
+    },
+  },
+  {
     id: 406,
     date: '2026-12-01',
     en: {
