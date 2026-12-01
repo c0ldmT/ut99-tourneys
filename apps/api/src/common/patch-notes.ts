@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 404,
+    date: '2026-12-01',
+    en: {
+      title: 'Neuro Brawl in Matches',
+      items: [
+        "The week's Neuro Brawl stands under Up next in Matches as soon as it is planned, in its own volt style; before the field is set the row leads to the event page.",
+        'New category Event in Matches and in the archive: it shows the Neuro Brawl; DT cups no longer include it.',
+      ],
+    },
+    de: {
+      title: 'Neuro Brawl unter Matches',
+      items: [
+        'Der Neuro Brawl der Woche steht unter Matches bei „Als Nächstes“, sobald er geplant ist – im eigenen Volt-Stil; bevor das Feld steht, führt die Zeile zur Event-Seite.',
+        'Neue Kategorie „Event“ unter Matches und im Archiv: Sie zeigt den Neuro Brawl; DT-Cups enthalten ihn nicht mehr.',
+      ],
+    },
+  },
+  {
     id: 403,
     date: '2026-12-01',
     en: {
