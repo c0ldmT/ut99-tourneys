@@ -131,6 +131,13 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
               />
             </label>
           </div>
+          <!-- Mario 01.12.: drawn in a range, 8-16 by default; above 16 only on purpose. -->
+          <p class="small" [class.warn]="(f.sizeMax ?? 16) > 16">
+            {{
+              ((f.sizeMax ?? 16) > 16 ? 'brs.sizeOver' : 'brs.sizeHint')
+                | t: { min: f.sizeMin, max: f.sizeMax }
+            }}
+          </p>
           <h3>{{ 'brs.prizes' | t }}</h3>
           <p class="muted small">{{ 'brs.prizesHint' | t }}</p>
           <div class="row gap">
@@ -214,6 +221,9 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6];
     na-segment {
       margin-bottom: 12px;
     }
+    .warn {
+      color: var(--hot-text);
+    }
     input[type='text'] {
       display: block;
       width: 100%;
@@ -284,6 +294,14 @@ export class SettingsBrawl {
   protected async save() {
     const f = this.f;
     if (!f) return;
+    // above the usual 16 bots only on purpose (start spots of the maps, the server's load)
+    if (
+      Number(f.sizeMax) > 16 &&
+      !(await this.confirm.ask(this.i18n.t('brs.sizeAsk', { max: f.sizeMax }), {
+        ok: this.i18n.t('common.save'),
+      }))
+    )
+      return;
     this.busy.set(true);
     const int = (v: unknown, lo: number, hi: number) =>
       Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));

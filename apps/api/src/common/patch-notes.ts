@@ -22,6 +22,29 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 400,
+    date: '2026-12-01',
+    mod: '0.31.0',
+    en: {
+      title: 'Neuro Brawl: the weekly free for all',
+      items: [
+        'Once a week every manager sends one bot into a free for all - deathmatch or last man standing, 8 to 16 bots, about 40 minutes. The time is drawn at the start of the week; you find it under Cups › Neuro Brawl, on the hub, in the calendar and on Discord.',
+        'Your team is in automatically with the first bot of its deathmatch lineup; pick another bot or leave until an hour before the start. With more teams than places the places go fairly, AI managers play too, filler bots take the rest (they cannot win).',
+        'The three best managers win a big prize that follows the economy (40, 15 and 8 % of the median net worth), braked for the rich; the bots lose 6 stamina and gain experience. No bets.',
+        'Watch it live like every match: the standing of every bot with lives or kills, each bot in its own colour on the live map and in the feed, the podium at the end.',
+      ],
+    },
+    de: {
+      title: 'Neuro Brawl: das wöchentliche Jeder-gegen-jeden',
+      items: [
+        'Einmal pro Woche schickt jeder Manager einen Bot in ein Jeder-gegen-jeden – Deathmatch oder Last Man Standing, 8 bis 16 Bots, etwa 40 Minuten. Der Termin wird zu Beginn der Woche gelost; du findest ihn unter Cups › Neuro Brawl, im Hub, im Kalender und in Discord.',
+        'Dein Team ist automatisch mit dem ersten Bot seiner Deathmatch-Aufstellung dabei; bis eine Stunde vor dem Start wählst du einen anderen Bot oder meldest dich ab. Bei mehr Teams als Plätzen wird fair vergeben, KI-Manager spielen mit, Füllbots füllen auf (sie können nichts gewinnen).',
+        'Die drei besten Manager gewinnen eine große Prämie, die der Wirtschaft folgt (40, 15 und 8 % des Median-Vermögens), für Reiche gebremst; die Bots verlieren 6 Ausdauer und bekommen Erfahrung. Keine Wetten.',
+        'Live zuschauen wie bei jedem Match: die Rangliste aller Bots mit Leben oder Kills, jeder Bot in eigener Farbe auf der Live-Karte und im Feed, am Ende das Podium.',
+      ],
+    },
+  },
+  {
     id: 394,
     date: '2026-12-01',
     en: {

@@ -1635,6 +1635,7 @@ const en = {
     'Extra points: {free} of {extra} left (skill 3 with average values uses the rest)',
   'udt.found.submit': 'Found team',
   'udt.vh.button': 'What the values do',
+  'cal.sub.brawl': '{mode} · {n} bots · all against all',
   'udt.brawl.cardLine': 'free for all of {n} bots',
   'udt.brawl.toMatch': 'To the match',
   'udt.brawl.target': 'target ≈ {n} min',
@@ -1661,6 +1662,11 @@ const en = {
   'brs.mode.random': 'Drawn each week',
   'brs.sizeMin': 'Bots at least',
   'brs.sizeMax': 'Bots at most',
+  'brs.sizeHint': 'Every week the size is drawn between {min} and {max} bots (default 8-16).',
+  'brs.sizeOver':
+    'More than 16 bots: only if the maps have enough start spots and the server keeps up (the mod holds up to 32). Drawn between {min} and {max}.',
+  'brs.sizeAsk':
+    'Allow up to {max} bots? The usual maximum is 16 - more bots need maps with enough start spots and more server power.',
   'brs.lmsPct': 'Last man standing %',
   'brs.target': 'Target (min)',
   'brs.limit': 'Time limit (min)',
@@ -1672,7 +1678,7 @@ const en = {
   'brs.current': '{when} · {size} bots · {mode} · {status}',
   'brs.noCurrent': 'No Neuro Brawl planned this week.',
   'brs.facts':
-    '{servers} pool {servers|server|servers} · {maps} {maps|map|maps} · at most {max} bots',
+    '{servers} pool {servers|server|servers} · {maps} {maps|map|maps} · the mod holds up to {max} bots',
   'brs.start': 'Start in 5 minutes (test)',
   'brs.startAsk':
     "Draw the field now and start the week's Neuro Brawl in 5 minutes? An open one of this week moves.",
@@ -6145,6 +6151,7 @@ const de: Record<TKey, string> = {
     'Extrapunkte: {free} von {extra} übrig (Skill 3 mit durchschnittlichen Werten nutzt den Rest)',
   'udt.found.submit': 'Team gründen',
   'udt.vh.button': 'Was die Werte bringen',
+  'cal.sub.brawl': '{mode} · {n} Bots · alle gegen alle',
   'udt.brawl.cardLine': 'Jeder gegen jeden mit {n} Bots',
   'udt.brawl.toMatch': 'Zum Match',
   'udt.brawl.target': 'Ziel ≈ {n} min',
@@ -6171,6 +6178,11 @@ const de: Record<TKey, string> = {
   'brs.mode.random': 'Jede Woche gelost',
   'brs.sizeMin': 'Bots mindestens',
   'brs.sizeMax': 'Bots höchstens',
+  'brs.sizeHint': 'Jede Woche wird die Größe zwischen {min} und {max} Bots gelost (Standard 8–16).',
+  'brs.sizeOver':
+    'Mehr als 16 Bots: nur, wenn die Maps genug Startpunkte haben und der Server mitkommt (der Mod kann bis 32). Gelost wird zwischen {min} und {max}.',
+  'brs.sizeAsk':
+    'Bis zu {max} Bots erlauben? Üblich sind höchstens 16 – mehr Bots brauchen Maps mit genug Startpunkten und mehr Server-Leistung.',
   'brs.lmsPct': 'Last Man Standing %',
   'brs.target': 'Zieldauer (min)',
   'brs.limit': 'Zeitlimit (min)',
@@ -6183,7 +6195,7 @@ const de: Record<TKey, string> = {
   'brs.current': '{when} · {size} Bots · {mode} · {status}',
   'brs.noCurrent': 'Diese Woche ist kein Neuro Brawl geplant.',
   'brs.facts':
-    '{servers} {servers|Server|Server} im Pool · {maps} {maps|Map|Maps} · höchstens {max} Bots',
+    '{servers} {servers|Server|Server} im Pool · {maps} {maps|Map|Maps} · der Mod kann bis {max} Bots',
   'brs.start': 'In 5 Minuten starten (Test)',
   'brs.startAsk':
     'Das Feld jetzt losen und den Neuro Brawl dieser Woche in 5 Minuten starten? Ein offener dieser Woche wird verlegt.',

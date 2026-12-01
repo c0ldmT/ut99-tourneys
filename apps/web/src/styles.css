@@ -4590,6 +4590,9 @@ tr[class*='lg-z-'] .pl {
 :is(.cal-card, .cal-dot, .cal-chip, .cal-entry)[data-tone='chall'] {
   --tone: 255, 138, 61;
 }
+:is(.cal-card, .cal-dot, .cal-chip, .cal-entry)[data-tone='brawl'] {
+  --tone: 212, 255, 58;
+}
 .cal-next {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

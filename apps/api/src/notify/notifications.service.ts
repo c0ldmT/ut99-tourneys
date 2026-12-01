@@ -368,6 +368,32 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Neuro Brawl (decision 400): the week's brawl is planned (default channel). */
+  brawlPlanned(b: Omit<M.BrawlInfo, 'link'> & { path: string }): void {
+    this.safely('brawl', () => {
+      const { path, ...rest } = b;
+      this.postDefault(
+        M.brawlPlannedEmbed(this.lang, { ...rest, link: `${this.config.publicUrl}${path}` }),
+      );
+    });
+  }
+
+  /** Neuro Brawl (decision 400): the result (default channel). */
+  brawlResult(
+    b: { week: number; path: string },
+    places: { place: number; name: string; team: string | null; prize: number }[],
+  ): void {
+    this.safely('brawl', () =>
+      this.postDefault(
+        M.brawlResultEmbed(
+          this.lang,
+          { week: b.week, link: `${this.config.publicUrl}${b.path}` },
+          places,
+        ),
+      ),
+    );
+  }
+
   /**
    * Decision 394: the draw of a Dream Team cup with more players than places - every player who
    * could play hears whether the team is in (direct messages only).

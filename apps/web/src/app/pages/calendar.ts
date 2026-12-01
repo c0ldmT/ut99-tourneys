@@ -16,6 +16,8 @@ const GROUP: Record<CalendarKind, Exclude<Group, 'all'>> = {
   leagueEvening: 'league',
   // Challenges are Dream Team games: with the cups in the filter, in their own orange.
   challengeEvening: 'cup',
+  // Neuro Brawl (decision 400): a Dream Team game, in its own volt.
+  brawl: 'cup',
   relegation: 'league',
   finalFour: 'league',
   seasonStart: 'season',
@@ -25,7 +27,8 @@ const GROUP: Record<CalendarKind, Exclude<Group, 'all'>> = {
 };
 
 /** Icons (24 × 24, stroke) per group. */
-const ICON: Record<Exclude<Group, 'all'> | 'pay' | 'chall', string> = {
+const ICON: Record<Exclude<Group, 'all'> | 'pay' | 'chall' | 'brawl', string> = {
+  brawl: 'M12 2l2.6 6.4L21 9l-5 4.6L17.4 21 12 17.3 6.6 21 8 13.6 3 9l6.4-.6z',
   chall:
     'M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2',
   tour: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
@@ -45,7 +48,7 @@ const diffDays = (a: string, b: string) => Math.round((Date.parse(b) - Date.pars
 interface Shown {
   item: CalendarItem;
   /** Colour group (payday has its own colour). */
-  tone: Exclude<Group, 'all'> | 'pay' | 'chall';
+  tone: Exclude<Group, 'all'> | 'pay' | 'chall' | 'brawl';
   icon: string;
   time: string;
   title: string;
@@ -532,7 +535,14 @@ export class CalendarPage {
     const t = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
     const m = i.meta as Record<string, unknown>;
     const g = GROUP[i.kind];
-    const tone = i.kind === 'payday' ? 'pay' : i.kind === 'challengeEvening' ? 'chall' : g;
+    const tone =
+      i.kind === 'payday'
+        ? 'pay'
+        : i.kind === 'challengeEvening'
+          ? 'chall'
+          : i.kind === 'brawl'
+            ? 'brawl'
+            : g;
     const mds = (m['matchdays'] as number[] | undefined) ?? [];
     const md = mds.length > 1 ? `${mds[0]}–${mds.at(-1)}` : String(mds[0] ?? '');
     const season = Number(m['season'] ?? 0);
@@ -576,6 +586,13 @@ export class CalendarPage {
       case 'payday':
         title = short = t('cal.k.payday');
         sub = t('cal.sub.payday');
+        break;
+      case 'brawl':
+        title = short = 'Neuro Brawl';
+        sub = t('cal.sub.brawl', {
+          mode: t(m['mode'] === 'lms' ? 'udt.brawl.mode.lms' : 'udt.brawl.mode.dm'),
+          n: Number(m['size'] ?? 0),
+        });
         break;
       case 'challengeEvening':
         title = t(m['showcase'] ? 'cal.k.showcase' : 'cal.k.challenges');

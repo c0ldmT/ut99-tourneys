@@ -8,6 +8,7 @@ import { neuroLedger, udtBrawlEntries, udtBrawls, udtRoster } from '../src/db/sc
 import { EventLogService } from '../src/tournaments/event-log.service.js';
 import { UdtBrawlService } from '../src/udt/udt-brawl.service.js';
 import { Client, startApi, startSeason } from './helpers.js';
+import type { DiscordOut, DiscordPost } from '../src/notify/discord-out.js';
 
 let api: RunningApi | undefined;
 afterEach(async () => {
@@ -29,9 +30,20 @@ const profile = (port: number) => ({
   manage: true,
 });
 
-async function setup(brawl: Record<string, unknown> = {}) {
+async function setup(brawl: Record<string, unknown> = {}, discordOut?: DiscordOut) {
   const clock = new FakeClock(NOW);
-  ({ api } = await startApi({ TEST_MODE: 'true' }, { clock }));
+  ({ api } = await startApi(
+    {
+      TEST_MODE: 'true',
+      ...(discordOut
+        ? {
+            DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/123456/abc-DEF_1',
+            NOTIFY_LANG: 'de',
+          }
+        : {}),
+    },
+    { clock, ...(discordOut ? { discordOut } : {}) },
+  ));
   const admin = await Client.login(api, 'Boss', true);
   const agents = api.app.get(AgentsService);
   await admin.post('/agents', { id: 's1', name: 'Server 1' });
@@ -97,6 +109,27 @@ describe('Neuro Brawl (decision 398)', () => {
     // the server is reserved for the brawl
     const cal = (await mario.get('/udt/hub')).body.brawl;
     expect(cal).toMatchObject({ status: 'open', entered: true });
+  });
+
+  it('Discord: the planned brawl and its result in the default channel (decision 400)', async () => {
+    const posts: DiscordPost[] = [];
+    const out: DiscordOut = {
+      webhook: (_u, text) =>
+        void posts.push(typeof text === 'string' ? { content: text, embeds: [] } : text),
+      dm: () => {},
+      idle: async () => {},
+    };
+    const { svc, admin, db } = await setup({}, out);
+    svc.tick();
+    await new Promise((r) => setTimeout(r, 10));
+    const planned = posts.find((p) => p.embeds[0]?.title?.includes('Neuro Brawl'));
+    expect(planned?.embeds[0]?.title).toContain('KW 48');
+    const b = (await admin.post('/udt/brawl/admin/start', { minutes: 5 })).body;
+    await admin.post(`/udt/test/simulate/${b.tournamentId}`);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(db.select().from(udtBrawls).get()!.status).toBe('played');
+    const result = posts.find((p) => p.embeds[0]?.title?.includes('gewinnt'));
+    expect(result?.embeds[0]?.fields?.[0]?.value).toContain('**1.**');
   });
 
   it('no start left this week: nothing until the next week', async () => {

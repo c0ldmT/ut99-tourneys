@@ -102,6 +102,15 @@ const T = {
     cupNotDrawn:
       '🎟️ **{name}**: {n} Teams wollten, {size} Plätze – diesmal waren andere an der Reihe. Beim nächsten Cup stehst du weiter vorn.{back} {link}',
     cupBack: ' Dein Ticket ist zurück.',
+    eBrPlanned: '🥊 Neuro Brawl · KW {week}',
+    eBrPlannedText:
+      'Diese Woche: **{mode}** mit **{size} Bots**, alle gegen alle. Jedes Team ist automatisch dabei – Bot wählen oder abmelden bis {lock}.',
+    eBrStart: 'Start',
+    eBrPrize: 'Sieger-Prämie',
+    eBrMap: 'Map',
+    eBrResult: '🏆 Neuro Brawl · KW {week}: {winner} gewinnt',
+    eBrTop: 'Top 3',
+    eBrNoMan: 'Ein Füllbot hat gewonnen – {manager} rückt auf.',
     chReminder:
       '⏰ Deine Challenge gegen **{opp}** beginnt {when}. Die Aufstellung wird {lock} festgeschrieben – jetzt prüfen: {link}',
     chExpired:
@@ -229,6 +238,15 @@ const T = {
     cupNotDrawn:
       '🎟️ **{name}**: {n} teams wanted to, {size} places – others had their turn this time. In the next cup you stand further ahead.{back} {link}',
     cupBack: ' Your ticket is back.',
+    eBrPlanned: '🥊 Neuro Brawl · week {week}',
+    eBrPlannedText:
+      'This week: **{mode}** with **{size} bots**, all against all. Every team is in automatically - pick the bot or leave until {lock}.',
+    eBrStart: 'Start',
+    eBrPrize: 'Winner prize',
+    eBrMap: 'Map',
+    eBrResult: '🏆 Neuro Brawl · week {week}: {winner} wins',
+    eBrTop: 'Top 3',
+    eBrNoMan: 'A filler bot won - {manager} moves up.',
     chReminder:
       '⏰ Your challenge against **{opp}** starts {when}. The lineup locks {lock} – check it now: {link}',
     chExpired: '⌛ Your challenge to **{to}** expired without an answer. Your stake is back.',
@@ -528,6 +546,8 @@ export const COLOR = {
   grey: 0x5d6679,
   /** Challenges (decision 339): the area's orange. */
   chall: 0xff8a3d,
+  /** Neuro Brawl (decision 400): its volt. */
+  brawl: 0xd4ff3a,
 } as const;
 
 const post = (...embeds: Embed[]): DiscordPost => ({ embeds });
@@ -823,6 +843,58 @@ export function challengeEmbed(
     ...(show ? { description: fill(lang, 'eChShow') } : {}),
     color: show ? COLOR.gold : COLOR.chall,
     fields,
+  });
+}
+
+/** Neuro Brawl (decision 400): what a planned brawl and a result post say. */
+export interface BrawlInfo {
+  week: number;
+  mode: string;
+  size: number;
+  at: string;
+  lock: string;
+  map: string | null;
+  prize: number;
+  link: string;
+}
+
+export function brawlPlannedEmbed(lang: Lang, b: BrawlInfo): DiscordPost {
+  return post({
+    title: fill(lang, 'eBrPlanned', { week: b.week }),
+    url: b.link,
+    description: fill(lang, 'eBrPlannedText', {
+      mode: b.mode,
+      size: b.size,
+      lock: when(b.lock, 'R'),
+    }),
+    color: COLOR.brawl,
+    fields: [
+      { name: fill(lang, 'eBrStart'), value: `${when(b.at)} (${when(b.at, 'R')})`, inline: true },
+      { name: fill(lang, 'eBrPrize'), value: neuro(lang, b.prize), inline: true },
+      ...(b.map ? [{ name: fill(lang, 'eBrMap'), value: md(b.map), inline: true }] : []),
+    ],
+  });
+}
+
+export function brawlResultEmbed(
+  lang: Lang,
+  b: Pick<BrawlInfo, 'week' | 'link'>,
+  places: { place: number; name: string; team: string | null; prize: number }[],
+): DiscordPost {
+  const top = places.slice(0, 3);
+  const best = places.find((p) => p.team);
+  const lines = top.map(
+    (p) =>
+      `**${p.place}.** ${md(p.name)}${p.team ? ` · ${md(p.team)}` : ''}${p.prize ? ` · ${neuro(lang, p.prize)}` : ''}`,
+  );
+  return post({
+    title: fill(lang, 'eBrResult', { week: b.week, winner: places[0]?.name ?? '?' }),
+    url: b.link,
+    ...(places[0] && !places[0].team && best
+      ? { description: fill(lang, 'eBrNoMan', { manager: best.team ?? best.name }) }
+      : {}),
+    color: COLOR.brawl,
+    fields: [{ name: fill(lang, 'eBrTop'), value: lines.join('\n') || '–', inline: false }],
   });
 }
 

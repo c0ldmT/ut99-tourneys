@@ -44,6 +44,7 @@ import { CLOCK, CONFIG, type ApiClock, type ApiConfig } from '../config.js';
 import { DB, type Db } from '../db/database.js';
 import { tournaments, udtBrawlEntries, udtBrawlPrefs, udtBrawls, udtRoster } from '../db/schema.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { NotificationsService } from '../notify/notifications.service.js';
 import { nextDay, today, zonedMs } from '../seasons/season-time.js';
 import { SettingsService, type BrawlSettings } from '../settings/settings.service.js';
 import { EventLogService } from '../tournaments/event-log.service.js';
@@ -128,6 +129,7 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     @Inject(BotsService) private readonly bots: BotsService,
     @Inject(BetsService) private readonly bets: BetsService,
     @Inject(UsersService) private readonly users: UsersService,
+    @Inject(NotificationsService) private readonly notify: NotificationsService,
   ) {}
 
   onModuleInit(): void {
@@ -424,8 +426,21 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     return row;
   }
 
-  /** Set by the notifications (decision 401): a brawl was planned. */
-  planned: (b: Row) => void = () => {};
+  /** Discord (decision 400): the week's brawl is planned. */
+  private planned(b: Row): void {
+    const c = this.cfg();
+    const reference = Math.round(this.udt.index(b.season) * DEFAULT_ECONOMY.indexRef);
+    this.notify.brawlPlanned({
+      week: Number(b.week.split('-W')[1] ?? 0),
+      mode: b.mode === 'lms' ? 'Last Man Standing' : 'Deathmatch',
+      size: b.size,
+      at: b.scheduledAt,
+      lock: new Date(Date.parse(b.scheduledAt) - c.lockMin * MIN).toISOString(),
+      map: b.map,
+      prize: basePrizes(reference, this.rules(c))[0] ?? 0,
+      path: '/udt/brawl',
+    });
+  }
 
   tick(): void {
     if (!this.cfg().enabled || !this.udtOn()) return;
@@ -755,7 +770,7 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     this.locked({ ...b, status: 'locked', tournamentId: t.id, reference });
   }
 
-  /** Set by the notifications (decision 401): the field is drawn. */
+  /** Hook for later notices of the drawn field (nothing yet). */
   locked: (b: Row) => void = () => {};
 
   /**
@@ -930,8 +945,16 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     if (done) this.decided({ ...b, status: 'played' }, places);
   }
 
-  /** Set by the notifications (decision 401): the result. */
-  decided: (b: Row, places: BrawlPlaceView[]) => void = () => {};
+  /** Discord (decision 400): the result. */
+  private decided(b: Row, places: BrawlPlaceView[]): void {
+    this.notify.brawlResult(
+      {
+        week: Number(b.week.split('-W')[1] ?? 0),
+        path: b.tournamentId ? `/t/${b.tournamentId}/m/W1-1` : '/udt/brawl',
+      },
+      places,
+    );
+  }
 
   /** Stamina (one game) and experience (one game, the winner more) of the managers' bots. */
   private wearAndLearn(

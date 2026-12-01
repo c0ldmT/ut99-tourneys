@@ -13,6 +13,7 @@ import { SettingsService } from '../settings/settings.service.js';
 import { estimateMs } from '../tournaments/server-calendar.js';
 import { TournamentsService } from '../tournaments/tournaments.service.js';
 import { challengeIdOf, UdtChallengesService } from '../udt/udt-challenges.service.js';
+import { brawlIdOf, UdtBrawlService } from '../udt/udt-brawl.service.js';
 import { UdtLeagueService } from '../udt/udt-league.service.js';
 
 export const CalendarQuery = z.object({
@@ -34,6 +35,7 @@ export type CalendarKind =
   | 'cup'
   | 'leagueEvening'
   | 'challengeEvening'
+  | 'brawl'
   | 'relegation'
   | 'finalFour'
   | 'payday';
@@ -73,6 +75,7 @@ export class CalendarService {
     @Inject(TournamentsService) private readonly tournaments: TournamentsService,
     @Inject(UdtLeagueService) private readonly league: UdtLeagueService,
     @Inject(UdtChallengesService) private readonly challenges: UdtChallengesService,
+    @Inject(UdtBrawlService) private readonly brawl: UdtBrawlService,
   ) {}
 
   private get tz(): string {
@@ -151,6 +154,7 @@ export class CalendarService {
         (t) =>
           !this.league.isLeagueTournament(t) &&
           !challengeIdOf(t.udtJson) &&
+          !brawlIdOf(t.udtJson) &&
           (t.kind !== 'udt' || udt.enabled),
       );
     const ids = rows.map((t) => t.id);
@@ -212,6 +216,23 @@ export class CalendarService {
         link: null,
         meta: { series: p.seriesId, game: p.game, teamSize: p.teamSize, size: p.size },
       });
+
+    // Neuro Brawl (decision 400): the week's brawl, also before its tournament is made.
+    if (udt.enabled)
+      for (const b of this.brawl.calendar(from, to))
+        items.push({
+          id: `br:${b.id}`,
+          kind: 'brawl',
+          day: this.dayOf(Date.parse(b.at)),
+          at: b.at,
+          until: new Date(Date.parse(b.at) + 60 * 60_000).toISOString(),
+          title: 'Neuro Brawl',
+          state: b.status === 'played' ? 'done' : b.status === 'locked' ? 'planned' : 'open',
+          mine: false,
+          link:
+            b.status === 'locked' && b.tournamentId ? `/t/${b.tournamentId}/m/W1-1` : '/udt/brawl',
+          meta: { mode: b.mode, size: b.size },
+        });
 
     // Challenge evenings (decision 338).
     if (udt.enabled)

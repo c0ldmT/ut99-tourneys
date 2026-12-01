@@ -2868,6 +2868,7 @@ export type CalendarKind =
   | 'cup'
   | 'leagueEvening'
   | 'challengeEvening'
+  | 'brawl'
   | 'relegation'
   | 'finalFour'
   | 'payday';
