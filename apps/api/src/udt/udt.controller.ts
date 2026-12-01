@@ -896,7 +896,12 @@ export class UdtController {
   yearbook(@Query('season') season?: string) {
     const book = this.career.yearbook(season ? Number(season) || undefined : undefined);
     // Monster Hunt records of the season's challenges (decision 338).
-    return { ...book, challengeRecords: this.challenges.recordsOf(book.season) };
+    return {
+      ...book,
+      challengeRecords: this.challenges.recordsOf(book.season),
+      /** Neuro Brawl (decision 402): the season's brawls with their winners. */
+      brawls: this.brawl.seasonBrawls(book.season),
+    };
   }
 
   /** Best breeders of all seasons. */
@@ -908,7 +913,8 @@ export class UdtController {
   /** A bot's Dream Team page: team, card, career and its Dream Team statistics. */
   @Get('bots/:id')
   botPage(@Param('id') id: string, @CurrentUser() user: User) {
-    return this.career.botPage(id, user);
+    // Neuro Brawl record (decision 402)
+    return { ...this.career.botPage(id, user), brawl: this.brawl.botRecord(id) };
   }
 
   /** A bot's career (all bots: age, phase, level, form). */

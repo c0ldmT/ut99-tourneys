@@ -79,6 +79,8 @@ export interface BrawlPlaceView {
   place: number;
   entrantId: string;
   userId: string | null;
+  /** The bot's id (managers' bots and library fillers; decision 402). */
+  botId?: string | null;
   name: string;
   team: string | null;
   score: number;
@@ -850,9 +852,14 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     const taken = new Set(
       entrants.flatMap((e) => (e.kind === 'bot' ? [e.bot.name.toLowerCase()] : [])),
     );
+    // Free library bots only: never a manager's bot (also not one of a team in the field) - the
+    // same bot would play twice (decision 402, found with the bots' records).
+    const owners = this.udt.owners(b.season);
     const fill: Entrant[] = this.bots
       .list()
-      .filter((x) => !taken.has(x.name.toLowerCase()))
+      .filter(
+        (x) => x.active && !x.udtOwner && !owners.has(x.id) && !taken.has(x.name.toLowerCase()),
+      )
       .sort(
         (x, y) =>
           Math.abs(x.skill - mid) - Math.abs(y.skill - mid) ||
@@ -954,6 +961,7 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
         place: i + 1,
         entrantId: id,
         userId: u,
+        botId: e?.kind === 'bot' ? (e.bot.id ?? null) : null,
         name: e?.kind === 'bot' ? e.bot.name : (e?.displayName ?? id),
         team: team ? `${team.tag} ${team.name}` : null,
         score: game?.scores[id] ?? 0,
@@ -1196,12 +1204,61 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** The winners of the played brawls, newest first (all seasons). */
-  hall() {
-    return this.db
+  /**
+   * A bot's Neuro Brawl record (decision 402): brawls played, wins, podiums, best place and the
+   * last ones (all seasons, also as a filler of the library). Null: never played one.
+   */
+  botRecord(botId: string) {
+    const list: {
+      week: string;
+      season: number;
+      place: number;
+      size: number;
+      at: string;
+      tournamentId: string | null;
+    }[] = [];
+    for (const b of this.db
       .select()
       .from(udtBrawls)
       .where(eq(udtBrawls.status, 'played'))
+      .orderBy(desc(udtBrawls.scheduledAt))
+      .all()) {
+      const p = (this.placesOf(b) ?? []).find((x) => x.botId === botId);
+      if (p)
+        list.push({
+          week: b.week,
+          season: b.season,
+          place: p.place,
+          size: b.size,
+          at: b.scheduledAt,
+          tournamentId: b.tournamentId,
+        });
+    }
+    if (!list.length) return null;
+    return {
+      played: list.length,
+      wins: list.filter((x) => x.place === 1).length,
+      podiums: list.filter((x) => x.place <= 3).length,
+      best: Math.min(...list.map((x) => x.place)),
+      last: list.slice(0, 5),
+    };
+  }
+
+  /** The season's brawls for the yearbook (decision 402): winner and best manager of each. */
+  seasonBrawls(season: number) {
+    return this.hall(season);
+  }
+
+  /** The winners of the played brawls, newest first (all seasons). */
+  hall(season?: number) {
+    return this.db
+      .select()
+      .from(udtBrawls)
+      .where(
+        season === undefined
+          ? eq(udtBrawls.status, 'played')
+          : and(eq(udtBrawls.status, 'played'), eq(udtBrawls.season, season)),
+      )
       .orderBy(desc(udtBrawls.scheduledAt))
       .limit(12)
       .all()

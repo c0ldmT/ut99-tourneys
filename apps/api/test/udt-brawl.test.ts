@@ -215,6 +215,16 @@ describe('Neuro Brawl (decision 398)', () => {
     expect(anaEntrant?.kind === 'bot' && anaEntrant.bot.id).toBe(anaBot);
     const fillers = p.bracketDefinition!.slots.filter((s) => !s.startsWith('udt-'));
     expect(fillers).toHaveLength(b.size - 2);
+    // fillers are free library bots, never a manager's bot (decision 402)
+    const owned = db
+      .select()
+      .from(udtRoster)
+      .all()
+      .map((r) => r.botId);
+    for (const f of fillers) {
+      const e = p.entrants[f]!;
+      expect(e.kind === 'bot' && owned.includes(e.bot.id ?? '')).toBe(false);
+    }
     const rules = p.settings.game.rules as Record<string, unknown>;
     expect(rules['lastManStanding']).toBe(b.mode === 'lms');
     expect(rules['mapPool']).toEqual([b.map]);
@@ -245,6 +255,18 @@ describe('Neuro Brawl (decision 398)', () => {
     expect(v.brawl.status).toBe('played');
     expect(v.brawl.places[0].place).toBe(1);
     expect(v.hall[0]).toMatchObject({ id: b.id, bestManager: { userId: first.userId } });
+    // decision 402: the bot's record and the yearbook
+    const marioBot = (await mario.get('/udt')).body.roster[0].botId as string;
+    const page = (await mario.get(`/udt/bots/${marioBot}`)).body;
+    const mine = places.find((x) => x.userId === marioId)!;
+    expect(page.brawl).toMatchObject({
+      played: 1,
+      best: mine.place,
+      wins: mine.place === 1 ? 1 : 0,
+    });
+    expect((await mario.get(`/udt/bots/${anaBot}`)).body.brawl.played).toBe(1);
+    const book = (await mario.get('/udt/yearbook')).body;
+    expect(book.brawls[0]).toMatchObject({ id: b.id });
     // settling again changes nothing
     svc.settle(b.tournamentId!);
     expect(

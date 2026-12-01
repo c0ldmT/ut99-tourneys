@@ -2735,6 +2735,8 @@ export interface UdtYearbook {
   bots: UdtYearbookEntry[];
   /** Monster Hunt records set in the season's challenges (decision 338). */
   challengeRecords?: { team: string; tag: string; map: string; finalMs: number; at: string }[];
+  /** The season's Neuro Brawls (decision 402). */
+  brawls?: BrawlHallItem[];
 }
 
 export interface UdtBreeder {
@@ -2847,6 +2849,23 @@ export interface UdtBotPage {
   lifetime: StatsPlayerRow | null;
   recent: StatsPlayerDetail['recent'];
   normalGames: number;
+  /** Neuro Brawl record across all seasons (decision 402); null when it never played one. */
+  brawl?: UdtBotBrawl | null;
+}
+
+export interface UdtBotBrawl {
+  played: number;
+  wins: number;
+  podiums: number;
+  best: number;
+  last: {
+    week: string;
+    season: number;
+    place: number;
+    size: number;
+    at: string;
+    tournamentId: string | null;
+  }[];
 }
 
 /** The textures a look puts on the model's skin slots (3D preview, decision 176). */

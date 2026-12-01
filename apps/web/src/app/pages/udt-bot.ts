@@ -180,6 +180,45 @@ import { ReportButton } from '../components/report-button';
             </section>
           }
 
+          @if (p.brawl; as br) {
+            <section class="card ub-brawl">
+              <h2><span class="ub-bolt" aria-hidden="true">⚡</span>{{ 'udt.bot.brawl' | t }}</h2>
+              <div class="ub-brstats">
+                <div>
+                  <b class="mono">{{ br.played }}</b
+                  ><span class="muted small">{{ 'udt.bot.brPlayed' | t }}</span>
+                </div>
+                <div>
+                  <b class="mono">{{ br.wins }}</b
+                  ><span class="muted small">{{ 'udt.bot.brWins' | t }}</span>
+                </div>
+                <div>
+                  <b class="mono">{{ br.podiums }}</b
+                  ><span class="muted small">{{ 'udt.bot.brPodiums' | t }}</span>
+                </div>
+                <div>
+                  <b class="mono">{{ br.best }}.</b
+                  ><span class="muted small">{{ 'udt.bot.brBest' | t }}</span>
+                </div>
+              </div>
+              <ul class="ub-brlast">
+                @for (x of br.last; track x.week) {
+                  <li>
+                    <span class="ub-place mono" [class.top]="x.place <= 3">{{ x.place }}.</span>
+                    <span class="muted small">{{
+                      'udt.bot.brOf' | t: { size: x.size, season: x.season }
+                    }}</span>
+                    @if (x.tournamentId) {
+                      <a [routerLink]="['/t', x.tournamentId, 'm', 'W1-1']">{{
+                        'udt.bot.brMatch' | t
+                      }}</a>
+                    }
+                  </li>
+                }
+              </ul>
+              <a class="small" routerLink="/udt/brawl">{{ 'udt.bot.brOpen' | t }}</a>
+            </section>
+          }
           @if (p.signature; as sg) {
             <udt-signature [signature]="sg" />
           }
@@ -279,6 +318,51 @@ import { ReportButton } from '../components/report-button';
     }
     .ub-res.won {
       color: var(--live);
+    }
+    .ub-brawl {
+      border-color: color-mix(in srgb, var(--brawl) 45%, var(--border));
+    }
+    .ub-brawl h2 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ub-bolt {
+      color: var(--brawl);
+    }
+    .ub-brstats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .ub-brstats div {
+      display: grid;
+      gap: 2px;
+      text-align: center;
+    }
+    .ub-brstats b {
+      font-size: var(--fs-lg);
+    }
+    .ub-brlast {
+      list-style: none;
+      margin: 0 0 8px;
+      padding: 0;
+      display: grid;
+      gap: 4px;
+    }
+    .ub-brlast li {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      align-items: baseline;
+    }
+    .ub-place {
+      font-weight: 700;
+      min-width: 2.2em;
+    }
+    .ub-place.top {
+      color: var(--brawl);
     }
     .ub-career {
       display: grid;

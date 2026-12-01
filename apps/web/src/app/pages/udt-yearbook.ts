@@ -162,6 +162,39 @@ import { botRarity, UdtCard, UdtNav, type CardBot } from '../core/udt';
         </ul>
       </section>
     }
+    @if (book()?.brawls?.length) {
+      <section class="card ybrawl">
+        <h2>{{ 'udt.yearbook.brawls' | t }}</h2>
+        <ul class="chrec">
+          @for (b of book()!.brawls!; track b.id) {
+            <li>
+              <span class="mark brawl">{{
+                (b.mode === 'lms' ? 'udt.brawl.mode.lms' : 'udt.brawl.mode.dm') | t
+              }}</span>
+              <span class="mono small">{{ b.week }}</span>
+              @if (b.winner; as w) {
+                <b>{{ w.name }}</b>
+                @if (w.team) {
+                  <span class="muted small">{{ w.team }}</span>
+                }
+              }
+              @if (b.bestManager; as m) {
+                @if (m.entrantId !== b.winner?.entrantId) {
+                  <span class="muted small">{{
+                    'udt.yearbook.brBest' | t: { name: m.name, place: m.place }
+                  }}</span>
+                }
+              }
+              @if (b.tournamentId) {
+                <a class="small" [routerLink]="['/t', b.tournamentId, 'm', 'W1-1']">{{
+                  'udt.yearbook.brMatch' | t: { size: b.size }
+                }}</a>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
     <section class="card">
       <h2>{{ 'udt.yearbook.breeders' | t }}</h2>
       <div class="tablepanel">
@@ -212,6 +245,15 @@ import { botRarity, UdtCard, UdtNav, type CardBot } from '../core/udt';
       color: var(--chall);
       font-weight: 700;
       font-size: var(--fs-xs);
+    }
+    .chrec .mark.brawl {
+      color: var(--brawl-ink);
+      background: var(--brawl);
+      padding: 0 6px;
+      border-radius: var(--radius-xs);
+    }
+    .ybrawl {
+      border-color: color-mix(in srgb, var(--brawl) 45%, var(--border));
     }
     /* The breeders table scrolls on small screens instead of widening the page. */
     .tablepanel {
