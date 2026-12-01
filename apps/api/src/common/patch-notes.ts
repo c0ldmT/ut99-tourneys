@@ -22,6 +22,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 403,
+    date: '2026-12-01',
+    en: {
+      title: 'Neuro Brawl: reminders, records, badge',
+      items: [
+        'Half an hour before the field is set you get a reminder on Discord (with direct messages on); at the lock the channel shows the field, and whoever did not get a place this time hears it directly.',
+        "Every bot keeps its Neuro Brawl record on its page: brawls, wins, podiums, best place and the last five. The yearbook lists each season's brawl winners.",
+        'In Matches a brawl carries its own volt badge, and Only mine finds it when your bot is in.',
+      ],
+    },
+    de: {
+      title: 'Neuro Brawl: Erinnerung, Bilanz, Badge',
+      items: [
+        'Eine halbe Stunde bevor das Feld steht, erinnert dich Discord (bei aktiven Direktnachrichten); beim Festlegen zeigt der Kanal das Feld, und wer diesmal keinen Platz bekommen hat, erfährt es direkt.',
+        'Jeder Bot führt seine Neuro-Brawl-Bilanz auf seiner Seite: Brawls, Siege, Podien, bester Platz und die letzten fünf. Das Jahrbuch listet die Brawl-Sieger der Season.',
+        'Unter Matches trägt ein Brawl sein eigenes Volt-Badge, und „Nur meine“ findet ihn, wenn dein Bot dabei ist.',
+      ],
+    },
+  },
+  {
     id: 400,
     date: '2026-12-01',
     mod: '0.31.0',
