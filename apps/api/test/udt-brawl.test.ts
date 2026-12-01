@@ -228,6 +228,14 @@ describe('Neuro Brawl (decision 398)', () => {
     const rules = p.settings.game.rules as Record<string, unknown>;
     expect(rules['lastManStanding']).toBe(b.mode === 'lms');
     expect(rules['mapPool']).toEqual([b.map]);
+    // the lists mark the brawl, and "mine" for drawn managers only (decision 403)
+    type Item = { id: string; brawl?: { week: string; mode: string; size: number; mine: boolean } };
+    const listed = async (c: typeof tim) =>
+      ((await c.get('/tournaments?scope=active')).body as Item[]).find(
+        (x) => x.id === b.tournamentId,
+      );
+    expect((await listed(mario))?.brawl).toMatchObject({ week: b.week, size: b.size, mine: true });
+    expect((await listed(tim))?.brawl?.mine).toBe(false);
     // locked: no more entries
     expect((await tim.post('/udt/brawl/enter', {})).status).toBe(409);
     const stamina = (u: string) =>

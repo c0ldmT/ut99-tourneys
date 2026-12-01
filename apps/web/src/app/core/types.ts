@@ -538,6 +538,8 @@ export interface TournamentSummary {
   league?: LeagueTag;
   /** A challenge of the Dream Team (decision 340). */
   challenge?: ChallengeTag;
+  /** A Neuro Brawl (decision 403). */
+  brawl?: BrawlTag;
   /** The match being played now (running tournaments). */
   now?: NowMatch;
   /** Parallel matches (decision 291): the other matches being played at the same time. */
@@ -2154,6 +2156,17 @@ export interface BrawlPlace {
   kills: number;
   deaths: number;
   prize: number;
+}
+
+/** A Neuro Brawl's tournament in the lists (decision 403). */
+export interface BrawlTag {
+  id: string;
+  season: number;
+  week: string;
+  mode: BrawlMode;
+  size: number;
+  /** The viewer's bot plays. */
+  mine: boolean;
 }
 
 export interface BrawlHallItem {

@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Neuro Brawl badge in the Matches list and a volt live tile
 - Neuro Brawl record on the bot page and the season's brawl winners in the yearbook
 - Neuro Brawl: a reminder half an hour before the lock (direct message), the field in the channel at the lock, a direct message to players left out (decision 401).
 - Neuro Brawl in the calendar and on Discord (planned brawl, result); patch note for the Neuro Brawl (decision 400).

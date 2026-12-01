@@ -167,7 +167,11 @@ function storedFilter(): TournamentFilter {
     </div>
 
     <ng-template #badges let-t>
-      @if (t.challenge) {
+      @if (t.brawl) {
+        <span class="badge brawl"
+          ><span aria-hidden="true">⚡</span>{{ 'list.kind.brawl' | t }}</span
+        >
+      } @else if (t.challenge) {
         <span class="badge chall">{{ 'list.kind.challenge' | t }}</span>
       } @else if (t.league) {
         <span class="badge udt"><na-udt-mark [size]="14" />{{ 'list.kind.league' | t }}</span>
@@ -346,11 +350,20 @@ function storedFilter(): TournamentFilter {
                   </div>
                 </div>
               } @else if (row.t; as t) {
-                <a class="hero" [class.udt]="t.kind === 'udt'" [routerLink]="['/t', t.id]">
+                <a
+                  class="hero"
+                  [class.udt]="t.kind === 'udt'"
+                  [class.brawl]="!!t.brawl"
+                  [routerLink]="['/t', t.id]"
+                >
                   <div class="hero-l">
                     <div class="row">
                       <span class="badge" [class]="t.phase">{{ 'phase.' + t.phase | t }}</span>
-                      @if (t.kind === 'udt') {
+                      @if (t.brawl) {
+                        <span class="badge brawl"
+                          ><span aria-hidden="true">⚡</span>{{ 'list.kind.brawl' | t }}</span
+                        >
+                      } @else if (t.kind === 'udt') {
                         <span class="badge udt"
                           ><na-udt-mark [size]="16" />{{ 'udt.title' | t }}</span
                         >
@@ -863,6 +876,19 @@ function storedFilter(): TournamentFilter {
         radial-gradient(
           120% 120% at 0% 0%,
           color-mix(in srgb, var(--udt) 18%, transparent),
+          transparent 60%
+        ),
+        #0e0c1a;
+    }
+    /* A Neuro Brawl's live tile (decision 403): volt instead of violet. */
+    .hero.udt.brawl {
+      border-color: color-mix(in srgb, var(--brawl) 60%, transparent);
+    }
+    .hero.udt.brawl .hero-l {
+      background:
+        radial-gradient(
+          120% 120% at 0% 0%,
+          color-mix(in srgb, var(--brawl) 14%, transparent),
           transparent 60%
         ),
         #0e0c1a;

@@ -221,6 +221,18 @@ export interface DrawDrop {
   busyIn?: string[];
 }
 
+/** A Neuro Brawl's tournament in the lists (decision 403, see `TournamentsService.brawlOf`). */
+export interface BrawlTag {
+  id: string;
+  season: number;
+  /** ISO week (YYYY-Www). */
+  week: string;
+  mode: 'dm' | 'lms';
+  size: number;
+  /** The user's bot plays (drawn into the field). */
+  mine: boolean;
+}
+
 /** A league game in the tournament lists (see `TournamentsService.leagueOf`). */
 export interface LeagueTag {
   season: number;
@@ -991,6 +1003,8 @@ export class TournamentsService {
   leagueOf: (t: TournamentRow, userId: string) => LeagueTag | null = () => null;
   /** A challenge of the Dream Team (set by UdtChallengesService, decision 340). */
   challengeOf: (t: TournamentRow, userId: string) => ChallengeTag | null = () => null;
+  /** A Neuro Brawl of the Dream Team (set by UdtBrawlService, decision 403). */
+  brawlOf: (t: TournamentRow, userId: string) => BrawlTag | null = () => null;
   /** Winner names of finished tournaments by log head (the list and the archive search). */
   private readonly champions = new Map<
     string,
@@ -2627,6 +2641,7 @@ export class TournamentsService {
   private isMine(r: { t: TournamentRow; mine: number }, user: User): boolean {
     if (this.leagueOf(r.t, user.id)?.mine) return true;
     if (this.challengeOf(r.t, user.id)?.mine) return true;
+    if (this.brawlOf(r.t, user.id)?.mine) return true;
     const provider = this.signupProviders.get(r.t.kind);
     return provider ? provider.entries(r.t.id).some((e) => e.userId === user.id) : r.mine > 0;
   }
@@ -2686,6 +2701,8 @@ export class TournamentsService {
     if (league?.mine) mine = 1;
     const challenge = league ? null : this.challengeOf(t, user.id);
     if (challenge?.mine) mine = 1;
+    const brawl = league || challenge ? null : this.brawlOf(t, user.id);
+    if (brawl?.mine) mine = 1;
     const live = t.phase === 'running' || t.phase === 'paused';
     // The main server's match first, then the extra servers' (parallel matches, decision 291).
     const [now, ...alsoNow] = live ? this.playingNow(t) : [];
@@ -2714,6 +2731,8 @@ export class TournamentsService {
       ...(league ? { league } : {}),
       /** A challenge of the Dream Team: its teams, format, stake and evening (decision 340). */
       ...(challenge ? { challenge } : {}),
+      /** A Neuro Brawl: its week, mode and field size (decision 403). */
+      ...(brawl ? { brawl } : {}),
       /** Dream Team cups the viewer's team plays: its bots (decision 383). */
       ...(myBots ? { myBots } : {}),
       /** The match being played now (running tournaments): names and series score. */

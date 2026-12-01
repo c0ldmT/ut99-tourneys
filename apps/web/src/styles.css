@@ -2347,6 +2347,15 @@ a.badge.udt:hover {
 a.badge.chall:hover {
   color: var(--text);
 }
+/* Neuro Brawl (decision 403): the volt badge in the lists and the live tile's edge. */
+.badge.brawl {
+  color: var(--brawl-ink);
+  border-color: var(--brawl);
+  background: var(--brawl);
+  font-weight: 700;
+  gap: 3px;
+  padding-left: 5px;
+}
 .card.ch-strip {
   display: grid;
   gap: 10px;

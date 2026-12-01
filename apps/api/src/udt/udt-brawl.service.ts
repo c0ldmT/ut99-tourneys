@@ -50,7 +50,11 @@ import { SettingsService, type BrawlSettings } from '../settings/settings.servic
 import { EventLogService } from '../tournaments/event-log.service.js';
 import type { CalendarTournament, Reservation } from '../tournaments/server-calendar.js';
 import { estimateMs } from '../tournaments/server-calendar.js';
-import { TournamentsService, type TournamentRow } from '../tournaments/tournaments.service.js';
+import {
+  TournamentsService,
+  type BrawlTag,
+  type TournamentRow,
+} from '../tournaments/tournaments.service.js';
 import { UdtEventsService } from './udt-events.service.js';
 import { UdtLeagueService } from './udt-league.service.js';
 import { UdtService } from './udt.service.js';
@@ -143,6 +147,7 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
       this.reservations(agentId, from, to),
     );
     this.events.brawlLineup = (t, settings) => this.lineup(t, settings);
+    this.tournaments.brawlOf = (t, userId) => this.tagOf(t, userId);
     this.eventLog.onAppend((id, stored) => {
       if (stored.some(decides))
         try {
@@ -1279,6 +1284,21 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
           bestManager: best,
         };
       });
+  }
+
+  /** The tag of a brawl's tournament in the lists (decision 403); null for every other one. */
+  private tagOf(t: { udtJson: string | null }, userId: string): BrawlTag | null {
+    const id = brawlIdOf(t.udtJson);
+    const b = id ? this.find(id) : undefined;
+    if (!b) return null;
+    return {
+      id: b.id,
+      season: b.season,
+      week: b.week,
+      mode: b.mode as BrawlMode,
+      size: b.size,
+      mine: !!this.entries(b.id).find((e) => e.userId === userId && e.drawn),
+    };
   }
 
   /** The hub's card: the next brawl and whether the manager is in. */
