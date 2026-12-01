@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 406,
+    date: '2026-12-01',
+    en: {
+      title: 'Neuro Brawl: its own tournament page, no bets',
+      items: [
+        "The tournament page of a Neuro Brawl is now the event's: countdown or live state, rules, the field in the colours of the live map, the prizes and, afterwards, the podium with every place. No bracket, table or next matches any more.",
+        'The Neuro Brawl takes no bets. Bets that could be placed on it by mistake have been removed: they count neither as a win nor as a loss, the stake is free again.',
+      ],
+    },
+    de: {
+      title: 'Neuro Brawl: eigene Turnierseite, keine Wetten',
+      items: [
+        'Die Turnierseite eines Neuro Brawls ist jetzt die des Events: Countdown oder Live-Zustand, Regeln, das Feld in den Farben der Live-Karte, die Prämien und danach das Podium mit allen Plätzen. Kein Bracket, keine Tabelle, keine nächsten Matches mehr.',
+        'Auf den Neuro Brawl gibt es keine Wetten. Wetten, die versehentlich darauf möglich waren, sind entfernt: Sie zählen weder als Gewinn noch als Verlust, der Einsatz ist wieder frei.',
+      ],
+    },
+  },
+  {
     id: 405,
     date: '2026-12-01',
     en: {
