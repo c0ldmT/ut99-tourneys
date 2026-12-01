@@ -310,6 +310,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Neuro Brawl live tile in Matches shows the standing of all bots
 - Neuro Brawl tournament page as an event page; no bets on the brawl, earlier ones removed
 - Neuro Brawl in Matches under Up next and as category Event; admin tab with Auto/Manual for window and maps
 - SkeletalChars (Xan Mk II, Warboss) wear their textures in the bot preview and on the live map: one skin over the whole model, by team (decision 370).

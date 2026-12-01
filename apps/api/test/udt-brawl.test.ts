@@ -14,6 +14,8 @@ import {
 } from '../src/db/schema.js';
 import { MIGRATIONS } from '../src/db/migrations.js';
 import { EventLogService } from '../src/tournaments/event-log.service.js';
+import { LiveHub } from '../src/tournaments/hub.js';
+import { TournamentsService } from '../src/tournaments/tournaments.service.js';
 import { UdtBrawlService } from '../src/udt/udt-brawl.service.js';
 import { Client, startApi, startSeason } from './helpers.js';
 import type { DiscordOut, DiscordPost } from '../src/notify/discord-out.js';
@@ -270,6 +272,50 @@ describe('Neuro Brawl (decision 398)', () => {
       .run();
     db.$client.exec(MIGRATIONS[67]!);
     expect(db.select().from(bets).all()).toHaveLength(0);
+    // decision 407: the list's live tile shows the free for all's standing, not a pairing
+    const lives = (rules['fragLimit'] as number) ?? 1;
+    const player = (side: string, kills: number, deaths: number, out?: number) => ({
+      name: side,
+      side,
+      bot: true,
+      alive: !out,
+      health: 100,
+      armor: 0,
+      weapon: '',
+      powerups: 0,
+      ampSec: 0,
+      kills,
+      deaths,
+      suicides: 0,
+      damageDealt: 0,
+      damageTaken: 0,
+      ...(out ? { out } : {}),
+    });
+    api!.app.get(LiveHub).publish(b.tournamentId!, {
+      type: 'state',
+      data: {
+        tournamentId: b.tournamentId!,
+        matchId: 'W1-1',
+        game: 1,
+        at: NOW,
+        sec: 60,
+        humans: false,
+        players: [
+          player(`udt-${marioId}`, 3, 0),
+          player(`udt-${anaId}`, 1, 2),
+          player(fillers[0]!, 0, lives, b.size),
+        ],
+      },
+    } as never);
+    const tsvc = api!.app.get(TournamentsService) as unknown as {
+      ffaNow: (t: unknown, proj: unknown, matchId: string) => { ffa?: any };
+      require: (id: string) => unknown;
+    };
+    const tile = tsvc.ffaNow(tsvc.require(b.tournamentId!), p, 'W1-1').ffa;
+    expect(tile).toMatchObject({ size: b.size, alive: b.size - 1, limit: lives });
+    expect(tile.top).toHaveLength(3);
+    // Mario leads both ways: most lives left (no deaths) and most kills
+    expect(tile.top[0].id).toBe(`udt-${marioId}`);
     // locked: no more entries
     expect((await tim.post('/udt/brawl/enter', {})).status).toBe(409);
     const stamina = (u: string) =>

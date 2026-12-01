@@ -564,6 +564,15 @@ export interface NowMatch {
     forfeit?: boolean;
   }[];
   live?: LiveInfo;
+  /** A free for all (Neuro Brawl, decision 407): its standing instead of a pairing. */
+  ffa?: {
+    mode: 'dm' | 'lms';
+    limit: number;
+    size: number;
+    alive: number;
+    /** The three best: lives left (last man standing), else kills; `slot`: place in the field. */
+    top: { id: string; name: string; value: number; slot: number }[];
+  };
   /** The server playing it. */
   server?: string;
 }

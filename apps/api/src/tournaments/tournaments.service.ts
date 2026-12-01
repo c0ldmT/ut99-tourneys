@@ -2768,6 +2768,57 @@ export class TournamentsService {
   }
 
   /**
+   * The standing of a free for all being played (decision 407, the list's live tile): how many
+   * are still in (last man standing) and the three best - lives left, else kills - with their
+   * place in the field (the colour of the live map). Nothing for a match of two.
+   */
+  private ffaNow(
+    t: TournamentRow,
+    proj: TournamentProjection,
+    matchId: string,
+  ): {
+    ffa?: {
+      mode: 'dm' | 'lms';
+      limit: number;
+      size: number;
+      alive: number;
+      top: { id: string; name: string; value: number; slot: number }[];
+    };
+  } {
+    const field = proj.bracket?.byId[matchId]?.field;
+    if (!field?.length) return {};
+    const rules = (this.settings(t).game.rules ?? {}) as {
+      lastManStanding?: boolean;
+      fragLimit?: number;
+    };
+    const lms = !!rules.lastManStanding;
+    const limit = Math.max(1, rules.fragLimit ?? 1);
+    const state = this.hub.latestState(t.id, matchId);
+    const bySide = new Map((state?.players ?? []).map((p) => [p.side ?? '', p]));
+    const rows = field.map((id, slot) => {
+      const p = bySide.get(id);
+      const out = !!p?.out;
+      const value = lms ? (out ? 0 : Math.max(0, limit - (p?.deaths ?? 0))) : (p?.kills ?? 0);
+      const e = proj.entrants[id];
+      const name = e?.kind === 'bot' ? e.bot.name : (e?.displayName ?? id);
+      return { id, name, value, slot, out };
+    });
+    const top = [...rows]
+      .sort((a, b) => Number(a.out) - Number(b.out) || b.value - a.value || a.slot - b.slot)
+      .slice(0, 3)
+      .map(({ id, name, value, slot }) => ({ id, name, value, slot }));
+    return {
+      ffa: {
+        mode: lms ? 'lms' : 'dm',
+        limit,
+        size: field.length,
+        alive: rows.filter((r) => !r.out).length,
+        top,
+      },
+    };
+  }
+
+  /**
    * The matches being played: names, series score, telemetry and server, the main server's
    * first (overview tiles, the league's live list, decision 294).
    */
@@ -2795,6 +2846,8 @@ export class TournamentsService {
           ...(m.runs?.length ? { runs: m.runs } : {}),
           /** Telemetry of the game in progress (frags, run clock), if any. */
           ...(tele ? { live: tele } : {}),
+          /** A free for all (Neuro Brawl, decision 407): its standing instead of a pairing. */
+          ...this.ffaNow(t, proj, m.matchId),
           /** The server playing it (parallel matches). */
           server: m.server ? (this.agents.get(m.server)?.name ?? m.server) : this.serverName(t),
         };

@@ -17,6 +17,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { LiveList, type LiveListItem } from '../components/live-list';
 import { UdtPickDialog } from '../components/udt-pick-dialog';
+import { brawlColor } from '../core/brawl';
 import { challengeLabel, eveningItem, nowItem } from '../core/live-items';
 import { finalMs, raceTime } from '../core/race';
 import { Api } from '../core/api';
@@ -385,28 +386,56 @@ function storedFilter(): TournamentFilter {
                   @if (t.now; as n) {
                     <div class="hero-r">
                       <div class="kpi">
-                        {{ 'list.now' | t }} · {{ n.matchId }} ·
-                        {{ 'list.game' | t: { n: n.game } }}
+                        {{ 'list.now' | t }}
+                        @if (!n.ffa) {
+                          · {{ n.matchId }} · {{ 'list.game' | t: { n: n.game } }}
+                        }
                         @if (n.live?.map ?? n.map; as map) {
                           · {{ map }}
                         }
                       </div>
-                      <div class="vs">
-                        <span class="nm a">{{ n.names[0] }}</span>
-                        @if (t.game === 'mh') {
-                          <span class="sc race"
-                            ><b class="sa">{{ runText(n, 0) }}</b
-                            ><i>:</i><b class="sb">{{ runText(n, 1) }}</b></span
-                          >
-                        } @else {
-                          <span class="sc"
-                            ><b class="sa">{{ n.live?.scores?.[n.entrants[0]] ?? '–' }}</b
-                            ><i>:</i
-                            ><b class="sb">{{ n.live?.scores?.[n.entrants[1]] ?? '–' }}</b></span
-                          >
-                        }
-                        <span class="nm b">{{ n.names[1] }}</span>
-                      </div>
+                      @if (n.ffa; as f) {
+                        <!-- Neuro Brawl (decision 407): the standing of all, no pairing. -->
+                        <div class="ffa">
+                          <div class="ffa-in">
+                            <b class="mono">{{
+                              f.mode === 'lms' ? f.alive : (f.top[0]?.value ?? 0)
+                            }}</b>
+                            <span class="small">{{
+                              f.mode === 'lms'
+                                ? ('list.brawlAlive' | t: { n: f.size })
+                                : ('list.brawlKills' | t: { n: f.limit })
+                            }}</span>
+                          </div>
+                          <ol class="ffa-top">
+                            @for (x of f.top; track x.id; let i = $index) {
+                              <li>
+                                <span class="mono pos">{{ i + 1 }}</span>
+                                <i [style.background]="color(x.slot)" aria-hidden="true"></i>
+                                <span class="fn">{{ x.name }}</span>
+                                <b class="mono">{{ x.value }}</b>
+                              </li>
+                            }
+                          </ol>
+                        </div>
+                      } @else {
+                        <div class="vs">
+                          <span class="nm a">{{ n.names[0] }}</span>
+                          @if (t.game === 'mh') {
+                            <span class="sc race"
+                              ><b class="sa">{{ runText(n, 0) }}</b
+                              ><i>:</i><b class="sb">{{ runText(n, 1) }}</b></span
+                            >
+                          } @else {
+                            <span class="sc"
+                              ><b class="sa">{{ n.live?.scores?.[n.entrants[0]] ?? '–' }}</b
+                              ><i>:</i
+                              ><b class="sb">{{ n.live?.scores?.[n.entrants[1]] ?? '–' }}</b></span
+                            >
+                          }
+                          <span class="nm b">{{ n.names[1] }}</span>
+                        </div>
+                      }
                       <div class="state small">
                         @if (n.live?.phase === 'live' || n.live?.phase === 'overtime') {
                           <span class="lv"
@@ -416,6 +445,14 @@ function storedFilter(): TournamentFilter {
                           <span class="muted">{{
                             'list.phase.' + (n.live?.phase ?? 'waiting') | t
                           }}</span>
+                        }
+                        @if (n.ffa) {
+                          <span class="muted"
+                            >·
+                            {{
+                              (n.ffa.mode === 'lms' ? 'list.brawlLives' : 'list.brawlByKills') | t
+                            }}</span
+                          >
                         }
                         @if (n.bestOf > 1) {
                           <span class="muted"
@@ -886,6 +923,63 @@ function storedFilter(): TournamentFilter {
           transparent 60%
         ),
         #0e0c1a;
+    }
+    /* The free for all's standing on the live tile (decision 407). */
+    .ffa {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+      margin: 10px 0 8px;
+    }
+    .ffa-in {
+      display: grid;
+      justify-items: center;
+      gap: 2px;
+      min-width: 74px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--brawl) 12%, transparent);
+    }
+    .ffa-in b {
+      font-size: var(--fs-3xl);
+      line-height: 1;
+      color: var(--brawl);
+    }
+    .ffa-in span {
+      color: var(--text-2);
+      text-align: center;
+    }
+    .ffa-top {
+      display: grid;
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .ffa-top li {
+      display: grid;
+      grid-template-columns: 16px 10px minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .ffa-top .pos {
+      color: var(--muted);
+      font-size: var(--fs-sm);
+    }
+    .ffa-top i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .ffa-top .fn {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .ffa-top li:first-child .fn {
+      color: var(--brawl);
     }
     /* A Neuro Brawl's live tile (decision 403): volt instead of violet. */
     .hero.udt.brawl {
@@ -1436,6 +1530,11 @@ export class TournamentListPage {
         (v) => this.brawlView.set(v),
         () => this.brawlView.set(null),
       );
+  }
+
+  /** A bot's colour in a free for all: its place in the field, as on the live map. */
+  protected color(slot: number): string {
+    return brawlColor(slot);
   }
 
   /** Where a row leads: the tournament, a planned Neuro Brawl to its event page. */
