@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import type { RunningApi } from '../src/app.js';
 import { AgentsService } from '../src/agents/agents.service.js';
 import { DB, type Db } from '../src/db/database.js';
-import { neuroLedger, udtBrawlEntries, udtBrawls, udtRoster } from '../src/db/schema.js';
+import { neuroLedger, udtBrawlEntries, udtBrawls, udtRoster, users } from '../src/db/schema.js';
 import { EventLogService } from '../src/tournaments/event-log.service.js';
 import { UdtBrawlService } from '../src/udt/udt-brawl.service.js';
 import { Client, startApi, startSeason } from './helpers.js';
@@ -38,6 +38,7 @@ async function setup(brawl: Record<string, unknown> = {}, discordOut?: DiscordOu
       ...(discordOut
         ? {
             DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/123456/abc-DEF_1',
+            DISCORD_BOT_TOKEN: 't',
             NOTIFY_LANG: 'de',
           }
         : {}),
@@ -130,6 +131,46 @@ describe('Neuro Brawl (decision 398)', () => {
     expect(db.select().from(udtBrawls).get()!.status).toBe('played');
     const result = posts.find((p) => p.embeds[0]?.title?.includes('gewinnt'));
     expect(result?.embeds[0]?.fields?.[0]?.value).toContain('**1.**');
+  });
+
+  it('Discord: a reminder half an hour before the lock, the field at the lock, the players left out (decision 401)', async () => {
+    const posts: DiscordPost[] = [];
+    const dms: { to: string; text: string }[] = [];
+    const out: DiscordOut = {
+      webhook: (_u, text) =>
+        void posts.push(typeof text === 'string' ? { content: text, embeds: [] } : text),
+      dm: (to, text) => void dms.push({ to, text }),
+      idle: async () => {},
+    };
+    const { svc, db, clock, marioId, timId, anaId } = await setup({ sizeMin: 4, sizeMax: 4 }, out);
+    [marioId, timId, anaId].forEach((u, i) =>
+      db
+        .update(users)
+        .set({ discordId: `30000000000000000${i}`, notifyDm: true })
+        .where(eq(users.id, u))
+        .run(),
+    );
+    svc.tick();
+    const b = db.select().from(udtBrawls).get()!;
+    const lock = Date.parse(b.scheduledAt) - 60 * MIN;
+    clock.advance(lock - 40 * MIN - NOW);
+    svc.tick();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dms.filter((d) => d.text.includes('Neuro Brawl'))).toHaveLength(0);
+    clock.advance(15 * MIN);
+    svc.tick();
+    svc.tick();
+    await new Promise((r) => setTimeout(r, 10));
+    const reminders = dms.filter((d) => d.text.includes('beginnt'));
+    expect(reminders).toHaveLength(3);
+    expect(reminders[0]!.text).toContain('Bot wechseln');
+    // the lock: 3 players for 4 places - all in, the field (with a filler) in the channel
+    clock.advance(30 * MIN);
+    svc.tick();
+    await new Promise((r) => setTimeout(r, 10));
+    const field = posts.find((p) => p.embeds[0]?.title?.includes('das Feld steht'));
+    expect(field?.embeds[0]?.fields?.[0]?.value.split('\n')).toHaveLength(3);
+    expect(dms.filter((d) => d.text.includes('nicht dabei'))).toHaveLength(0);
   });
 
   it('no start left this week: nothing until the next week', async () => {

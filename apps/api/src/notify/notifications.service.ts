@@ -378,6 +378,40 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Neuro Brawl (decision 401): half an hour before the lock, every manager who is in. */
+  brawlReminder(
+    entries: readonly { userId: string; bot: string }[],
+    b: { at: string; lock: string },
+  ): void {
+    this.safely('brawl', () => {
+      const link = `${this.config.publicUrl}/udt/brawl`;
+      for (const e of entries)
+        this.dm([e.userId], () => M.dmBrawlReminder(this.lang, { ...b, bot: e.bot, link }));
+    });
+  }
+
+  /**
+   * Neuro Brawl (decision 401): the lock - the field in the default channel, a direct message
+   * to every player left out.
+   */
+  brawlLocked(
+    b: { week: number; mode: string; size: number; at: string; path: string; entries: number },
+    field: readonly { name: string; team: string | null }[],
+    missed: readonly string[],
+  ): void {
+    this.safely('brawl', () => {
+      const link = `${this.config.publicUrl}${b.path}`;
+      this.postDefault(M.brawlFieldEmbed(this.lang, { ...b, link }, field));
+      this.dm(missed, () =>
+        M.dmBrawlMissed(this.lang, {
+          n: b.entries,
+          size: b.size,
+          link: `${this.config.publicUrl}/udt/brawl`,
+        }),
+      );
+    });
+  }
+
   /** Neuro Brawl (decision 400): the result (default channel). */
   brawlResult(
     b: { week: number; path: string },

@@ -64,6 +64,8 @@ const AFTER_MIN = 15;
 /** Experience of a bot that played the brawl (one game), the winner more. */
 const XP_GAME = 10;
 const XP_WIN = 15;
+/** Discord reminds the managers this long before the lock (decision 401). */
+const REMIND_MIN = 30;
 
 type Row = typeof udtBrawls.$inferSelect;
 type EntryRow = typeof udtBrawlEntries.$inferSelect;
@@ -111,6 +113,8 @@ const decides = (e: TournamentEvent) =>
 @Injectable()
 export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
+  /** Brawls whose managers were reminded of the lock (decision 401; once per run). */
+  private readonly reminded = new Set<string>();
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -456,6 +460,7 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
       try {
         if (b.status === 'open' && Date.parse(b.scheduledAt) - this.cfg().lockMin * MIN <= now)
           this.lock(b);
+        else if (b.status === 'open') this.remind(b, now);
         else if (b.status === 'locked') this.watch(b, now);
       } catch (e) {
         this.log.error(`brawl ${b.id}: ${(e as Error).message}`);
@@ -770,8 +775,52 @@ export class UdtBrawlService implements OnModuleInit, OnModuleDestroy {
     this.locked({ ...b, status: 'locked', tournamentId: t.id, reference });
   }
 
-  /** Hook for later notices of the drawn field (nothing yet). */
-  locked: (b: Row) => void = () => {};
+  /**
+   * Decision 401: half an hour before the lock every manager who is in hears it with the bot it
+   * sends (once per brawl and run; entered later than that: no reminder).
+   */
+  private remind(b: Row, now: number): void {
+    const lock = Date.parse(b.scheduledAt) - this.cfg().lockMin * MIN;
+    if (now < lock - REMIND_MIN * MIN || now >= lock || this.reminded.has(b.id)) return;
+    this.reminded.add(b.id);
+    const entries = this.entered(b).flatMap((e) => {
+      const item = this.fieldItem(b, e.userId, e.botId, false, true);
+      return item.bot ? [{ userId: e.userId, bot: item.bot.name }] : [];
+    });
+    if (entries.length)
+      this.notify.brawlReminder(entries, {
+        at: b.scheduledAt,
+        lock: new Date(lock).toISOString(),
+      });
+  }
+
+  /** Decision 401: the field is set - the channel, and a direct message to the players left out. */
+  private locked(b: Row): void {
+    const ai = this.udt.aiIds();
+    const entries = this.entries(b.id);
+    const field = entries
+      .filter((e) => e.drawn)
+      .map((e) => {
+        const item = this.fieldItem(b, e.userId, e.botId, ai.has(e.userId), true);
+        return {
+          name: item.bot?.name ?? '?',
+          team: item.team ? `${item.team.tag} ${item.team.name}` : null,
+        };
+      });
+    const players = entries.filter((e) => e.share !== null);
+    this.notify.brawlLocked(
+      {
+        week: Number(b.week.split('-W')[1] ?? 0),
+        mode: b.mode === 'lms' ? 'Last Man Standing' : 'Deathmatch',
+        size: b.size,
+        at: b.scheduledAt,
+        path: b.tournamentId ? `/t/${b.tournamentId}/m/W1-1` : '/udt/brawl',
+        entries: players.length,
+      },
+      field,
+      players.filter((e) => e.drawn === false).map((e) => e.userId),
+    );
+  }
 
   /**
    * The field of a brawl's tournament: the drawn managers' bots (their pick, else the first of

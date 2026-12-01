@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Neuro Brawl: a reminder half an hour before the lock (direct message), the field in the channel at the lock, a direct message to players left out (decision 401).
 - Neuro Brawl in the calendar and on Discord (planned brawl, result); patch note for the Neuro Brawl (decision 400).
 - Neuro Brawl page in the event look (countdown, arena, fighter, prizes, field, result, hall), the free for all on the match page (standing with lives or kills, colours per bot on the live map and in the feed), hub strip, settings tab with a test start (decision 399).
 - Neuro Brawl: the weekly free for all of the managers' bots - planned in the window (also right after switching it on), automatic entries, the fair draw for players, AI managers and filler bots, the tournament made at the lock, prizes, stamina and experience from the result; migration 67, settings udt.brawl, /udt/brawl (decision 398).

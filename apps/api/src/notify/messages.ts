@@ -111,6 +111,13 @@ const T = {
     eBrResult: '🏆 Neuro Brawl · KW {week}: {winner} gewinnt',
     eBrTop: 'Top 3',
     eBrNoMan: 'Ein Füllbot hat gewonnen – {manager} rückt auf.',
+    brReminder:
+      '🥊 Der **Neuro Brawl** beginnt {when}. Dein Team ist dabei mit **{bot}** – bis {lock} kannst du den Bot wechseln oder dich abmelden: {link}',
+    eBrField: '🥊 Neuro Brawl · KW {week}: das Feld steht',
+    eBrFieldText: '**{size} Bots** · {mode} · Start {when}. Live zuschauen: {link}',
+    eBrBots: 'Im Feld',
+    brMissed:
+      '🥊 **Neuro Brawl**: {n} Teams wollten, {size} Plätze – diesmal warst du nicht dabei. Nächste Woche stehst du weiter vorn. {link}',
     chReminder:
       '⏰ Deine Challenge gegen **{opp}** beginnt {when}. Die Aufstellung wird {lock} festgeschrieben – jetzt prüfen: {link}',
     chExpired:
@@ -247,6 +254,13 @@ const T = {
     eBrResult: '🏆 Neuro Brawl · week {week}: {winner} wins',
     eBrTop: 'Top 3',
     eBrNoMan: 'A filler bot won - {manager} moves up.',
+    brReminder:
+      '🥊 The **Neuro Brawl** starts {when}. Your team is in with **{bot}** - until {lock} you can change the bot or leave: {link}',
+    eBrField: '🥊 Neuro Brawl · week {week}: the field is set',
+    eBrFieldText: '**{size} bots** · {mode} · start {when}. Watch it live: {link}',
+    eBrBots: 'In the field',
+    brMissed:
+      '🥊 **Neuro Brawl**: {n} teams wanted to, {size} places - you were not drawn this time. Next week you stand further ahead. {link}',
     chReminder:
       '⏰ Your challenge against **{opp}** starts {when}. The lineup locks {lock} – check it now: {link}',
     chExpired: '⌛ Your challenge to **{to}** expired without an answer. Your stake is back.',
@@ -291,7 +305,7 @@ function fill(lang: Lang, key: Key, vars: Record<string, string | number> = {}):
 export const md = (s: string) => s.replace(/([\\*_~`|>])/g, '\\$1');
 
 /** Discord renders this in every reader's own time zone. */
-export const when = (iso: string, style: 'F' | 'R' = 'F') =>
+export const when = (iso: string, style: 'F' | 'R' | 't' = 'F') =>
   `<t:${Math.floor(Date.parse(iso) / 1000)}:${style}>`;
 
 export function modeText(lang: Lang, s: Pick<TournamentSettings, 'teamSize' | 'game'>): string {
@@ -895,6 +909,46 @@ export function brawlResultEmbed(
       : {}),
     color: COLOR.brawl,
     fields: [{ name: fill(lang, 'eBrTop'), value: lines.join('\n') || '–', inline: false }],
+  });
+}
+
+/** Decision 401: before the lock, to a manager who is in. */
+export const dmBrawlReminder = (
+  lang: Lang,
+  b: { at: string; lock: string; bot: string; link: string },
+) =>
+  fill(lang, 'brReminder', {
+    when: when(b.at, 'R'),
+    lock: when(b.lock, 't'),
+    bot: md(b.bot),
+    link: b.link,
+  });
+
+/** Decision 401: a player left out at the lock. */
+export const dmBrawlMissed = (lang: Lang, b: { n: number; size: number; link: string }) =>
+  fill(lang, 'brMissed', { n: b.n, size: b.size, link: b.link });
+
+/** Decision 401: the field is set (the lock): who fights, the start. */
+export function brawlFieldEmbed(
+  lang: Lang,
+  b: { week: number; mode: string; size: number; at: string; link: string },
+  field: readonly { name: string; team: string | null }[],
+): DiscordPost {
+  const list = field
+    .map((f) => (f.team ? `${md(f.name)} · ${md(f.team)}` : md(f.name)))
+    .join('\n')
+    .slice(0, 1000);
+  return post({
+    title: fill(lang, 'eBrField', { week: b.week }),
+    url: b.link,
+    description: fill(lang, 'eBrFieldText', {
+      size: b.size,
+      mode: b.mode,
+      when: when(b.at, 'R'),
+      link: b.link,
+    }),
+    color: COLOR.brawl,
+    fields: [{ name: fill(lang, 'eBrBots'), value: list || '–', inline: false }],
   });
 }
 
