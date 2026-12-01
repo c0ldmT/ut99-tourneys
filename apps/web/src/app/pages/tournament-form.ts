@@ -21,12 +21,13 @@ import { Guide, Guides } from '../components/guide';
 import { isLocalAddress } from '../core/connect';
 import { scheduleText, weekdayNames } from '../core/series-text';
 import { MH_ADAPTER } from '../core/race';
-import { hoursText, maxGames, maxMinutes } from '../core/bracket-time';
+import { hoursText, maxGames, maxMinutes, typicalMinutes } from '../core/bracket-time';
 import { Toasts } from '../core/toast';
 import type {
   AgentView,
   LibraryBot,
   SeriesPreview,
+  PlanPace,
   SeriesView,
   TournamentDetail,
   TournamentPreset,
@@ -2006,18 +2007,47 @@ export class TournamentFormPage {
     const n = maxGames(f);
     const per = f.timeLimitMin || 15;
     const p = f.parallel;
-    const text = this.i18n.t('form.lenDuration', {
+    let text = this.i18n.t('form.lenDuration', {
       d: hoursText(maxMinutes(f, per, p)),
       n,
       m: per,
     });
-    return p > 1 ? `${text} ${this.i18n.t('form.lenParallel', { n: p })}` : text;
+    if (p > 1) text += ` ${this.i18n.t('form.lenParallel', { n: p })}`;
+    const mode = this.measuredMode();
+    if (mode) text += ` ${this.i18n.t('form.lenTypical', { d: this.typical(p), n: mode.games })}`;
+    const runs = this.pace()?.series.find((s) => s.seriesId === this.sid());
+    if (runs)
+      text += ` ${this.i18n.t('form.lenSeriesRuns', {
+        avg: hoursText(Math.round(runs.avgMs / 60_000)),
+        p90: hoursText(Math.round(runs.p90Ms / 60_000)),
+        n: runs.n,
+      })}`;
+    return text;
   });
 
-  /** "≈ 2 h 10 min" with `servers` matches at once. */
+  /**
+   * Measured games of the resource plan (decision 410): the game and break of this mode, so the
+   * estimate is what tournaments really take instead of every game to its limit.
+   */
+  private readonly pace = signal<PlanPace | null>(null);
+  private readonly measuredMode = computed(() => {
+    const f = this.model();
+    return f ? (this.pace()?.modes.find((m) => m.key === `${f.game}:${f.teamSize}`) ?? null) : null;
+  });
+
+  /** "1 h 10 min" typically, with `servers` matches at once (measured mode needed). */
+  private typical(servers: number): string {
+    const f = this.model();
+    const m = this.measuredMode();
+    if (!f || !m) return '';
+    return hoursText(typicalMinutes(f, m.gameMs / 60_000, m.breakMs / 60_000, servers));
+  }
+
+  /** "≈ 2 h 10 min" with `servers` matches at once: measured if the mode was, else at most. */
   protected estimate(servers: number): string {
     const f = this.model();
     if (!f) return '';
+    if (this.measuredMode()) return `≈ ${this.typical(servers)}`;
     return `≈ ${hoursText(maxMinutes(f, f.timeLimitMin || 15, servers))}`;
   }
 
@@ -2028,6 +2058,7 @@ export class TournamentFormPage {
   private readonly estimates = computed(() => {
     this.model();
     this.serversNow();
+    this.pace();
     return (n: number) => this.estimate(n);
   });
 
@@ -2220,6 +2251,11 @@ export class TournamentFormPage {
   }
 
   private async init() {
+    // Quiet and in the background: without it the form estimates as before.
+    this.api.planPace().then(
+      (p) => this.pace.set(p),
+      () => undefined,
+    );
     try {
       const [agents, bots, seasons] = await Promise.all([
         this.api.agents(),

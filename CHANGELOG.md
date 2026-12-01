@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Tournament form: a typical length measured from the games played (per mode) beside the at-most length, the runs of a series when editing it, and the tempo tiles with the measured length (`GET /admin/plan/pace`, decision 410).
 - Resource plan for admins (`/admin/plan`): which server is planned when, a week at a time and eight weeks ahead, free gaps and windows free every week, conflicts, how long series, league evenings, challenges and the Neuro Brawl really take, and a new series from a free gap (decision 409).
 - Resource plan API: `GET /admin/plan`, `/admin/plan/durations`, `POST /admin/plan/fit` - placing like the server pool, lengths measured from the event log (decision 408).
 - Dream Team cups: highest skill and highest rating per bot as cup rules

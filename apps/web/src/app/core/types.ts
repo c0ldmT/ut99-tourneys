@@ -1514,6 +1514,11 @@ export interface PlanDurations {
     breakMs: number;
   }[];
 }
+/** What the tournament form estimates with (decision 410). */
+export interface PlanPace {
+  modes: PlanDurations['modes'];
+  series: { seriesId: string; n: number; avgMs: number; p90Ms: number }[];
+}
 export interface PlanFit {
   starts: {
     at: number;

@@ -100,6 +100,7 @@ import type {
   SeriesView,
   PlanDurations,
   PlanFit,
+  PlanPace,
   PlanView,
   LookView,
   SearchResult,
@@ -1041,6 +1042,9 @@ export class Api {
     this.call<PlanDurations>('GET', `/admin/plan/durations?range=${range}`, undefined, {
       background: true,
     });
+  /** Measured game per mode and runs per series (the tournament form's estimate, decision 410). */
+  planPace = () =>
+    this.call<PlanPace>('GET', '/admin/plan/pace', undefined, { quiet: true, background: true });
   planFit = (body: {
     days: number[];
     times: string[];

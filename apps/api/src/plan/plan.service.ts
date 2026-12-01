@@ -28,6 +28,7 @@ import {
   fits,
   gaps,
   lengths,
+  MEASURED_MIN,
   regular,
   stats,
   utilization,
@@ -481,6 +482,23 @@ export class PlanService {
             ? this.dayStart(season.startDate)
             : now - OUTLOOK_WEEKS * 7 * DAY;
     return { range: q.range, from: new Date(from).toISOString(), ...this.history(from) };
+  }
+
+  /**
+   * What the tournament form estimates with (decision 410): the measured game and break per
+   * mode (the last 12 weeks, else all time; from MODE_GAMES_MIN games on) and the runs of the
+   * series measured at least MEASURED_MIN times in the last 12 weeks.
+   */
+  pace() {
+    const recent = this.history(this.clock.now() - PLAN_HISTORY_DAYS * DAY);
+    const modes = new Map(this.history(0).modes.map((m) => [m.key, m]));
+    for (const m of recent.modes) if (m.games >= MODE_GAMES_MIN) modes.set(m.key, m);
+    return {
+      modes: [...modes.values()].filter((m) => m.games >= MODE_GAMES_MIN),
+      series: recent.groups
+        .filter((g) => g.source === 'series' && g.seriesId && g.n >= MEASURED_MIN)
+        .map((g) => ({ seriesId: g.seriesId!, n: g.n, avgMs: g.avgMs, p90Ms: g.p90Ms })),
+    };
   }
 
   /** What the plan measures with: the groups and modes of the last weeks. */

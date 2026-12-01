@@ -831,6 +831,9 @@ const en = {
   'form.tempoWait': '{n} of {p} servers are online now: further matches wait until one is free.',
   'form.serverMore': 'Server, profile and address for players',
   'form.lenParallel': 'With up to {n} matches at once.',
+  'form.lenTypical': 'Typically about {d} – measured from {n} games of this mode.',
+  'form.lenSeriesRuns':
+    'So far this series took {avg} on average, 9 of 10 within {p90} ({n} runs).',
   'form.repeat': 'Repeating series',
   'form.uDays': 'days',
   'form.seasonalSeries': 'Its tournaments count for a season while one runs.',
@@ -5564,6 +5567,9 @@ const de: Record<TKey, string> = {
     'Gerade sind {n} von {p} Servern online: weitere Matches warten, bis einer frei wird.',
   'form.serverMore': 'Server, Profil und Adresse für Spieler',
   'form.lenParallel': 'Mit bis zu {n} Matches gleichzeitig.',
+  'form.lenTypical': 'Realistisch etwa {d} – gemessen aus {n} Spielen dieses Modus.',
+  'form.lenSeriesRuns':
+    'Bisher dauerte diese Serie im Schnitt {avg}, 9 von 10 innerhalb {p90} ({n} Läufe).',
   'form.repeat': 'Wiederkehrende Serie',
   'form.uDays': 'Tage',
   'form.seasonalSeries': 'Ihre Turniere zählen für eine Season, solange eine läuft.',

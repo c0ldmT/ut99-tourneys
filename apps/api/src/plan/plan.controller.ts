@@ -20,6 +20,12 @@ export class PlanController {
     return this.plan.durations(q);
   }
 
+  /** Measured game per mode and runs per series: the tournament form's estimate. */
+  @Get('pace')
+  pace() {
+    return this.plan.pace();
+  }
+
   /** Where a new series' starts of the next weeks would run (nothing is saved). */
   @Post('fit')
   @HttpCode(200)

@@ -118,9 +118,25 @@ describe('resource plan (decision 408)', () => {
             data: {},
           }),
         });
+        // Four games of 8 minutes, a minute between them.
+        const games = [0, 1, 2, 3].flatMap((g) => {
+          const data = { matchId: `W1-${g + 1}`, game: 1 };
+          const at = start + (3 + 9 * g) * MIN;
+          return [
+            {
+              ...ev(3 + 2 * g, 'match.started', at),
+              json: JSON.stringify({ type: 'match.started', data }),
+            },
+            {
+              ...ev(4 + 2 * g, 'match.gameFinished', at + 8 * MIN),
+              json: JSON.stringify({ type: 'match.gameFinished', data }),
+            },
+          ];
+        });
         db.insert(events)
           .values([
             ev(1, 'tournament.started', start + 2 * MIN),
+            ...games,
             ev(2, 'tournament.finished', start + 42 * MIN),
           ])
           .run();
@@ -137,6 +153,14 @@ describe('resource plan (decision 408)', () => {
         avgMs: 40 * MIN,
         lateMs: 2 * MIN,
         format: { game: 'dm', teamSize: 1, size: 4, format: 'single' },
+      });
+
+      // What the tournament form estimates with (decision 410).
+      const pace = await admin.get('/admin/plan/pace');
+      expect(pace.status, JSON.stringify(pace.body)).toBe(200);
+      expect(pace.body).toEqual({
+        modes: [{ key: 'dm:1', game: 'dm', teamSize: 1, games: 12, gameMs: 8 * MIN, breakMs: MIN }],
+        series: [{ seriesId: fixed.seriesId, n: 3, avgMs: 40 * MIN, p90Ms: 40 * MIN }],
       });
 
       const res = await admin.get('/admin/plan');

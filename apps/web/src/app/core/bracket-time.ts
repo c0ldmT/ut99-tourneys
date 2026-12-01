@@ -60,6 +60,30 @@ export function maxMinutes(f: BracketShape, gameMin: number, servers = 1): numbe
   return games * (gameMin + BETWEEN_GAMES_MIN);
 }
 
+/** Games a best of n match has on average: 1, 2.5, 4 (as the resource plan counts, decision 408). */
+export function gamesPerMatch(bestOf: number): number {
+  const b = Math.max(1, bestOf);
+  return (b + 1) / 2 + (b - 1) / 4;
+}
+
+/**
+ * Minutes the bracket typically takes with the measured game and break of its mode (decision
+ * 410): the average number of games per match, `servers` matches of a round at once.
+ */
+export function typicalMinutes(
+  f: BracketShape,
+  gameMin: number,
+  breakMin: number,
+  servers = 1,
+): number {
+  const per = Math.max(1, Math.floor(servers));
+  const games = bracketRounds(f).reduce(
+    (n, r) => n + Math.ceil(r.matches / per) * gamesPerMatch(r.bestOf),
+    0,
+  );
+  return Math.round(games * gameMin + Math.max(0, games - 1) * breakMin);
+}
+
 /** "2 h 10 min", "45 min". */
 export function hoursText(min: number): string {
   const h = Math.floor(min / 60);
