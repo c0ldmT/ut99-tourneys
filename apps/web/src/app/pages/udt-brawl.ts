@@ -6,6 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { BrawlRing, type RingBot } from '../components/brawl-ring';
 import { EmptyState } from '../components/empty-state';
@@ -25,7 +26,7 @@ import { UdtNav } from '../core/udt';
  */
 @Component({
   selector: 'app-udt-brawl',
-  imports: [BrawlRing, EmptyState, Guide, RouterLink, TPipe, NeuroPipe, UdtNav],
+  imports: [BrawlRing, EmptyState, Guide, NgTemplateOutlet, RouterLink, TPipe, NeuroPipe, UdtNav],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <udt-nav (changed)="load()" />
@@ -83,7 +84,15 @@ import { UdtNav } from '../core/udt';
 
       @if (b?.places; as places) {
         <section class="card result">
-          <h2>{{ 'udt.brawl.result' | t }}</h2>
+          <div class="rhead">
+            <h2>{{ 'udt.brawl.result' | t }}</h2>
+            @if (b?.tournamentId; as tid) {
+              <!-- Decision 410: the match page keeps the replay (live map, feed, standing). -->
+              <a class="btn small" [routerLink]="['/t', tid, 'm', 'W1-1']">{{
+                'udt.brawl.replay' | t
+              }}</a>
+            }
+          </div>
           <div class="podium">
             @for (p of podium(); track p.place) {
               <div class="pd" [class]="'p' + p.place">
@@ -255,7 +264,7 @@ import { UdtNav } from '../core/udt';
           <h2>{{ 'udt.brawl.hall' | t }}</h2>
           <div class="hall">
             @for (h of v.hall; track h.id) {
-              <div class="hl">
+              <ng-template #hrow>
                 <span class="mono">{{ 'udt.brawl.kw' | t: { n: week(h.week) } }}</span>
                 <span
                   ><b>{{ h.bestManager?.name ?? h.winner?.name ?? '–' }}</b> ·
@@ -265,7 +274,18 @@ import { UdtNav } from '../core/udt';
                 <span class="mono n">{{
                   h.bestManager?.prize ? (h.bestManager!.prize | neuro) : ''
                 }}</span>
-              </div>
+              </ng-template>
+              <!-- Decision 410: each week's brawl leads to its match (the replay). -->
+              @if (h.tournamentId) {
+                <a
+                  class="hl link"
+                  [routerLink]="['/t', h.tournamentId, 'm', 'W1-1']"
+                  [title]="'udt.brawl.replay' | t"
+                  ><ng-container *ngTemplateOutlet="hrow"
+                /></a>
+              } @else {
+                <div class="hl"><ng-container *ngTemplateOutlet="hrow" /></div>
+              }
             }
           </div>
         </section>
@@ -545,6 +565,31 @@ import { UdtNav } from '../core/udt';
     }
     .hall {
       display: grid;
+    }
+    .rhead {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+    }
+    .rhead h2 {
+      margin: 0;
+    }
+    .result .rhead {
+      margin-bottom: 8px;
+    }
+    a.hl {
+      grid-template-columns: 70px minmax(0, 1fr) auto 14px;
+      color: var(--text);
+    }
+    a.hl::after {
+      content: '›';
+      color: var(--muted);
+      text-align: right;
+    }
+    a.hl:hover {
+      background: var(--panel-2);
     }
     .hl {
       display: grid;

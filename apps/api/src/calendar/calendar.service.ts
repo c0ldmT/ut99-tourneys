@@ -229,8 +229,11 @@ export class CalendarService {
           title: 'Neuro Brawl',
           state: b.status === 'played' ? 'done' : b.status === 'locked' ? 'planned' : 'open',
           mine: false,
+          // Locked or played: its match (live, or the replay afterwards, decision 411).
           link:
-            b.status === 'locked' && b.tournamentId ? `/t/${b.tournamentId}/m/W1-1` : '/udt/brawl',
+            (b.status === 'locked' || b.status === 'played') && b.tournamentId
+              ? `/t/${b.tournamentId}/m/W1-1`
+              : '/udt/brawl',
           meta: { mode: b.mode, size: b.size },
         });
 

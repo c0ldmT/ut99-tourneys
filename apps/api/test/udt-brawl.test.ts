@@ -353,6 +353,12 @@ describe('Neuro Brawl (decision 398)', () => {
       wins: mine.place === 1 ? 1 : 0,
     });
     expect((await mario.get(`/udt/bots/${anaBot}`)).body.brawl.played).toBe(1);
+    // decision 411: played, the calendar leads to its match (the replay)
+    const day = b.scheduledAt.slice(0, 10);
+    const cal = (await mario.get(`/calendar?from=${day}&to=${day}`)).body as {
+      items: { id: string; link: string | null }[];
+    };
+    expect(cal.items.find((x) => x.id === `br:${b.id}`)?.link).toBe(`/t/${b.tournamentId}/m/W1-1`);
     const book = (await mario.get('/udt/yearbook')).body;
     expect(book.brawls[0]).toMatchObject({ id: b.id });
     // decision 404: the archive's category "event"; not among the Dream Team cups

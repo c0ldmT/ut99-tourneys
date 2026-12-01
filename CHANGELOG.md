@@ -313,6 +313,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Neuro Brawl: the event page, hall of fame and calendar lead to the match and its replay
 - Neuro Brawl live tile in Matches shows the standing of all bots
 - Neuro Brawl tournament page as an event page; no bets on the brawl, earlier ones removed
 - Neuro Brawl in Matches under Up next and as category Event; admin tab with Auto/Manual for window and maps
