@@ -922,6 +922,93 @@ export interface PlayerRating {
 export interface RatingRow extends PlayerRating {
   /** Place among the non-provisional ratings. */
   rank?: number;
+  /** Rating change in the last 7 days (decision 423). */
+  delta7d: number;
+  /** The last five rated games of the mode, oldest first (decision 423). */
+  form: boolean[];
+}
+
+/** Competition of a Dream Team tournament in the statistics (decision 423). */
+export type UdtComp = 'league' | 'cup' | 'challenge';
+
+export interface UdtStatTeamRef {
+  userId: string;
+  name: string;
+  tag: string;
+  crest: UdtCrest | null;
+  ai: boolean;
+}
+
+/** A bot in the Dream Team statistics (decision 423): never its potential. */
+export interface UdtStatBot extends StatsPlayerRow {
+  botId: string;
+  skill: number;
+  rarity: UdtRarity;
+  level: number | null;
+  phase: string | null;
+  team: UdtStatTeamRef | null;
+}
+
+export interface UdtStatTeam {
+  userId: string;
+  name: string;
+  tag: string;
+  crest: UdtCrest | null;
+  manager: string;
+  ai: boolean;
+  matches: number;
+  matchesWon: number;
+  games: number;
+  gamesWon: number;
+  frags: number;
+  kills: number;
+  deaths: number;
+  kd: number;
+  challenges: number;
+  challengesWon: number;
+  form: boolean[];
+  league: { tier: number; place: number } | null;
+  cups: { points: number; titles: number } | null;
+  value: number | null;
+}
+
+export interface UdtTraitMetaRow {
+  trait: string;
+  rarity: string;
+  bots: number;
+  games: number;
+  winRate: number;
+  expected: number;
+  kills: number;
+  expectedKills: number;
+  uses: number;
+  activeKills: number;
+}
+
+export interface UdtTraitMeta {
+  min: number;
+  games: number;
+  rows: UdtTraitMetaRow[];
+  hidden: number;
+}
+
+/** The Dream Team world of the statistics page (decision 423). */
+export interface UdtStats {
+  season: number;
+  comp: UdtComp | null;
+  totals: {
+    games: number;
+    frags: number;
+    cups: number;
+    leagueDays: number;
+    challenges: number;
+    bots: number;
+  };
+  bots: UdtStatBot[];
+  teams: UdtStatTeam[];
+  records: StatsRecord[];
+  traits: UdtTraitMeta;
+  labTraits: UdtTraitMeta;
 }
 
 export interface RatingChange {

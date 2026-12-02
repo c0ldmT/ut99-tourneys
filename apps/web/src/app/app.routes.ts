@@ -37,6 +37,37 @@ export const routes: Routes = [
         title: 'nav.stats',
         loadComponent: () => import('./pages/stats').then((m) => m.StatsPage),
       },
+      // The worlds of the statistics (decision 423); `/stats` opens the one shown last.
+      {
+        path: 'stats/t',
+        title: 'nav.stats',
+        data: { world: 't' },
+        loadComponent: () => import('./pages/stats').then((m) => m.StatsPage),
+      },
+      {
+        path: 'stats/t/:tab',
+        title: 'nav.stats',
+        data: { world: 't' },
+        loadComponent: () => import('./pages/stats').then((m) => m.StatsPage),
+      },
+      {
+        path: 'stats/dt',
+        title: 'nav.stats',
+        data: { world: 'dt' },
+        loadComponent: () => import('./pages/stats').then((m) => m.StatsPage),
+      },
+      {
+        path: 'stats/dt/:tab',
+        title: 'nav.stats',
+        data: { world: 'dt' },
+        loadComponent: () => import('./pages/stats').then((m) => m.StatsPage),
+      },
+      {
+        path: 'stats/bets',
+        title: 'nav.stats',
+        data: { world: 'bets' },
+        loadComponent: () => import('./pages/stats').then((m) => m.StatsPage),
+      },
       {
         path: 'stats/p/:key',
         loadComponent: () => import('./pages/stats-player').then((m) => m.StatsPlayerPage),

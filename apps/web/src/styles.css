@@ -5646,3 +5646,301 @@ a.cal-etitle:hover {
     display: none;
   }
 }
+
+/*
+ * Statistics (decision 423): the page head, the worlds (Turniere · Dream Team · Wetten as the Dream
+ * Team's area pills), the "you" strip, the podium, the tables and the bot and team cells. Shared by
+ * the statistics page and its Dream Team world.
+ */
+.sx-kick {
+  color: var(--accent);
+}
+.sx-dt .sx-kick {
+  color: var(--udt);
+}
+.sx-worlds {
+  margin: -6px 0 18px;
+}
+.sx-worlds .udt-tabs {
+  margin-top: 8px;
+}
+.sx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+.sx-bar .grow {
+  flex: 1;
+}
+.sx-bar input[type='search'] {
+  width: 220px;
+}
+.sx-bar label.switch {
+  margin: 0;
+}
+.sx-you {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(4, minmax(0, 1fr)) auto;
+  gap: 14px 24px;
+  align-items: center;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 10%, var(--panel)),
+    var(--panel) 60%
+  );
+}
+.sx-dt .sx-you {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--udt) 14%, var(--panel)),
+    var(--panel) 60%
+  );
+}
+.sx-you .who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.sx-you .who b {
+  display: block;
+  font: 700 var(--fs-xl) / 1.1 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sx-you .v {
+  font: 700 var(--fs-xl) var(--font-mono);
+  white-space: nowrap;
+}
+.sx-you .v small {
+  font-size: var(--fs-xs);
+  margin-left: 6px;
+}
+.sx-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.sx-pod {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  margin: 0;
+  min-width: 0;
+}
+.sx-pod .rk {
+  flex: none;
+  width: 40px;
+  text-align: center;
+  font: 800 italic var(--fs-5xl) / 1 var(--font-display);
+  color: var(--line);
+}
+.sx-pod.p1 {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 24px -8px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.sx-pod.p1 .rk {
+  color: var(--accent);
+}
+.sx-pod .big {
+  font: 700 var(--fs-2xl) var(--font-mono);
+  color: var(--accent);
+}
+.sx-pod a {
+  font-weight: 700;
+}
+.sx-jump {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 8px;
+  font-size: var(--fs-sm);
+}
+.sx-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 220px);
+  min-height: 120px;
+  padding: 0;
+}
+table.sx {
+  width: 100%;
+  white-space: nowrap;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+table.sx thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+table.sx .stick {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: inset -1px 0 0 var(--border);
+}
+table.sx thead .stick {
+  z-index: 3;
+}
+table.sx th:first-child,
+table.sx td:first-child {
+  padding-left: 16px;
+}
+table.sx th:last-child,
+table.sx td:last-child {
+  padding-right: 16px;
+}
+table.sx .r {
+  text-align: right;
+}
+table.sx th.sort {
+  cursor: pointer;
+  user-select: none;
+}
+table.sx th.sort.on {
+  color: var(--text);
+}
+table.sx tr.me td {
+  background: var(--me-bg);
+}
+table.sx tr.me td.stick {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+table.sx tr.prov td {
+  opacity: 0.7;
+}
+table.sx .strong {
+  font-weight: 700;
+  color: var(--accent);
+}
+.sx-dt table.sx .strong {
+  color: var(--text);
+}
+.sx-up {
+  color: var(--live);
+}
+.sx-down {
+  color: var(--danger);
+}
+.sx-wr {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sx-wr i {
+  display: block;
+  width: 56px;
+  height: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--line);
+  overflow: hidden;
+}
+.sx-wr i b {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.sx-dt .sx-wr i b {
+  background: var(--udt);
+}
+.sx-me,
+table.sx .badge.bot {
+  margin-left: 6px;
+}
+.sx-bot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sx-face {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  /* The colour apart: a gradient (legendary) would void the whole shorthand. */
+  border: 2px solid;
+  border-color: var(--rc);
+  background: var(--well);
+  font: 700 var(--fs-2xs) var(--font-mono);
+  color: var(--text-2);
+}
+.sx-face.r-legendary {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--well), var(--well)) padding-box,
+    var(--holo) border-box;
+}
+.sx-tag {
+  color: var(--hot);
+  font-weight: 700;
+  margin-right: 4px;
+}
+.sx-rar {
+  display: inline-block;
+  height: 18px;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bg);
+  background: var(--rc);
+}
+.sx-hint {
+  margin: 10px 0 0;
+}
+@media (max-width: 700px) {
+  .sx-you {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .sx-you .who,
+  .sx-you .go {
+    grid-column: 1 / -1;
+  }
+  .sx-podium {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .sx-pod {
+    padding: 10px 12px;
+  }
+  .sx-pod .rk {
+    width: 28px;
+    font-size: var(--fs-3xl);
+  }
+  .sx-pod .big {
+    font-size: var(--fs-xl);
+  }
+  .sx-bar na-segment {
+    width: 100%;
+  }
+  .sx-bar input[type='search'] {
+    width: 100%;
+  }
+  .sx-bar .pills {
+    flex-wrap: wrap;
+    border-radius: var(--radius);
+  }
+  .sx-jump {
+    justify-content: flex-start;
+  }
+  table.sx .opt {
+    display: none;
+  }
+}

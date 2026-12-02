@@ -27,6 +27,7 @@ export function searchPages(o: {
     { label: 'nav.tournaments', group: main, link: '/' },
     { label: 'nav.calendar', group: main, link: '/calendar' },
     { label: 'nav.stats', group: main, link: '/stats' },
+    { label: 'bets.tab', group: 'nav.stats', link: '/stats/bets' },
     { label: 'nav.myStats', group: main, link: `/stats/p/u:${o.meId}` },
     { label: 'shop.title', group: main, link: '/shop' },
     { label: 'shop.tab.wardrobe', group: 'shop.title', link: '/shop?tab=wardrobe' },
@@ -34,6 +35,8 @@ export function searchPages(o: {
   ];
   if (o.udt) {
     out.push({ label: 'udt.title', group: 'udt.title', link: '/udt' });
+    // The Dream Team world of the statistics (decision 423).
+    out.push({ label: 'stats.dt.searchLabel', group: 'udt.title', link: '/stats/dt' });
     for (const a of udtAreas(o.league, !!o.challenges, !!o.brawl))
       for (const i of a.items)
         out.push({

@@ -229,6 +229,15 @@ export const GUIDES = {
       { id: 'records', title: 'stats.records', paras: [p('stats.mapRecordsHint')] },
     ],
   },
+  // The Dream Team world of the statistics (decision 423), violet like the Dream Team pages.
+  statsDt: {
+    ...base('statsDt', 'udt', 4, 4),
+    more: [
+      { id: 'traits', title: 'stats.dt.tab.traits', paras: [p('stats.dt.traitsHint')] },
+      { id: 'teams', title: 'stats.dt.tab.teams', paras: [p('stats.dt.teamsHint')] },
+      { id: 'bots', title: 'stats.dt.tab.bots', paras: [p('stats.dt.botsHint')] },
+    ],
+  },
   shop: {
     ...base('shop', 'play', 4, 4, 'shop.intro'),
     more: [

@@ -60,7 +60,11 @@ export const UDT_AREAS: readonly UdtArea[] = [
       { label: 'league.view.final', link: '/udt/league/final' },
       { label: 'league.view.history', link: '/udt/league/history' },
     ],
-    hub: [{ label: 'udt.hub.allTeams', link: '/udt/squads' }],
+    // The Dream Team statistics (decision 423) live under "Statistics", the hub links there.
+    hub: [
+      { label: 'udt.hub.allTeams', link: '/udt/squads' },
+      { label: 'udt.hub.stats', link: '/stats/dt' },
+    ],
     paths: ['/udt/league'],
   },
   {

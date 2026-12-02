@@ -24,6 +24,8 @@ import type {
   BrawlAdmin,
   UdtChallengeSlots,
   TraitReport,
+  UdtComp,
+  UdtStats,
   UdtBotLookBody,
   UdtTeam,
   UdtSquad,
@@ -330,6 +332,12 @@ export class Api {
     this.call<{ records: StatsRecord[]; maps: MapRecord[] }>(
       'GET',
       `/stats/records?season=${season}${mode ? `&mode=${mode}` : ''}`,
+    );
+  /** The Dream Team world of the statistics (decision 423); null without a season. */
+  statsUdt = (season: number | null, comp: UdtComp | null) =>
+    this.call<UdtStats | null>(
+      'GET',
+      `/stats/udt?${[season ? `season=${season}` : '', comp ? `comp=${comp}` : ''].filter(Boolean).join('&')}`,
     );
   statsRatings = (season: number, mode: StatMode, bots: boolean) =>
     this.call<RatingRow[]>(
