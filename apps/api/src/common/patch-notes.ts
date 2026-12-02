@@ -22,6 +22,35 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 421,
+    date: '2026-12-02',
+    mod: '0.32.0',
+    en: {
+      title: 'Live map: the new stage',
+      items: [
+        'Shots: the shock and sniper rifle fire single beams that fade at once - one per shot, not a beam as long as the trigger is held. With mod 0.32.0 the servers count every shot.',
+        "Full screen, and a settings menu for names, outlines behind walls, what the bots are up to, standing and announcements, minimap. The map's own light is always on.",
+        "Over the picture: the standing (Neuro Brawl: the top three, Monster Hunt: time, objectives, deaths, monsters), the last kills and UT's announcements like First Blood, Head Shot and Multi Kill.",
+        "Names with health bars in a fixed size, a ring in the side's colour under every figure, bosses with their health, powerups glowing, the traits playing and what each bot is up to.",
+        'Cameras: auto now picks the fights (also against monsters and bosses) and says why, shows who killed the one you follow, keeps out of walls; new overview camera. Click a figure, a name, the minimap or a player chip to follow (keys 1-9, Tab, C, F).',
+        'Replays: marks for kills, power items, traits and objectives on the time bar, kill before/after, slow motion, and the same shots, weapons and health as live (games from now on). Times in the feed, the trait episodes and the momentum chart jump the replay there; "Share moment" copies a link to it.',
+        'Live: replay the last 10 seconds. 2D: signs for the items, zoom with the wheel, trails, a click highlights a player.',
+      ],
+    },
+    de: {
+      title: 'Live-Karte: die neue Bühne',
+      items: [
+        'Schüsse: Schock- und Scharfschützengewehr feuern einzelne Strahlen, die sofort verblassen – einer pro Schuss statt einem Strahl, solange der Abzug gedrückt ist. Mit Mod 0.32.0 zählen die Server jeden Schuss.',
+        'Vollbild und ein Menü für Namen, Umrisse hinter Wänden, Bot-Gedanken, Stand und Ansagen, Minimap. Das Licht der Map gilt immer.',
+        'Im Bild: der Stand (Neuro Brawl: die ersten drei, Monster Hunt: Zeit, Ziele, Tode, Monster), die letzten Kills und UTs Ansagen wie First Blood, Head Shot und Multi Kill.',
+        'Namen mit Lebensbalken in fester Größe, ein Ring in der Seitenfarbe unter jeder Figur, Bosse mit ihrem Leben, leuchtende Powerups, die laufenden Traits und was jeder Bot gerade vorhat.',
+        'Kameras: Auto sucht jetzt die Gefechte (auch gegen Monster und Bosse) und sagt warum, zeigt, wer den Verfolgten erwischt hat, und bleibt vor Wänden; neue Kamera „Übersicht“. Figur, Name, Minimap oder Spieler-Chip anklicken = folgen (Tasten 1–9, Tab, C, F).',
+        'Wiedergabe: Marker für Kills, Power-Items, Traits und Ziele auf der Zeitleiste, Kill davor/danach, Zeitlupe und dieselben Schüsse, Waffen und Lebenswerte wie live (Spiele ab jetzt). Zeiten im Feed, die Trait-Episoden und der Momentum-Chart springen in der Wiedergabe dorthin; „Moment teilen“ kopiert einen Link dazu.',
+        'Live: die letzten 10 Sekunden noch einmal. 2D: Zeichen für die Items, Zoom mit dem Mausrad, Spuren, ein Klick hebt einen Spieler hervor.',
+      ],
+    },
+  },
+  {
     id: 413,
     date: '2026-12-02',
     en: {

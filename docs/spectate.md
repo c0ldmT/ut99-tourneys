@@ -64,6 +64,28 @@ website --asset.request level--> bridge reads Maps/<map>.unr --> LevelPreview --
   timeline; 2D fades taken items (power items with a ring and the seconds), 3D `core/live-pickups-3d.ts` draws UT's
   pickup meshes (or shapes) and hides taken ones.
 
+- The view's overhaul (decisions 414-421):
+  - 414: shock and sniper rifle shots are single beams that fade in 0.27 s (`core/live-beams.ts`, UT's pace until
+    mod 0.32.0 counts them), full screen (or a fixed "cinema" when the browser refuses), a settings menu (names, outlines,
+    bot thoughts, HUD, minimap; `tourney.lmap.opts`), the map's own light always (the even light is gone), names with
+    health bars drawn over the 3D canvas in a fixed size (`core/live-labels.ts`), a ring on the ground in the side's or
+    bot's colour, phones upright 4:3 and on their side the whole screen.
+  - 415: the standing, the last kills and UT's announcements over the picture from the game's feed (`core/live-hud.ts`),
+    live on the bridge's clock like the positions, in a replay on the game's seconds.
+  - 416: the auto camera's director (`core/live-director.ts`: fights, streaks, bosses and monsters, amplifier) names
+    its reason; a killcam; the chase camera keeps out of walls; an overview camera; following by a click on a figure,
+    a name, the minimap, a chip (everybody of the game by side) or a key; outlines of figures behind walls.
+  - 417: the replay's time bar with marks (`core/live-markers.ts`), kill before/after, 0.5x, the page's feed, trait
+    episodes and momentum chart jump the replay there, links to a moment (`?g=1&t=1:23&cam=follow&p=Xan`).
+  - 418 (mod 0.32.0): `pp` carries `sh`, the single shots since the line before, samples `pawns[].fired`.
+  - 419: tracks version 2 keep the view's pitch and flags (`pose`), the weapon held, health/armour/powerups (from the
+    live state, `onState`), single shots, projectiles, the monsters' view, health and look and the monster classes'
+    looks: a replay looks like the live map. Version 1 tracks still play.
+  - 420: what the bots are up to over their heads and in the HUD, their traits playing, a minimap, powerups glowing,
+    bosses with a health bar, Monster Hunt objectives announced, an instant replay of the last 10 seconds live.
+  - 421 (2D): signs per item kind, zoom and drag, trails, skulls stay 10 s, floors far from the highlighted player dimmed,
+    names that would cover each other move below the dot.
+
 ## Removing the experimental mark
 
 Set `SPECTATE_EXPERIMENTAL` in `apps/api/src/spectate/spectate.ts` to `false`. The website config
@@ -85,7 +107,9 @@ Own files (delete):
   `apps/web/src/app/components/settings-spectate.ts`, `apps/web/test/live-map.test.ts`,
   `apps/web/test/live-3d.test.ts`, `apps/web/src/app/core/live-clock.ts`, `apps/web/test/live-clock.test.ts`, `apps/web/src/app/core/live-effects.ts`, `apps/web/test/live-effects.test.ts`,
   `apps/web/src/app/core/live-fx.ts`, `apps/web/src/app/core/live-gore.ts`, `apps/web/test/live-fx.test.ts`,
-  `apps/web/src/app/core/live-pickups.ts`, `apps/web/src/app/core/live-pickups-3d.ts`, `apps/web/test/live-pickups.test.ts`
+  `apps/web/src/app/core/live-pickups.ts`, `apps/web/src/app/core/live-pickups-3d.ts`, `apps/web/test/live-pickups.test.ts`,
+  `apps/web/src/app/core/live-beams.ts`, `apps/web/src/app/core/live-director.ts`, `apps/web/src/app/core/live-hud.ts`,
+  `apps/web/src/app/core/live-labels.ts`, `apps/web/src/app/core/live-markers.ts`, `apps/web/test/live-ux.test.ts`
 - `mods/ut99-tournament/Classes/TourneyTracker.uc`
 - this file
 
@@ -99,11 +123,13 @@ Hooks (remove the lines):
   `index.ts` (export), `sim/mod-simulator.ts` (positions), `ut99/look-preview.ts` (textures
   also from Maps, the running animation `pickRun`; may stay), `sim/fake-packages.ts` (struct and string
   properties may stay), `test/harness.ts` (`spectateHz`)
-- api: `app.ts` (controller, service), `agents/gateway.ts` (`match.pos`), `settings/settings.service.ts`
+- api: `app.ts` (controller, service), `agents/gateway.ts` (`match.pos`, `spectate.onState`), `settings/settings.service.ts`
   (`spectate` block, `setSpectate`), `tournaments/tournaments.service.ts` (`spectateHz` in the sync,
   `resyncActive`), `auth/auth.controller.ts` (`spectate` in the config), `bots/look-preview.service.ts` and
   `bots/looks.controller.ts` (`anim`, the `#run` key; may stay)
-- web: `pages/match-page.ts` (`na-live-map` block, `spectate`), `components/settings-bots.ts`
+- web: `pages/match-page.ts` (`na-live-map` block, `spectate`, `mapFeed`, `mapReplays`, `mapSeek`, `seekable`, the
+  `g` of a link), `components/kill-feed.ts`, `components/trait-log.ts`, `components/momentum-chart.ts` (`seekable`,
+  `pick`; may stay), `core/brand.ts` (icons; may stay), `styles.css` (the `na-live-map` block and `.lmap-labels`), `components/settings-bots.ts`
   (`app-settings-spectate`), `core/api.ts` (seven methods, `anim` of `lookMesh`), `core/look-render.ts` (`Model` exported; may stay), `core/types.ts` (`spectate`),
   `core/i18n-dict.ts` (`lmap.*`, `lmapSet.*`), `core/i18n-errors.ts` (`live map of {name} not found`),
   `styles.css` (`.badge.exp`)

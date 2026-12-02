@@ -7,6 +7,9 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Live map: single shots, full screen, view settings, names with health bars and rings, standing, kills and announcements over the picture, a director for the auto camera, killcam, overview camera, following by a click or key, outlines behind walls, a replay time bar with marks and links to moments, bot thoughts and traits, minimap, powerups, boss bars, instant replay; 2D item signs, zoom and trails (decisions 414-417, 420, 421).
+- Mod 0.32.0: single shots of the shock and sniper rifle counted in `pp` (`sh`, decision 418).
+- Live map tracks version 2: pitch, flags, weapons, health/armour/powerups, shots, projectiles and monsters for replays like live (decision 419).
 - Tournament form: a typical length measured from the games played (per mode) beside the at-most length, the runs of a series when editing it, and the tempo tiles with the measured length (`GET /admin/plan/pace`, decision 410).
 - Resource plan for admins (`/admin/plan`): which server is planned when, a week at a time and eight weeks ahead, free gaps and windows free every week, conflicts, how long series, league evenings, challenges and the Neuro Brawl really take, and a new series from a free gap (decision 409).
 - Resource plan API: `GET /admin/plan`, `/admin/plan/durations`, `POST /admin/plan/fit` - placing like the server pool, lengths measured from the event log (decision 408).
