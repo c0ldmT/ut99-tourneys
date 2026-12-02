@@ -171,6 +171,8 @@ export class PosBoard {
           ? { hit: [msg.hx, msg.hy, msg.hz] as [number, number, number] }
           : {}),
         ...(msg.d ? { dmg: msg.d } : {}),
+        // mod 0.32.0 (decision 418): single shots counted since the line before
+        ...(msg.sh !== undefined ? { fired: msg.sh } : {}),
       });
     } else if (msg.t === 'ml') {
       // a monster class's look (mod 0.27.0; single monsters' own since 0.28.1): goes with the

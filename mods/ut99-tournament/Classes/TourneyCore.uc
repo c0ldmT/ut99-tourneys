@@ -17,7 +17,7 @@
 //=============================================================================
 class TourneyCore extends Info;
 
-const MOD_VERSION = "0.31.0";
+const MOD_VERSION = "0.32.0";
 const MAXBOTS = 32;   // 0.31.0: a Neuro Brawl has up to 32 bots (was 10)
 const MAXSAVED = 16;
 const PROTOCOL_VERSION = 1;

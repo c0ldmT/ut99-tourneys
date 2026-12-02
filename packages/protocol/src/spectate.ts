@@ -50,6 +50,12 @@ export const ModPawnPosSchema = z.object({
    * none, the first sample of a life, or an older mod).
    */
   d: int.positive().optional(),
+  /**
+   * Mod 0.32.0 (decision 418): single shots of the shock and sniper rifle since the line before
+   * (one per fire animation; the trigger held is only the firing flag); with shots, hx/hy/hz are
+   * where the last one hit.
+   */
+  sh: int.nonnegative().max(15).optional(),
 });
 
 /**
@@ -197,6 +203,8 @@ export const PosSampleSchema = z.object({
         hit: z.tuple([z.number().int(), z.number().int(), z.number().int()]).optional(),
         /** Mod 0.29.0: health and armour lost since the sample before (decision 381). */
         dmg: z.number().int().positive().optional(),
+        /** Mod 0.32.0: single shots since the sample before (decision 418; missing: older mod). */
+        fired: z.number().int().nonnegative().max(15).optional(),
       }),
     )
     .max(64),

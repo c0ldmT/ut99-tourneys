@@ -20,6 +20,11 @@
 // start) are listed once a game (run); when one goes away (taken, respawns later) or comes back
 // it goes out in an it line with its location and the tenths of a second until it is back (0
 // there, -1 gone for good), and every 5 s those that are away again (for viewers who just came).
+// Mod 0.32.0: single shots. The shock rifle (also InstaGib's) and the sniper rifle fire once per
+// fire animation, however long the trigger is held. The tracker watches the weapon's animation
+// every tick (a new fire sequence or one that started over is a shot), counts the shots between
+// two samples and keeps where the last one hit; a pawn with such a weapon sends sh (0-15) in
+// every pp line, with shots hx/hy/hz are the last shot's hit point.
 //=============================================================================
 class TourneyTracker extends Info;
 
@@ -75,6 +80,13 @@ var int ItRefreshLeft; // items the refresh has still to look at
 var int ItTick;
 var int ItGame;       // game and run the items were listed for
 var bool bItRefresh;
+var Pawn ShPawn[32];     // mod 0.32.0: per slot the pawn, its weapon, the weapon's animation and
+var Weapon ShWeapon[32]; // frame and whether it fired its beam at the last tick, the shots counted
+var name ShSeq[32];      // since the last pp line and where the last one hit
+var float ShFrame[32];
+var byte ShFiring[32];
+var int ShCount[32];
+var vector ShHit[32];
 
 function Init(TourneyCore C, int Hz)
 {
@@ -108,7 +120,10 @@ event Timer()
 	{
 		HpGame = Core.GameNo * 10 + Core.LiveRun();
 		for (i = 0; i < 32; i++)
+		{
 			HpPawn[i] = None;
+			ShCount[i] = 0;
+		}
 	}
 	// The slots of the live data (their lr line went out first); dead pawns are not sent.
 	for (i = 0; i < Core.StCount && i < 32; i++)
@@ -116,8 +131,9 @@ event Timer()
 		P = Core.StPawn[i];
 		if (P == None || P.bDeleteMe || Core.StListed[i] == 0 || P.Health <= 0 || P.IsInState('Dying'))
 		{
-			// dead: the next life starts without a number
+			// dead: the next life starts without a number (and without the last life's shots)
 			HpPawn[i] = None;
+			ShCount[i] = 0;
 			continue;
 		}
 		SendPawn(i, P);
@@ -197,6 +213,21 @@ function SendPawn(int i, Pawn P)
 	HpPawn[i] = P;
 	HpLast[i] = Hp;
 	HpDeaths[i] = Deaths;
+	// mod 0.32.0: single shots since the line before (also when the weapon changed since), the
+	// last one's hit point; with such a weapon in the hand sh is always sent (0: none)
+	if (i < 32 && (ShCount[i] > 0 || (W != None && SingleShotWeapon(W))))
+	{
+		Msg.AddInt("sh", ShCount[i]);
+		if (ShCount[i] > 0)
+		{
+			Msg.AddInt("hx", int(ShHit[i].X));
+			Msg.AddInt("hy", int(ShHit[i].Y));
+			Msg.AddInt("hz", int(ShHit[i].Z));
+		}
+		ShCount[i] = 0;
+		Core.Link.SendLine(Msg.Finish());
+		return;
+	}
 	if ((F & 4) != 0 && W != None)
 	{
 		// instant hit: where the aim hits now (the rifles' alt fire only zooms; InstaGib's alt
@@ -226,6 +257,91 @@ function SendPawn(int i, Pawn P)
 		}
 	}
 	Core.Link.SendLine(Msg.Finish());
+}
+
+// Mod 0.32.0: weapons whose beam the website draws as single shots (shock and sniper rifles).
+function bool SingleShotWeapon(Weapon W)
+{
+	return W.IsA('ShockRifle') || W.IsA('ASMD') || W.IsA('SniperRifle') || W.IsA('Rifle');
+}
+
+// Mod 0.32.0: a shot of a single shot weapon is a fire animation that began (a new sequence) or
+// started over (its frame went back) while the weapon fires its beam: the primary fire, and the
+// alternate fire of InstaGib's rifle (a beam too). Counted per slot until the next pp line.
+event Tick(float DeltaTime)
+{
+	local int i;
+	local Pawn P;
+	local Weapon W;
+	local bool bBeamFire, bNew;
+
+	if (Core == None || Core.Game == None || !Core.bGameLive || Core.bTourneyPaused)
+		return;
+	for (i = 0; i < Core.StCount && i < 32; i++)
+	{
+		P = Core.StPawn[i];
+		// another pawn in the slot: the shots counted were the one before's
+		if (P != ShPawn[i])
+		{
+			ShPawn[i] = P;
+			ShCount[i] = 0;
+			ShWeapon[i] = None;
+		}
+		if (P == None || P.bDeleteMe || P.Health <= 0)
+		{
+			ShWeapon[i] = None;
+			continue;
+		}
+		W = P.Weapon;
+		if (W == None || (W != ShWeapon[i] && !SingleShotWeapon(W)))
+		{
+			ShWeapon[i] = None;
+			ShFiring[i] = 0;
+			continue;
+		}
+		bBeamFire = W.IsInState('NormalFire');
+		if (W.IsInState('AltFiring') && W.IsA('SuperShockRifle'))
+			bBeamFire = True;
+		bNew = False;
+		if (bBeamFire)
+		{
+			// a fire animation that began or started over, or the beam fire that began (a
+			// shot right after the trigger was let go may not restart a looping animation)
+			if (W != ShWeapon[i] || W.AnimSequence != ShSeq[i] || ShFiring[i] == 0)
+				bNew = True;
+			else if (W.AnimFrame < ShFrame[i] - 0.01)
+				bNew = True;
+		}
+		ShWeapon[i] = W;
+		ShSeq[i] = W.AnimSequence;
+		ShFrame[i] = W.AnimFrame;
+		ShFiring[i] = 0;
+		if (bBeamFire)
+			ShFiring[i] = 1;
+		if (bNew && ShCount[i] < 15)
+		{
+			ShCount[i]++;
+			ShHit[i] = AimHit(P, W);
+		}
+	}
+}
+
+// Where a shot hits, traced from the eyes along the weapon's aim of that shot (AdjustedAim, set by
+// its TraceFire with the bot's aim error and the player's autoaim) as the weapons trace (0.32.0).
+function vector AimHit(Pawn P, Weapon W)
+{
+	local rotator R;
+	local vector HitLoc, HitNorm, StartPt, EndPt;
+	local Actor Other;
+
+	R = W.AdjustedAim;
+	StartPt = P.Location;
+	StartPt.Z += P.EyeHeight;
+	EndPt = StartPt + 10000 * vector(R);
+	Other = P.TraceShot(HitLoc, HitNorm, EndPt, StartPt);
+	if (Other == None)
+		HitLoc = EndPt;
+	return HitLoc;
 }
 
 // All armour charges of a pawn, as the HUD (and the st line) adds them.

@@ -539,6 +539,8 @@ export class ModSimulator {
             }
           : {}),
         ...(hit ? { d: hit } : {}),
+        // single shots (mod 0.32.0): a shock or sniper rifle shot about every 0.75 s
+        ...(w === 's' || w === 'n' ? { sh: firing && Math.floor(t * 4) % 3 === 0 ? 1 : 0 } : {}),
       });
       if (firing && i === 1) {
         const fly = (t % 1) * 900;
