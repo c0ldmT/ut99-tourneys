@@ -59,6 +59,8 @@ import { NeuroHub } from './ledger/neuro-hub.js';
 import { ServerActivity } from './common/activity.js';
 import { NeuroController } from './ledger/neuro.controller.js';
 import { UdtController } from './udt/udt.controller.js';
+import { UdtStatsController } from './udt/udt-stats.controller.js';
+import { UdtStatsService } from './udt/udt-stats.service.js';
 import { UdtTestController } from './udt/udt-test.controller.js';
 import { UdtTestService } from './udt/udt-test.service.js';
 import { UdtStaminaService } from './udt/udt-stamina.js';
@@ -129,6 +131,7 @@ class AppModule {
         SeriesController,
         ShopController,
         UdtController,
+        UdtStatsController,
         UdtBrawlController,
         UdtTestController,
         NeuroController,
@@ -202,6 +205,7 @@ class AppModule {
         UdtBrawlService,
         UdtAcademyService,
         UdtCareerService,
+        UdtStatsService,
         UdtKeepersService,
         UdtLeagueService,
         UdtAiService,

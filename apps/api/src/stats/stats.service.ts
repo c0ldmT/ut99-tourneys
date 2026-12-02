@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TournamentSettingsSchema } from '@tourney/protocol';
 import { UsersService } from '../auth/users.service.js';
+import { CLOCK, type ApiClock } from '../config.js';
 import { BotsService } from '../bots/bots.service.js';
 import { DB, type Db } from '../db/database.js';
 import { tournaments } from '../db/schema.js';
@@ -32,7 +33,22 @@ import {
 export interface RatingRow extends PlayerRating {
   /** Place in the list of non-provisional ratings (undefined while provisional). */
   rank?: number;
+  /** Rating change in the last `TREND_DAYS` days (decision 423). */
+  delta7d: number;
+  /** The last five rated games of the mode, oldest first: won or not (decision 423). */
+  form: boolean[];
 }
+
+/** Days of the trend in the rating list (decision 423). */
+export const TREND_DAYS = 7;
+/** Games of the form in the rating list. */
+export const FORM_GAMES = 5;
+
+/**
+ * A Dream Team tournament's competition (decision 423): a league matchday (`fixtures`), a
+ * challenge (decision 335) or a cup (every other one; brawls do not count at all).
+ */
+export type UdtComp = 'league' | 'cup' | 'challenge';
 
 /** Lifetime (every tournament) or one season (its season tournaments). */
 export type StatScope = 'lifetime' | number;
@@ -45,6 +61,8 @@ interface Loaded {
   season?: number;
   /** A Dream Team challenge (decision 335): no wins for the careers. */
   challenge: boolean;
+  /** Dream Team tournaments: league, cup or challenge (decision 423). */
+  comp?: UdtComp;
 }
 
 /**
@@ -94,6 +112,7 @@ export class StatsService {
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(SeasonsService) private readonly seasons: SeasonsService,
     @Inject(BotsService) private readonly bots: BotsService,
+    @Inject(CLOCK) private readonly clock: ApiClock,
   ) {}
 
   /** Forgets the cached facts and ratings (after the tournaments were cleared). */
@@ -117,8 +136,15 @@ export class StatsService {
    * Facts of the Dream Team tournaments (managers' bots with traits), kept apart from the
    * website's statistics; their season is the one of their first game.
    */
-  udtFacts(scope: StatScope = 'lifetime'): TournamentFacts[] {
-    return this.scoped(scope, true).map((x) => x.facts);
+  udtFacts(scope: StatScope = 'lifetime', comp?: UdtComp): TournamentFacts[] {
+    return this.scoped(scope, true)
+      .filter((x) => !comp || x.comp === comp)
+      .map((x) => x.facts);
+  }
+
+  /** Dream Team tournaments of a scope with their competition (decision 423), oldest first. */
+  udtScoped(scope: StatScope): { facts: TournamentFacts; comp: UdtComp }[] {
+    return this.scoped(scope, true).map((x) => ({ facts: x.facts, comp: x.comp ?? 'cup' }));
   }
 
   /** Players of the Dream Team tournaments in a scope (bots included). */
@@ -202,11 +228,13 @@ export class StatsService {
           : (r.seasonal || udt) && first !== undefined
             ? this.seasonOf(seasons, first)
             : undefined;
+      const challenge = isChallenge(r.udtJson);
       out.push({
         facts,
         seasonal: r.seasonal,
         head: r.headSeq,
-        challenge: isChallenge(r.udtJson),
+        challenge,
+        ...(udt ? { comp: udtComp(r.settingsJson, challenge) } : {}),
         ...(season !== undefined ? { season } : {}),
       });
     }
@@ -238,12 +266,22 @@ export class StatsService {
     return ratings;
   }
 
-  /** Rating list of a mode in a season: best first, current names. */
+  /**
+   * Rating list of a mode in a season: best first, current names, each with its change in the
+   * last days and its last results (decision 423).
+   */
   ratingList(season: number, mode: StatMode, bots: boolean): RatingRow[] {
     const names = this.names();
-    const rows = [...this.ratings(season).players[mode].values()]
+    const ratings = this.ratings(season);
+    const trend = ratingTrend(ratings.games, mode, this.clock.now() - TREND_DAYS * DAY_MS);
+    const rows = [...ratings.players[mode].values()]
       .filter((r) => bots || !r.bot)
-      .map((r) => ({ ...r, name: names.get(r.key) ?? r.name }))
+      .map((r) => ({
+        ...r,
+        name: names.get(r.key) ?? r.name,
+        delta7d: trend.get(r.key)?.delta ?? 0,
+        form: trend.get(r.key)?.form ?? [],
+      }))
       .sort((a, b) => b.rating - a.rating || b.games - a.games);
     let place = 0;
     return rows.map((r) => (r.provisional ? r : { ...r, rank: ++place }));
@@ -372,6 +410,44 @@ export class StatsService {
       [...this.facts(season), ...this.udtFacts(season)].filter((t) => t.tournamentId !== except),
       this.names(),
     );
+  }
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Per player of a mode: the sum of the rating changes since `since` (epoch ms) and the last
+ * `FORM_GAMES` results, oldest first (pure, decision 423).
+ */
+export function ratingTrend(
+  games: readonly RatedGame[],
+  mode: StatMode,
+  since: number,
+): Map<string, { delta: number; form: boolean[] }> {
+  const out = new Map<string, { delta: number; form: boolean[] }>();
+  for (const g of games) {
+    if (g.mode !== mode) continue;
+    const recent = Date.parse(g.at) >= since;
+    for (const c of g.changes) {
+      const t = out.get(c.key) ?? { delta: 0, form: [] };
+      if (recent) t.delta += c.delta;
+      t.form.push(c.entrantId === g.winnerEntrantId);
+      if (t.form.length > FORM_GAMES) t.form.shift();
+      out.set(c.key, t);
+    }
+  }
+  return out;
+}
+
+/** The competition of a Dream Team tournament from its settings and rules (decision 423). */
+function udtComp(settingsJson: string, challenge: boolean): UdtComp {
+  if (challenge) return 'challenge';
+  try {
+    return (JSON.parse(settingsJson) as { format?: string }).format === 'fixtures'
+      ? 'league'
+      : 'cup';
+  } catch {
+    return 'cup';
   }
 }
 

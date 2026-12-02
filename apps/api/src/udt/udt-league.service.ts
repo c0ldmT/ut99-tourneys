@@ -566,6 +566,22 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * Each manager's place in the league of a season (decision 423, statistics): tier (0 = Pro
+   * Series) and place in the table of the regular games so far.
+   */
+  placesOf(season: number): Map<string, { tier: number; place: number }> {
+    const clubs = this.managerClubs();
+    const out = new Map<string, { tier: number; place: number }>();
+    this.tables(season).forEach((rows, tier) => {
+      for (const r of rows) {
+        const userId = clubs.get(r.club);
+        if (userId) out.set(userId, { tier, place: r.place });
+      }
+    });
+    return out;
+  }
+
   /** The managers' clubs (humans and AI managers, decision 250): user id by club id. */
   private managerClubs(): Map<string, string> {
     return new Map(
