@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { traitByMod, traitLogKind, type TraitLogKind } from '@tourney/udt';
 import { TPipe } from '../core/i18n';
 import { mmss } from '../core/live';
@@ -17,7 +17,7 @@ interface TraitRow {
   sec: number;
   kills: number;
   deaths: number;
-  episodes: { time: string; sec: number; kills: number; died: boolean }[];
+  episodes: { time: string; at: number; sec: number; kills: number; died: boolean }[];
   /** Episode traits: how they ended - with a kill, the bot's death, or quietly. */
   outcome: { kill: number; died: number; quiet: number } | null;
 }
@@ -136,7 +136,19 @@ const EPISODE_VALUE: Record<string, string> = {
                   <ol class="tl-eps small">
                     @for (e of r.episodes; track $index) {
                       <li [class.died]="e.died" [class.kill]="!e.died && e.kills > 0">
-                        <span class="mono">{{ e.time }}</span> · {{ e.sec }} s
+                        @if (seekable()) {
+                          <button
+                            type="button"
+                            class="tl-at mono"
+                            (click)="pick.emit({ sec: e.at, run: b.run })"
+                            [attr.aria-label]="'lmap.showAt' | t: { t: e.time }"
+                          >
+                            {{ e.time }}
+                          </button>
+                        } @else {
+                          <span class="mono">{{ e.time }}</span>
+                        }
+                        · {{ e.sec }} s
                         @if (e.kills) {
                           · {{ 'feed.traitKills' | t: { n: e.kills } }}
                         }
@@ -191,6 +203,15 @@ const EPISODE_VALUE: Record<string, string> = {
     .bad {
       color: var(--danger);
     }
+    .tl-at {
+      font: inherit;
+      color: var(--accent);
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      text-decoration: underline dotted;
+    }
     .tl-eps {
       flex-basis: 100%;
       display: flex;
@@ -220,6 +241,9 @@ export class TraitLog {
   readonly sideA = input.required<string>();
   /** Monster Hunt: kills are monsters. */
   readonly race = input(false);
+  /** Decision 417: an episode's time shows it on the live map (the game's replay). */
+  readonly seekable = input(false);
+  readonly pick = output<{ sec: number; run?: number }>();
 
   protected readonly bots = computed(() =>
     this.players()
@@ -256,7 +280,13 @@ function row(t: TraitGameStats): TraitRow {
     sec: t.sec,
     kills: t.kills,
     deaths: t.deaths,
-    episodes: eps.map((e) => ({ time: mmss(e.at), sec: e.sec, kills: e.kills, died: e.died })),
+    episodes: eps.map((e) => ({
+      time: mmss(e.at),
+      at: e.at,
+      sec: e.sec,
+      kills: e.kills,
+      died: e.died,
+    })),
     outcome: eps.length
       ? {
           kill: eps.filter((e) => !e.died && e.kills > 0).length,

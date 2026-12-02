@@ -250,6 +250,11 @@ const SUM_KEYS = [
                 [palette]="palette()"
                 [delaySec]="snapshot()?.delaySec ?? 0"
                 [liveState]="liveState()"
+                [feed]="mapFeed()"
+                [replays]="mapReplays()"
+                [race]="race()"
+                [lms]="ffa() && brawlMode() === 'lms'"
+                [seekTo]="mapSeek()"
               />
             } @placeholder {
               <div class="lmap-ph"></div>
@@ -309,7 +314,13 @@ const SUM_KEYS = [
               }
             </div>
             <p class="muted small">{{ (race() ? 'match.mvpHintMh' : 'match.mvpHint') | t }}</p>
-            <app-trait-log [players]="v.players" [sideA]="d.entrants[0]!.id" [race]="race()" />
+            <app-trait-log
+              [players]="v.players"
+              [sideA]="d.entrants[0]!.id"
+              [race]="race()"
+              [seekable]="seekable()"
+              (pick)="seekMap($event.sec, $event.run)"
+            />
           }
           @if (!v.game?.live) {
             <ng-container *ngTemplateOutlet="extras; context: { $implicit: v, d: d }" />
@@ -355,6 +366,8 @@ const SUM_KEYS = [
               [duration]="c.duration"
               [now]="c.now"
               [label]="c.title | t"
+              [seekable]="seekable()"
+              (pick)="seekMap($event)"
             />
           </div>
           @if (totals(); as tt) {
@@ -383,6 +396,8 @@ const SUM_KEYS = [
           [live]="!!v.game?.live"
           [title]="v.game?.live ? 'feed.title' : 'feed.titleDone'"
           [thoughts]="fewBots()"
+          [seekable]="seekable()"
+          (pick)="seekMap($event.sec, sectionRun($event.section))"
         />
       }
     </ng-template>
@@ -792,6 +807,30 @@ export class MatchPage {
     const r = this.liveRace();
     return r ? all.filter((e) => e.id === r.runner) : [];
   });
+  /**
+   * Live map (decisions 415, 417): the feed of the game being played (Monster Hunt: of the run
+   * being played) and the replays of the game shown; the page's feed, chart and trait episodes
+   * show their moment on the map after the game.
+   */
+  protected readonly mapFeed = computed(() => {
+    const g = this.liveGame();
+    if (!g) return [];
+    const run = this.liveRace()?.run;
+    return this.gameFeed(g.game).filter((e) => !run || (e.run ?? 1) === run);
+  });
+  protected readonly mapReplays = computed(() => {
+    const g = this.current()?.game;
+    return g && !g.live ? this.gameReplays(g.game) : [];
+  });
+  protected readonly mapSeek = signal<{ sec: number; run?: number; n: number } | null>(null);
+  protected readonly seekable = computed(() => !!this.spectate() && !this.current()?.game?.live);
+  protected seekMap(sec: number, run?: number): void {
+    this.mapSeek.set({ sec: Math.max(0, sec - 2), ...(run ? { run } : {}), n: Date.now() });
+  }
+  protected sectionRun(key: string): number | undefined {
+    return key.startsWith('r') ? Number(key.slice(1)) || undefined : undefined;
+  }
+
   /** Bot thoughts show by default with a few bots (more would fill the feed). */
   protected readonly fewBots = computed(() => {
     const g = this.current()?.game;
@@ -1094,8 +1133,17 @@ export class MatchPage {
       if (first) {
         // Decided series: the total; else the game being played (or the last one).
         const live = d.games.find((g) => g.live);
+        // decision 417: a link to a moment of a replay names its game (`?g=2&t=1:23`)
+        const asked = Number(new URLSearchParams(window.location.search).get('g'));
+        const linked = !live && d.games.some((g) => g.game === asked) ? asked : 0;
         this.tab.set(
-          live ? `g${live.game}` : d.games.length > 1 ? 'total' : `g${d.games.at(-1)?.game ?? 1}`,
+          linked
+            ? `g${linked}`
+            : live
+              ? `g${live.game}`
+              : d.games.length > 1
+                ? 'total'
+                : `g${d.games.at(-1)?.game ?? 1}`,
         );
       }
     } catch {

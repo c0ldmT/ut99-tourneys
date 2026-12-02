@@ -127,6 +127,13 @@ const ICONS: Record<string, string> = {
   star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z',
   flame: 'M12 3c1 4 6 5.5 6 10.5a6 6 0 0 1-12 0c0-3 2-4.5 2-7 2 1 3.5 3 3.5 5.5',
   target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h.01',
+  // live map (decision 414): settings, full screen on and off, kill before and after
+  settings:
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19 12l2-1.5-2-3.5-2.4.7a7 7 0 0 0-1.6-.9L14.5 4h-5L9 6.8a7 7 0 0 0-1.6.9L5 7l-2 3.5L5 12l-2 1.5L5 17l2.4-.7a7 7 0 0 0 1.6.9l.5 2.8h5l.5-2.8a7 7 0 0 0 1.6-.9L19 17l2-3.5z',
+  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  shrink: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
+  prev: 'M6 5v14M18 6l-9 6 9 6z',
+  next: 'M18 5v14M6 6l9 6-9 6z',
   ghost:
     'M5 21V11a7 7 0 0 1 14 0v10l-2.3-1.8-2.3 1.8-2.4-1.8-2.4 1.8-2.3-1.8zM9.5 11h.01M14.5 11h.01',
 };

@@ -1,4 +1,5 @@
 import type { LevelPreview, PosSample } from '@tourney/protocol';
+import type { Beam } from './live-beams';
 
 /**
  * Live map (experimental, decision 341): what the map draws, without the canvas. The level comes
@@ -131,6 +132,10 @@ export interface Dot {
   look?: string;
   /** Mod 0.29.0, live: health and armour lost since the sample before (decision 381). */
   dmg?: number;
+  /** Mod 0.32.0: shots fired since the sample before (decision 418; missing: an older mod). */
+  fired?: number;
+  /** Monsters: their health now (live; a replay with track v2), for a boss's bar. */
+  health?: number;
 }
 
 /** Where a mover is: location (Unreal units) and rotation (pitch, yaw, roll; 65536 a turn). */
@@ -422,6 +427,7 @@ export function dotsOf(s: PosSample): Dot[] {
     ...(p.weapon ? { weapon: p.weapon } : {}),
     ...(p.hit ? { hit: { x: p.hit[0], y: p.hit[1], z: p.hit[2] } } : {}),
     ...(p.dmg ? { dmg: p.dmg } : {}),
+    ...(p.fired !== undefined ? { fired: p.fired } : {}),
   }));
   for (const m of s.monsters ?? [])
     out.push({
@@ -437,6 +443,7 @@ export function dotsOf(s: PosSample): Dot[] {
       angle: angleOf(m.yaw),
       firing: false,
       look: lookKey(m.cls, m.look),
+      health: m.health,
     });
   return out;
 }
@@ -465,9 +472,17 @@ export function between(a: Dot[], b: Dot[], t: number): Dot[] {
   return out;
 }
 
-/** A stored track (`GET …/tracks/:game/:run`). */
+/** A projectile of a stored track (track v2): letter, shooter slot, place, velocity. */
+export type TrackProjectile = [string, number, number, number, number, number, number, number];
+
+/**
+ * A stored track (`GET …/tracks/:game/:run`). Version 2 (decision 419) adds, all optional, what a
+ * replay needs to look like the live map: the view's pitch and the flags per sample, the weapon
+ * held, health/armour/powerups, the single shots (mod 0.32.0), the projectiles, the monsters' view,
+ * health and look, and how the monster classes look.
+ */
 export interface StoredTrack {
-  v: 1;
+  v: 1 | 2;
   matchId: string;
   game: number;
   run: number;
@@ -475,8 +490,8 @@ export interface StoredTrack {
   players: Record<string, { name: string; side: string | null; bot: boolean }>;
   /** [sec, i, x, y, z, yaw, i, x, …] */
   samples: number[][];
-  /** [sec, [id, boss, x, y, z], …] */
-  monsters: [number, ...[string, number, number, number, number][]][];
+  /** [sec, [id, boss, x, y, z], …]; v2: [id, boss, x, y, z, yaw, health, look] */
+  monsters: [number, ...[string, number, number, number, number, number?, number?, number?][]][];
   /** Decision 351: lifts and doors when they moved, [sec, [id, x, y, z, pitch, yaw, roll], …]. */
   movers?: [number, ...[string, number, number, number, number, number, number][]][];
   /** Decision 381 (mod 0.29.0): hits, [sec, i, damage, i, damage, …]. */
@@ -486,6 +501,18 @@ export interface StoredTrack {
    * there again, 0 there, -1 gone for good).
    */
   items?: [number, number, number, number, number][];
+  /** v2: per row of `samples` (same index): [i, pitch, flags, i, pitch, flags, …]. */
+  pose?: number[][];
+  /** v2: the weapon a player holds, when it changes: [sec, i, letter]. */
+  weapons?: [number, number, string][];
+  /** v2: health, armour and powerups, when they change: [sec, i, health, armour, powerups]. */
+  vitals?: [number, number, number, number, number][];
+  /** v2 (mod 0.32.0): single shots, [sec, i, letter, hit x, y, z]. */
+  shots?: [number, number, string, number, number, number][];
+  /** v2: the projectiles in flight of each sample, [sec, projectile, …]. */
+  proj?: [number, ...TrackProjectile[]][];
+  /** v2: how the monster classes looked (decision 354), for the models of a replay. */
+  monsterLooks?: MonsterLook[];
 }
 
 /**
@@ -516,11 +543,17 @@ export function trackLength(tr: StoredTrack): number {
   return tr.samples.at(-1)?.[0] ?? 0;
 }
 
-function trackDots(tr: StoredTrack, row: number[]): Dot[] {
+function trackDots(tr: StoredTrack, row: number[], pose?: number[], sec = 0): Dot[] {
   const out: Dot[] = [];
+  const poses = new Map<number, [number, number]>();
+  for (let k = 0; pose && k + 2 < pose.length; k += 3)
+    poses.set(pose[k]!, [pose[k + 1]!, pose[k + 2]!]);
+  const ix = pose ? indexOf(tr) : undefined;
   for (let k = 1; k + 4 < row.length; k += 5) {
     const i = row[k]!;
     const p = tr.players[String(i)];
+    const pz = poses.get(i);
+    const w = ix ? latest(ix.weapons.get(i), sec) : undefined;
     out.push({
       key: `p${i}`,
       name: p?.name ?? `#${i}`,
@@ -532,10 +565,104 @@ function trackDots(tr: StoredTrack, row: number[]): Dot[] {
       y: row[k + 2]!,
       z: row[k + 3]!,
       angle: angleOf(row[k + 4]!),
-      firing: false,
+      firing: !!pz && (pz[1] & 4) !== 0,
+      ...(pz ? { pitch: pz[0] } : {}),
+      ...(w ? { weapon: w[2] as string } : {}),
     });
   }
   return out;
+}
+
+/** Per player sorted lists of a track v2's weapons and vitals, made once per track. */
+interface TrackIndex {
+  weapons: Map<number, [number, number, string][]>;
+  vitals: Map<number, [number, number, number, number, number][]>;
+  proj: { t: number; shots: NonNullable<PosSample['shots']> }[];
+}
+const INDEXES = new WeakMap<StoredTrack, TrackIndex>();
+
+function indexOf(tr: StoredTrack): TrackIndex {
+  let ix = INDEXES.get(tr);
+  if (ix) return ix;
+  const by = <T extends [number, number, ...unknown[]]>(rows: readonly T[] | undefined) => {
+    const m = new Map<number, T[]>();
+    for (const r of rows ?? []) {
+      const l = m.get(r[1]) ?? [];
+      l.push(r);
+      m.set(r[1], l);
+    }
+    return m;
+  };
+  ix = {
+    weapons: by(tr.weapons),
+    vitals: by(tr.vitals),
+    proj: (tr.proj ?? []).map(([sec, ...list]) => ({
+      t: sec * 1000,
+      shots: list.map(([k, i, x, y, z, vx, vy, vz]) => ({ k, i, x, y, z, vx, vy, vz })),
+    })),
+  };
+  INDEXES.set(tr, ix);
+  return ix;
+}
+
+/** The last row of a sorted list (by its first value, seconds) at or before `sec`. */
+function latest<T extends [number, ...unknown[]]>(
+  rows: T[] | undefined,
+  sec: number,
+): T | undefined {
+  if (!rows?.length) return undefined;
+  const i = indexAt(rows, sec);
+  return i >= 0 ? rows[i] : undefined;
+}
+
+/** Health, armour and powerups of a player of a track v2 at `sec` (null: the track has none). */
+export function trackVitals(
+  tr: StoredTrack,
+  i: number,
+  sec: number,
+): { health: number; armor: number; powerups: number; ampSec: number } | null {
+  if (!tr.vitals) return null;
+  const r = latest(indexOf(tr).vitals.get(i), sec);
+  return r ? { health: r[2], armor: r[3], powerups: r[4], ampSec: 0 } : null;
+}
+
+/**
+ * The projectiles of a track v2 playing at `t` (ms of the game): the sample before `t` (at most a
+ * second old), like a live sample.
+ */
+export function trackShotsAt(
+  tr: StoredTrack | null,
+  t: number,
+): { a: { t: number; shots: NonNullable<PosSample['shots']> } } | undefined {
+  if (!tr?.proj?.length) return undefined;
+  const list = indexOf(tr).proj;
+  let lo = 0;
+  let hi = list.length - 1;
+  if (list[0]!.t > t) return undefined;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (list[mid]!.t <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  const a = list[lo]!;
+  return t - a.t <= 1000 ? { a } : undefined;
+}
+
+/** The single shots of a track v2 (decision 419) as beams from where the shooters stood. */
+export function trackBeams(tr: StoredTrack): Beam[] {
+  const out: Beam[] = [];
+  for (const [sec, i, w, hx, hy, hz] of tr.shots ?? []) {
+    const d = trackAt(tr, sec).find((x) => x.key === `p${i}`);
+    if (!d) continue;
+    out.push({
+      key: d.key,
+      w,
+      at: sec * 1000,
+      from: { x: d.x, y: d.y, z: d.z },
+      to: { x: hx, y: hy, z: hz },
+    });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 /** Index of the last entry whose first value (seconds) is at most `sec`. */
@@ -559,11 +686,11 @@ export function trackAt(tr: StoredTrack, sec: number): Dot[] {
   if (tr.samples.length) {
     const a = tr.samples[i]!;
     const b = tr.samples[i + 1];
-    const da = trackDots(tr, a);
+    const da = trackDots(tr, a, tr.pose?.[i], sec);
     // a gap of more than 2 s: nobody alive in between (players are not sent while dead)
     if (b && b[0]! - a[0]! <= 2) {
       const t = (sec - a[0]!) / Math.max(0.001, b[0]! - a[0]!);
-      const db = trackDots(tr, b);
+      const db = trackDots(tr, b, tr.pose?.[i + 1], sec);
       // tracks have no velocity: the way from one sample to the next
       const dt = Math.max(0.001, b[0]! - a[0]!);
       const before = new Map(da.map((d) => [d.key, d]));
@@ -577,7 +704,7 @@ export function trackAt(tr: StoredTrack, sec: number): Dot[] {
   const m = indexAt(tr.monsters, sec);
   if (m >= 0 && sec - tr.monsters[m]![0] <= 2) {
     const [, ...list] = tr.monsters[m]!;
-    for (const [id, boss, x, y, z] of list)
+    for (const [id, boss, x, y, z, yaw, health, look] of list)
       dots.push({
         key: `m${id}`,
         name: id.replace(/\d+$/, ''),
@@ -588,8 +715,11 @@ export function trackAt(tr: StoredTrack, sec: number): Dot[] {
         x,
         y,
         z,
-        angle: 0,
+        // track v2 (decision 419): the monster's view, health and look
+        angle: yaw === undefined ? 0 : angleOf(yaw),
         firing: false,
+        ...(health !== undefined ? { health } : {}),
+        ...(look ? { look: lookKey(id.replace(/\d+$/, ''), look) } : {}),
       });
   }
   return dots;

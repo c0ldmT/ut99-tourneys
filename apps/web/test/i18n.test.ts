@@ -28,6 +28,20 @@ describe('translations', () => {
     expect(used.size).toBeGreaterThan(100);
   });
 
+  it('has the live map keys made at run time (decisions 414-420)', () => {
+    for (const lang of ['en', 'de'] as const) {
+      for (const st of ['atk', 'chg', 'tac', 'ret', 'hunt', 'roam', 'item', 'camp']) {
+        expect(DICT[lang][`lmap.th.${st}`]).toBeDefined();
+        expect(DICT[lang][`lmap.ths.${st}`]).toBeDefined();
+      }
+      expect(DICT[lang]['lmap.th.dead']).toBeDefined();
+      for (const r of ['fight', 'streak', 'boss', 'monsters', 'amp', 'calm'])
+        expect(DICT[lang][`lmap.why.${r}`]).toBeDefined();
+      for (const o of ['names', 'outlines', 'thoughts', 'hud', 'mini'])
+        expect(DICT[lang][`lmap.o.${o}`]).toBeDefined();
+    }
+  });
+
   it('has the challenge keys (decision 337)', () => {
     for (const lang of ['en', 'de'] as const) {
       for (const h of ['normal', 'hard', 'nightmare']) {

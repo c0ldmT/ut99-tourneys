@@ -4,28 +4,16 @@ import {
   computed,
   inject,
   input,
+  output,
   linkedSignal,
   signal,
 } from '@angular/core';
 import { NameTag } from '../core/looks';
 import { I18n, TPipe } from '../core/i18n';
 import { feedSec, meters, mmss } from '../core/live';
+import { multiName, SPREES } from '../core/live-hud';
 import type { KillFeedEntry } from '../core/types';
 import { traitByMod } from '@tourney/udt';
-
-/** UT's spree messages by kills in a row. */
-const SPREES: Record<number, string> = {
-  5: 'Killing Spree',
-  10: 'Rampage',
-  15: 'Dominating',
-  20: 'Unstoppable',
-  25: 'Godlike',
-};
-const MULTIS: Record<number, string> = {
-  2: 'Double Kill',
-  3: 'Multi Kill',
-  4: 'Ultra Kill',
-};
 
 export type FeedKind = 'kill' | 'item' | 'thought' | 'chat' | 'trait' | 'out';
 export type FeedRow = Omit<KillFeedEntry, 'tournamentId' | 'matchId' | 'game'>;
@@ -101,7 +89,18 @@ export const feedKind = (e: FeedRow): FeedKind =>
             <ol aria-live="polite">
               @for (r of s.rows; track r.e) {
                 <li [class.big]="r.badges.length > 0" [class]="r.kind">
-                  <span class="t mono muted">{{ r.time }}</span>
+                  @if (seekable()) {
+                    <button
+                      type="button"
+                      class="t mono seek"
+                      (click)="pick.emit({ sec: r.sec, section: s.key })"
+                      [attr.aria-label]="'lmap.showAt' | t: { t: r.time }"
+                    >
+                      {{ r.time }}
+                    </button>
+                  } @else {
+                    <span class="t mono muted">{{ r.time }}</span>
+                  }
                   <span class="line">
                     @switch (r.kind) {
                       @case ('chat') {
@@ -223,6 +222,15 @@ export const feedKind = (e: FeedRow): FeedKind =>
       min-height: 32px;
       padding: 0 12px;
       cursor: pointer;
+    }
+    .seek {
+      font: inherit;
+      color: var(--accent);
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      text-align: left;
     }
     .chip.on {
       color: var(--text);
@@ -404,6 +412,9 @@ export class KillFeed {
   readonly palette = input<ReadonlyMap<string, string> | null>(null);
   readonly title = input('feed.title');
   readonly live = input(false);
+  /** Decision 417: a time shows that moment on the live map (the game's replay). */
+  readonly seekable = input(false);
+  readonly pick = output<{ sec: number; section: string }>();
 
   /** Bot thoughts shown at first (the viewer can switch every kind on and off). */
   readonly thoughts = input(true);
@@ -469,8 +480,7 @@ export class KillFeed {
     if (kind === 'kill') {
       if (e.firstBlood) badges.push('First Blood');
       if (SPREES[e.spree]) badges.push(SPREES[e.spree]!);
-      if (e.multi >= 5) badges.push('Monster Kill');
-      else if (MULTIS[e.multi]) badges.push(MULTIS[e.multi]!);
+      if (multiName(e.multi)) badges.push(multiName(e.multi));
       if (e.killerHealth !== undefined && e.distance !== undefined && !e.suicide)
         detail = this.i18n.t('feed.detail', { hp: e.killerHealth, m: meters(e.distance) });
     }
@@ -488,6 +498,7 @@ export class KillFeed {
       badges,
       detail,
       time: mmss(feedSec(e, firstAt)),
+      sec: feedSec(e, firstAt),
     };
   }
 }

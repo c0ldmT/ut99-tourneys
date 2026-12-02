@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { mmss, momentumBars, racePath } from '../core/live';
 
 /** A line of a race chart: a run's `[sec, points, ...]` samples; `dashed` for the finished run. */
@@ -16,7 +16,14 @@ export interface RaceLine {
   selector: 'app-momentum-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" [attr.aria-label]="label()">
+    <svg
+      viewBox="0 0 600 150"
+      preserveAspectRatio="none"
+      role="img"
+      [attr.aria-label]="label()"
+      [class.seek]="seekable()"
+      (click)="click($event)"
+    >
       <line
         class="zero"
         x1="0"
@@ -54,6 +61,9 @@ export interface RaceLine {
       display: block;
       width: 100%;
       height: 150px;
+    }
+    svg.seek {
+      cursor: pointer;
     }
     .zero {
       stroke: var(--line);
@@ -107,6 +117,9 @@ export class MomentumChart {
   readonly race = input<readonly RaceLine[] | null>(null);
   /** Length of the time axis in seconds. */
   readonly duration = input.required<number>();
+  /** Decision 417: a click picks a second of the game (the replay of the live map jumps there). */
+  readonly seekable = input(false);
+  readonly pick = output<number>();
   /** Seconds of the game so far (live), null after the game. */
   readonly now = input<number | null>(null);
   readonly label = input('');
@@ -129,5 +142,11 @@ export class MomentumChart {
     Math.round((Math.min(this.now() ?? 0, this.duration()) / this.duration()) * 600),
   );
   protected readonly mid = computed(() => mmss(this.duration() / 2));
+
+  protected click(e: MouseEvent): void {
+    if (!this.seekable()) return;
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    this.pick.emit(Math.max(0, ((e.clientX - r.left) / Math.max(1, r.width)) * this.duration()));
+  }
   protected readonly end = computed(() => mmss(this.duration()));
 }

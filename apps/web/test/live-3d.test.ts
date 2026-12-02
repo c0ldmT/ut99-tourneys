@@ -235,10 +235,11 @@ describe('auto camera', () => {
     angle: 0,
     firing,
   });
-  it('picks a fight, then whoever fires', async () => {
-    const { liveliest } = await import('../src/app/core/live-3d');
+  it('picks a fight, then whoever fires (the director, decision 416)', async () => {
+    const { direct } = await import('../src/app/core/live-director');
+    const none = { hits: [], kills: new Map<string, number>(), amps: new Set<string>() };
     const far = [dot('a', 'A', 0), dot('b', 'B', 5000), dot('c', 'B', 400)];
-    expect(['a', 'c']).toContain(liveliest(far, '')!.key);
-    expect(liveliest([...far, dot('d', 'A', 4900, true)], '')!.key).toMatch(/[bd]/);
+    expect(['a', 'c']).toContain(direct(far, '', none)!.key);
+    expect(direct([...far, dot('d', 'A', 4900, true)], '', none)!.key).toMatch(/[bd]/);
   });
 });

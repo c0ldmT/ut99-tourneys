@@ -5,7 +5,6 @@ import {
   DoubleSide,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   CapsuleGeometry,
   Color,
   ConeGeometry,
@@ -19,13 +18,16 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   PerspectiveCamera,
+  Raycaster,
+  RingGeometry,
+  GreaterDepth,
+  type Object3D,
   RepeatWrapping,
   Scene,
   SphereGeometry,
-  Sprite,
-  SpriteMaterial,
   SRGBColorSpace,
   TextureLoader,
+  Vector2,
   Vector3,
   WebGLRenderer,
   type Material,
@@ -36,6 +38,7 @@ import { levelBatches, overview, poseMatrix, toThree, type MoverPose } from './l
 import { Model, unpackFrames } from './look-render';
 import type { MeshPreview } from './types';
 import type { Dot, Shot } from './live-map';
+import type { Beam } from './live-beams';
 import { Effects3D } from './live-effects';
 import { Gore3D, type GibParts } from './live-gore';
 import type { ItemStates, MapItem } from './live-pickups';
@@ -44,15 +47,20 @@ import type { LoadStats } from './live-clock';
 
 /**
  * Live map in 3D (experimental, decision 342): the level's BSP with its textures, everybody as a
- * figure in team colours (view, firing, name), monsters as balls. Cameras: auto (the liveliest
- * player), follow one, through one's eyes, free (orbit). Since 343 the map's own light, since 344
- * the UT models, since 347 shots (since 355 with the look of each weapon), since 349 lifts and
- * doors (movers).
+ * figure in team colours (view, firing), monsters as balls. Cameras: auto (whom the director
+ * picks), follow one, through one's eyes, overview, free (orbit). Since 343 the map's own light,
+ * since 344 the UT models, since 347 shots (since 355 with the look of each weapon), since 349
+ * lifts and doors (movers). Since 414 the names are drawn over the canvas (`project`), a ring on
+ * the ground marks the side; since 416 outlines through walls, a chase camera that keeps out of
+ * walls, picking a figure; since 420 powerups glow.
  * Loaded on demand (three.js is a separate chunk).
  */
 
-export type CamMode = 'auto' | 'follow' | 'ego' | 'free';
-export type Lighting = 'map' | 'even';
+/**
+ * Cameras: auto (follows whom the director picks, decision 416), follow, through one's eyes,
+ * overview (from above onto the action, decision 416), free (orbit).
+ */
+export type CamMode = 'auto' | 'follow' | 'ego' | 'over' | 'free';
 
 /** Textures loaded at once (the server reads them one after the other). */
 const TEXTURE_LOADS = 4;
@@ -84,8 +92,17 @@ const EYE = 27;
 /** Chase camera: behind and above the target. */
 const CHASE_BACK = 300;
 const CHASE_UP = 130;
-/** Auto camera: stays at least this long on one player. */
-const AUTO_HOLD_MS = 5000;
+/** Overview camera: above and behind the middle of the action (Unreal units). */
+const OVER_UP = 1700;
+const OVER_BACK = 1250;
+/** The chase camera keeps this far from a wall it would be behind (Unreal units). */
+const WALL_GAP = 24;
+/** How often the chase camera looks for walls between it and the one it follows (ms). */
+const WALL_CHECK_MS = 80;
+/** Powerup bits (as the live state's): damage amplifier, shield belt, invisibility. */
+const PU_AMP = 1;
+const PU_BELT = 2;
+const PU_INVIS = 4;
 /**
  * A figure not in the data (dead, gone) is hidden and kept this long (ms): a respawn takes it
  * again instead of building a new one (decision 350).
@@ -97,8 +114,12 @@ interface Figure {
   body: Mesh;
   visor: Mesh;
   flash: Mesh;
-  /** The aim of an instant hit weapon while firing (mod 0.25.0), in the scene, not the group. */
-  label?: Sprite;
+  /** Decision 414: a ring on the ground in the side's (Brawl: the bot's) colour. */
+  ring: Mesh;
+  /** Decision 416: the body seen through walls as an outline in its colour. */
+  sil: Mesh;
+  /** Decision 420: the glow of a powerup (amp violet, shield belt gold, invisible pale). */
+  aura: Mesh;
   colour: string;
   name: string;
   /** Its own materials (freed with it). */
@@ -171,6 +192,9 @@ interface Kit {
   weaponIdle?: Float32Array[];
   weaponRun?: Float32Array[];
   weapon?: { code: string; mesh: Mesh };
+  /** Decision 416: the model seen through walls (the same geometry, an outline material). */
+  sils: Mesh[];
+  silMat: MeshBasicMaterial;
 }
 
 interface WeaponModel {
@@ -201,6 +225,18 @@ export class Live3D {
   private readonly visorGeo = new ConeGeometry(7, 22, 10);
   private readonly flashGeo = new CylinderGeometry(1.5, 1.5, 160, 6);
   private readonly ballGeo = new SphereGeometry(1, 12, 10);
+  private readonly ringGeo = new RingGeometry(RADIUS + 6, RADIUS + 13, 32).rotateX(-Math.PI / 2);
+  /** Static level meshes the chase camera must not go through (decision 416). */
+  private readonly walls: Mesh[] = [];
+  private readonly ray = new Raycaster();
+  private wallAt = 0;
+  private wallDist = Infinity;
+  /** Outlines of the figures behind walls (decision 416), switched in the view's settings. */
+  private silhouettes = true;
+  /** Powerups of each player now (decision 420), by `Dot.key`. */
+  private powerups: ReadonlyMap<string, number> = new Map();
+  /** Decision 416: the one to look at instead of the target for a moment (the killer). */
+  focus = '';
   /** Shots with the look of UT's weapons, explosions (decision 355). */
   private readonly effects: Effects3D;
   /** Movers (decision 349): their brush in a group moved from where the game starts it. */
@@ -208,18 +244,11 @@ export class Live3D {
   private readonly moverMatrix = new Matrix4();
   private mode: CamMode = 'auto';
   private target = '';
-  private autoSince = 0;
   private readonly camGoal = new Vector3();
   private readonly lookGoal = new Vector3();
   private readonly look = new Vector3();
   private first = true;
   private disposed = false;
-  private lighting: Lighting = 'map';
-  private readonly lightSets: {
-    geo: BufferGeometry;
-    map: BufferAttribute;
-    even: BufferAttribute;
-  }[] = [];
   /** Entrant id of side a (red); the other side is blue. */
   sideA = '';
   /** Neuro Brawl (decision 399): a colour per side (entrant) of a free for all. */
@@ -269,9 +298,7 @@ export class Live3D {
     level: LevelPreview,
     textureUrl: (name: string) => string,
     private readonly colors: Live3dColors,
-    lighting: Lighting = 'map',
   ) {
-    this.lighting = lighting;
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = SRGBColorSpace;
@@ -342,9 +369,11 @@ export class Live3D {
     this.gore.hit(x, y, z, amount, lean, now);
   }
 
-  /** Camera mode and (follow, ego) the player to look at (`Dot.key`). */
+  /** Camera mode and (auto, follow, ego) the player to look at (`Dot.key`). */
   setCamera(mode: CamMode, target = ''): void {
     if (mode === 'free' && this.mode !== 'free') {
+      // decision 416: the free camera starts from above the spot it looked at, not at the floor
+      this.camera.position.set(this.look.x, this.look.y + OVER_UP, this.look.z + OVER_BACK);
       this.controls.target.copy(this.look);
       this.controls.update();
     }
@@ -353,10 +382,65 @@ export class Live3D {
     if (target) this.target = target;
   }
 
+  /** Outlines of the figures behind walls on or off (decision 416). */
+  setSilhouettes(on: boolean): void {
+    this.silhouettes = on;
+  }
+
+  /** Each player's powerups now (decision 420): bits as the live state's, by `Dot.key`. */
+  setPowerups(p: ReadonlyMap<string, number>): void {
+    this.powerups = p;
+  }
+
+  /**
+   * Where a point (Unreal units) is on the canvas now (CSS pixels), null behind the camera
+   * (decision 414: the names and bars are drawn over the canvas in a fixed size).
+   */
+  project(x: number, y: number, z: number): { x: number; y: number; dist: number } | null {
+    const v = this.pv.set(...toThree(x, y, z));
+    const dist = v.distanceTo(this.camera.position);
+    v.project(this.camera);
+    if (v.z > 1 || v.z < -1) return null;
+    const c = this.renderer.domElement;
+    return { x: ((v.x + 1) / 2) * c.clientWidth, y: ((1 - v.y) / 2) * c.clientHeight, dist };
+  }
+
+  /** Whether a wall of the level is between the camera and a point (Unreal units). */
+  hidden(x: number, y: number, z: number): boolean {
+    this.pv.set(...toThree(x, y, z));
+    const d = this.pv.distanceTo(this.camera.position);
+    this.ray.set(this.camera.position, this.pv.sub(this.camera.position).normalize());
+    this.ray.far = d - 20;
+    return this.ray.intersectObjects(this.walls, false).length > 0;
+  }
+
+  /** The player or monster under a point of the canvas (-1..1 each way), '' none (decision 416). */
+  pick(nx: number, ny: number): string {
+    this.ray.setFromCamera(new Vector2(nx, ny), this.camera);
+    this.ray.far = Infinity;
+    const groups = [...this.figures.values()].filter((f) => f.group.visible).map((f) => f.group);
+    for (const hit of this.ray.intersectObjects(groups, true)) {
+      let o: Object3D | null = hit.object;
+      while (o && !o.userData['key']) o = o.parent;
+      if (o) return o.userData['key'] as string;
+    }
+    return '';
+  }
+
+  /** Where the camera is and where it looks on the map (Unreal units, decision 420: minimap). */
+  get camView(): { x: number; y: number; angle: number } {
+    const p = this.camera.position;
+    this.camera.getWorldDirection(this.pv);
+    // three (x, y, z) → Unreal (x, z, y)
+    return { x: p.x, y: p.z, angle: Math.atan2(this.pv.z, this.pv.x) };
+  }
+
   /** The player the camera follows now ('' none). */
   get following(): string {
     return this.target;
   }
+
+  private readonly pv = new Vector3();
 
   resize(w: number, h: number): void {
     if (!w || !h) return;
@@ -374,6 +458,7 @@ export class Live3D {
     dt: number,
     shots: readonly Shot[] = [],
     booms: readonly { k: string; x: number; y: number; z: number; age: number }[] = [],
+    beams: readonly { beam: Beam; age: number }[] = [],
   ): void {
     for (const d of dots) {
       const f = this.figure(d);
@@ -381,7 +466,7 @@ export class Live3D {
       f.group.visible = true;
       this.place(f, d, dt);
     }
-    this.effects.frame(dots, shots, booms, now, dt);
+    this.effects.frame(dots, shots, booms, now, dt, beams);
     this.gore.frame(now, dt);
     this.pickups?.frame(this.itemStates, this.itemT, dt);
     for (const [k, f] of this.figures) {
@@ -485,6 +570,7 @@ export class Live3D {
         k.idle.geometry.dispose();
         k.run?.geometry.dispose();
         for (const m of k.materials) m.dispose();
+        k.silMat.dispose();
       }
     for (const w of this.loadedWeapons.values())
       if (w) {
@@ -501,7 +587,8 @@ export class Live3D {
     this.controls.dispose();
     for (const [k, f] of [...this.figures]) this.dropFigure(k, f);
     for (const d of this.disposables) d.dispose();
-    for (const g of [this.bodyGeo, this.visorGeo, this.flashGeo, this.ballGeo]) g.dispose();
+    for (const g of [this.bodyGeo, this.visorGeo, this.flashGeo, this.ballGeo, this.ringGeo])
+      g.dispose();
     this.effects.dispose();
     this.gore.dispose();
     this.pickups?.dispose();
@@ -576,10 +663,8 @@ export class Live3D {
       geo.setAttribute('position', new BufferAttribute(b.positions, 3));
       geo.setAttribute('normal', new BufferAttribute(b.normals, 3));
       geo.setAttribute('uv', new BufferAttribute(b.uvs, 2));
-      const mapLight = new BufferAttribute(b.light.map, 3);
-      const evenLight = new BufferAttribute(b.light.even, 3);
-      geo.setAttribute('color', this.lighting === 'map' ? mapLight : evenLight);
-      this.lightSets.push({ geo, map: mapLight, even: evenLight });
+      // the map's own light (decision 343); an even light is no longer offered (decision 414)
+      geo.setAttribute('color', new BufferAttribute(b.light.map, 3));
       this.disposables.push(geo);
       let mat: MeshBasicMaterial;
       if (b.kind === 'sky')
@@ -608,6 +693,7 @@ export class Live3D {
       const mesh = new Mesh(geo, mat);
       if (b.kind === 'translucent') mesh.renderOrder = 1;
       (b.mover >= 0 ? this.moverGroup(level, b.mover) : this.scene).add(mesh);
+      if (b.mover < 0 && (b.kind === 'solid' || b.kind === 'masked')) this.walls.push(mesh);
     }
     next();
     pending();
@@ -641,13 +727,6 @@ export class Live3D {
     }
   }
 
-  /** The map's own light (decision 343) or an even light from above. */
-  setLighting(mode: Lighting): void {
-    if (mode === this.lighting) return;
-    this.lighting = mode;
-    for (const s of this.lightSets) s.geo.setAttribute('color', mode === 'map' ? s.map : s.even);
-  }
-
   // --- figures ----------------------------------------------------------------------------
 
   private colourOf(d: Dot): string {
@@ -670,12 +749,43 @@ export class Live3D {
       opacity: 0.8,
     });
     const group = new Group();
+    group.userData['key'] = d.key;
     let body: Mesh;
     if (d.monster) {
       body = new Mesh(this.ballGeo, mat);
       body.scale.setScalar(d.boss ? 60 : 30);
     } else body = new Mesh(this.bodyGeo, mat);
     group.add(body);
+    // decision 416: drawn where something stands in front of it (the outline through walls)
+    const silMat = new MeshBasicMaterial({
+      color: colour,
+      transparent: true,
+      opacity: 0.42,
+      depthFunc: GreaterDepth,
+      depthWrite: false,
+    });
+    const sil = new Mesh(body.geometry, silMat);
+    sil.scale.copy(body.scale);
+    sil.renderOrder = 3;
+    group.add(sil);
+    // decision 414: a ring on the ground in its colour (models wear skins, not team colours)
+    const ringMat = new MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85 });
+    const ring = new Mesh(this.ringGeo, ringMat);
+    ring.position.y = -HALF_HEIGHT + 2;
+    if (d.monster) ring.scale.setScalar(d.boss ? 2.4 : 1.4);
+    group.add(ring);
+    // decision 420: the glow of a powerup around the body
+    const auraMat = new MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.3,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+    const aura = new Mesh(this.bodyGeo, auraMat);
+    aura.scale.setScalar(1.35);
+    aura.visible = false;
+    group.add(aura);
     const visor = new Mesh(this.visorGeo, mat);
     visor.rotation.z = -Math.PI / 2; // the cone points along +x of the group
     visor.position.set(RADIUS + 8, EYE - 6, 0);
@@ -691,17 +801,15 @@ export class Live3D {
       body,
       visor,
       flash,
+      ring,
+      sil,
+      aura,
       colour,
       name: d.name,
-      mats: [mat, flashMat],
+      mats: [mat, flashMat, silMat, ringMat, auraMat],
       seen: 0,
       speed: 0,
     };
-    if (!d.monster) {
-      fig.label = this.label(d.name, colour);
-      fig.label.position.set(0, HALF_HEIGHT + 34, 0);
-      group.add(fig.label);
-    }
     this.scene.add(group);
     this.figures.set(d.key, fig);
     return fig;
@@ -719,32 +827,8 @@ export class Live3D {
           k.weapon = undefined;
         }
       }
-    f.label?.material.map?.dispose();
-    f.label?.material.dispose();
     for (const m of f.mats) m.dispose();
     this.figures.delete(key);
-  }
-
-  private label(text: string, colour: string): Sprite {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 64;
-    const ctx = c.getContext('2d')!;
-    ctx.font = `600 30px ${this.colors.font}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = this.colors.ink;
-    ctx.fillStyle = colour;
-    const t = text.length > 14 ? `${text.slice(0, 13)}…` : text;
-    ctx.strokeText(t, 128, 32);
-    ctx.fillText(t, 128, 32);
-    const tex = new CanvasTexture(c);
-    tex.colorSpace = SRGBColorSpace;
-    const s = new Sprite(new SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-    s.scale.set(120, 30, 1);
-    s.renderOrder = 2;
-    return s;
   }
 
   private place(f: Figure, d: Dot, dt: number): void {
@@ -762,6 +846,14 @@ export class Live3D {
     f.group.rotation.y = -d.angle;
     f.visor.rotation.set(0, 0, -Math.PI / 2 + pitchOf(d));
     f.flash.visible = d.firing;
+    f.sil.visible = this.silhouettes && f.body.visible;
+    const pu = this.powerups.get(d.key) ?? 0;
+    f.aura.visible = pu !== 0;
+    if (pu) {
+      const m = f.aura.material as MeshBasicMaterial;
+      m.color.setHex(pu & PU_AMP ? 0x9b6bff : pu & PU_BELT ? 0xf5c75e : 0xdfe6f2);
+      m.opacity = pu & PU_INVIS && !(pu & (PU_AMP | PU_BELT)) ? 0.16 : 0.3;
+    }
     // through one's eyes: one's own figure would block the view
     if (this.mode === 'ego' && d.key === this.target) f.group.visible = false;
   }
@@ -793,6 +885,9 @@ export class Live3D {
     const running = !!kit.run && (d.speed ?? f.speed) > RUN_SPEED;
     kit.idleMesh.visible = !running;
     if (kit.runMesh) kit.runMesh.visible = running;
+    kit.sils[0]!.visible = this.silhouettes && !running;
+    if (kit.sils[1]) kit.sils[1].visible = this.silhouettes && running;
+    if (kit.silMat.color.getStyle() !== f.colour) kit.silMat.color.set(f.colour);
     const model = running ? kit.run! : kit.idle;
     model.pose(kit.t);
     if (!d.monster) this.holdWeapon(kit, d, model, running ? kit.weaponRun : kit.weaponIdle);
@@ -934,9 +1029,33 @@ export class Live3D {
       runMesh.visible = false;
       holder.add(runMesh);
     }
+    // decision 416: the model through walls, drawn where something stands in front of it
+    const silMat = new MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.42,
+      depthFunc: GreaterDepth,
+      depthWrite: false,
+    });
+    const sils = [idle, ...(run ? [run] : [])].map((m) => {
+      const o = new Mesh(m.geometry, silMat);
+      o.renderOrder = 3;
+      o.visible = false;
+      holder.add(o);
+      return o;
+    });
     // monsters at their draw scale (decision 354)
     if (parts.scale && parts.scale !== 1) holder.scale.setScalar(parts.scale);
-    const kit: Kit = { holder, idle, run, idleMesh, runMesh, materials, t: Math.random() * 2 };
+    const kit: Kit = {
+      holder,
+      idle,
+      run,
+      idleMesh,
+      runMesh,
+      materials,
+      t: Math.random() * 2,
+      sils,
+      silMat,
+    };
     // the weapon triangle of player meshes (decision 353)
     const tri = (m: MeshPreview | undefined) =>
       m?.weapon ? unpackFrames(m, m.weapon, 3) : undefined;
@@ -987,21 +1106,36 @@ export class Live3D {
       this.look.copy(this.controls.target);
       return;
     }
-    const players = dots.filter((d) => !d.monster);
-    let t = players.find((d) => d.key === this.target);
-    if (this.mode === 'auto' && (!t || now - this.autoSince > AUTO_HOLD_MS)) {
-      const next = liveliest(players, this.target);
-      if (next && next.key !== this.target) {
-        this.target = next.key;
-        this.autoSince = now;
+    if (this.mode === 'over') {
+      // decision 416: from above and behind onto the middle of the action
+      const act = dots.filter((d) => (!d.monster || d.boss) && (d.firing || !d.monster));
+      const list = act.length ? act : dots;
+      if (!list.length) return;
+      let sx = 0;
+      let sy = 0;
+      let sz = 0;
+      for (const d of list) {
+        sx += d.x;
+        sy += d.y;
+        sz += d.z;
       }
-      t = players.find((d) => d.key === this.target);
+      const [x, y, z] = toThree(sx / list.length, sy / list.length, sz / list.length);
+      this.camGoal.set(x, y + OVER_UP, z + OVER_BACK);
+      this.lookGoal.set(x, y, z);
+      const k = this.first ? 1 : 1 - Math.exp(-dt * 1.5);
+      this.first = false;
+      this.camera.position.lerp(this.camGoal, k);
+      this.look.lerp(this.lookGoal, k);
+      this.camera.lookAt(this.look);
+      return;
     }
+    const key = this.focus || this.target;
+    const t = dots.find((d) => d.key === key && !d.monster) ?? dots.find((d) => d.key === key);
     if (!t) return;
     const [x, y, z] = toThree(t.x, t.y, t.z);
     const fx = Math.cos(t.angle);
     const fz = Math.sin(t.angle);
-    if (this.mode === 'ego') {
+    if (this.mode === 'ego' && !this.focus) {
       const p = pitchOf(t);
       this.camera.position.set(x, y + EYE, z);
       this.look.set(
@@ -1013,7 +1147,19 @@ export class Live3D {
       this.first = false;
       return;
     }
+    // decision 416: the chase camera stays in front of walls between it and the one it follows
+    const head = this.pv.set(x, y + 20, z);
     this.camGoal.set(x - fx * CHASE_BACK, y + CHASE_UP, z - fz * CHASE_BACK);
+    if (now - this.wallAt > WALL_CHECK_MS) {
+      this.wallAt = now;
+      const dir = this.camGoal.clone().sub(head);
+      const len = dir.length();
+      this.ray.set(head, dir.normalize());
+      this.ray.far = len;
+      const hit = this.ray.intersectObjects(this.walls, false)[0];
+      this.wallDist = hit ? Math.max(40, hit.distance - WALL_GAP) / len : 1;
+    }
+    if (this.wallDist < 1) this.camGoal.sub(head).multiplyScalar(this.wallDist).add(head);
     this.lookGoal.set(x, y + 20, z);
     const k = this.first ? 1 : 1 - Math.exp(-dt * 4);
     this.first = false;
@@ -1039,24 +1185,4 @@ const norm = (a: V3): V3 => {
 function pitchOf(d: Dot): number {
   const p = d.pitch ?? 0;
   return ((p > 128 ? p - 256 : p) / 256) * Math.PI * 2;
-}
-
-/**
- * The player the auto camera picks: one who fires, then the one closest to an enemy (a fight),
- * the current one when it is as good.
- */
-export function liveliest(players: readonly Dot[], current: string): Dot | undefined {
-  let best: Dot | undefined;
-  let bestScore = -Infinity;
-  for (const d of players) {
-    let near = Infinity;
-    for (const e of players)
-      if (e.side !== d.side) near = Math.min(near, Math.hypot(e.x - d.x, e.y - d.y, e.z - d.z));
-    const score = (d.firing ? 2 : 0) + 3000 / Math.max(300, near) + (d.key === current ? 0.5 : 0);
-    if (score > bestScore) {
-      bestScore = score;
-      best = d;
-    }
-  }
-  return best;
 }

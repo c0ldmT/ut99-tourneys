@@ -13,6 +13,8 @@ import {
 } from '@angular/core';
 import type { LevelPreview, PosSample } from '@tourney/protocol';
 import { Api } from '../core/api';
+import { copyText } from '../core/clipboard';
+import { Toasts } from '../core/toast';
 import { Auth } from '../core/auth';
 import { Icon } from '../core/brand';
 import { I18n, TPipe } from '../core/i18n';
@@ -34,7 +36,10 @@ import {
   SHOT_SIZE,
   shotsAt,
   trackAt,
+  trackBeams,
   trackLength,
+  trackShotsAt,
+  trackVitals,
   type Dot,
   type MapGeometry,
   type MonsterLook,
@@ -43,14 +48,24 @@ import {
   type Shot,
   type StoredTrack,
 } from '../core/live-map';
-import type {
-  CamMode,
-  Lighting,
-  Live3D,
-  ModelParts,
-  MonsterParts,
-  ViewParts,
-} from '../core/live-3d';
+import type { CamMode, Live3D, ModelParts, MonsterParts, ViewParts } from '../core/live-3d';
+import { beamsAt, BeamTracker, singleShot, type Beam } from '../core/live-beams';
+import { direct, type Reason } from '../core/live-director';
+import {
+  callAt,
+  deathsOf,
+  FeedClock,
+  killsByName,
+  outCount,
+  recentKills,
+  sideScore,
+  thoughtsAt,
+  traitsAt,
+  type Call,
+  type FeedEntry,
+} from '../core/live-hud';
+import { LabelLayer, type LabelSpec } from '../core/live-labels';
+import { killNear, marksOf, type Mark } from '../core/live-markers';
 import { LiveClock, LiveDiag } from '../core/live-clock';
 import {
   awayFor,
@@ -73,7 +88,7 @@ import {
   FX_COLOUR,
   type Boom,
 } from '../core/live-effects';
-import type { LivePlayer, LiveStateView, MeshPreview } from '../core/types';
+import type { LivePlayer, LiveStateView, MeshPreview, ReplayView } from '../core/types';
 import { hpColor, PU_AMP, PU_BELT, PU_BOOTS, PU_INVIS } from '../core/live';
 import { traitByMod } from '@tourney/udt';
 import type { Choice } from './choice';
@@ -104,7 +119,10 @@ interface Vitals {
 }
 
 /** What the vitals show of a live player (decision 362). */
-function vitals(p: LivePlayer): Vitals {
+function vitals(
+  p: Pick<LivePlayer, 'alive' | 'health' | 'armor' | 'powerups' | 'ampSec'> &
+    Partial<Pick<LivePlayer, 'ammo' | 'traits'>>,
+): Vitals {
   const tags: VitalsTag[] = [];
   if (p.alive) {
     if (p.powerups & PU_AMP)
@@ -147,6 +165,7 @@ const TRACK_RETRY_MS = 2500;
 /** The browser reports what it saw of a live map this often (decision 350). */
 const REPORT_MS = 30_000;
 const SPEEDS: Choice<number>[] = [
+  { value: 0.5, text: '0,5×' },
   { value: 1, text: '1×' },
   { value: 2, text: '2×' },
   { value: 4, text: '4×' },
@@ -163,21 +182,136 @@ const CAMS: Choice<CamMode>[] = [
   { value: 'auto', label: 'lmap.camAuto' },
   { value: 'follow', label: 'lmap.camFollow' },
   { value: 'ego', label: 'lmap.camEgo' },
+  { value: 'over', label: 'lmap.camOver' },
   { value: 'free', label: 'lmap.camFree' },
 ];
 
-const LIGHTINGS: Choice<Lighting>[] = [
-  { value: 'map', label: 'lmap.lightMap' },
-  { value: 'even', label: 'lmap.lightEven' },
+/** Decision 414: what the view shows over the picture (the settings menu), per browser. */
+interface LmapOptions {
+  names: boolean;
+  outlines: boolean;
+  thoughts: boolean;
+  hud: boolean;
+  mini: boolean;
+}
+const OPTIONS: { key: keyof LmapOptions; label: string }[] = [
+  { key: 'names', label: 'lmap.o.names' },
+  { key: 'outlines', label: 'lmap.o.outlines' },
+  { key: 'thoughts', label: 'lmap.o.thoughts' },
+  { key: 'hud', label: 'lmap.o.hud' },
+  { key: 'mini', label: 'lmap.o.mini' },
 ];
+const OPTIONS_DEFAULT: LmapOptions = {
+  names: true,
+  outlines: true,
+  thoughts: true,
+  hud: true,
+  mini: true,
+};
 
-function readLighting(): Lighting {
+function readOptions(): LmapOptions {
   try {
-    return localStorage.getItem('tourney.lmap.light') === 'even' ? 'even' : 'map';
+    const raw = JSON.parse(localStorage.getItem('tourney.lmap.opts') ?? '{}') as Record<
+      string,
+      unknown
+    >;
+    const out = { ...OPTIONS_DEFAULT };
+    for (const k of Object.keys(out) as (keyof LmapOptions)[])
+      if (typeof raw[k] === 'boolean') out[k] = raw[k];
+    return out;
   } catch {
-    return 'map';
+    return { ...OPTIONS_DEFAULT };
   }
 }
+
+/**
+ * Decision 417: a moment of a replay from the page's link: `t` (m:ss or seconds), `cam`, `p`
+ * (a player's name); null without `t`, `cam` or `p`.
+ */
+function momentOfUrl(): { sec?: number; cam?: CamMode; player?: string } | null {
+  const q = new URLSearchParams(window.location.search);
+  const t = q.get('t');
+  const cam = q.get('cam');
+  const p = q.get('p');
+  if (!t && !cam && !p) return null;
+  const m = t ? /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(t) : null;
+  const sec = m ? Number(m[1] ?? 0) * 60 + Number(m[2]) : undefined;
+  const cams = ['auto', 'follow', 'ego', 'over', 'free'];
+  return {
+    ...(sec !== undefined && Number.isFinite(sec) ? { sec } : {}),
+    ...(cam && cams.includes(cam) ? { cam: cam as CamMode } : {}),
+    ...(p ? { player: p.toLowerCase() } : {}),
+  };
+}
+
+/** The one the 3D camera follows (decisions 353, 416). */
+interface Followed {
+  name: string;
+  colour: string;
+  weapon: string;
+  /** What it is up to (a bot's thought, decision 420), 'dead' while dead. */
+  thought: string;
+  target: string;
+  targetColour: string;
+}
+/** Decision 415: the standing over the picture as parts (a side, a player, the clock). */
+interface ScorePart {
+  kind: 'side' | 'pl' | 'clock';
+  name: string;
+  value: string;
+  colour?: string;
+}
+interface ScoreView {
+  parts: ScorePart[];
+}
+interface KillView {
+  key: string;
+  killer: string;
+  victim: string;
+  weapon: string;
+  hs: boolean;
+  suicide: boolean;
+  out: number;
+  kColour: string;
+  vColour: string;
+}
+interface RosterEntry {
+  key: string;
+  name: string;
+  alive: boolean;
+  colour: string;
+}
+
+/** Decision 417: the colours of the marks that are not kills (tokens). */
+const MARK_COLOUR: Record<string, string> = {
+  out: '--muted',
+  item: '--neuro',
+  trait: '--udt',
+  objective: '--live',
+};
+/** The HUD over the picture is worked out this often (ms). */
+const HUD_MS = 250;
+/** Below this width (CSS px) the picture shows only the needed overlays (phones). */
+const COMPACT_PX = 520;
+/** The auto camera stays this long on one player (ms, decision 416). */
+const AUTO_HOLD_MS = 4500;
+/** Hits and kills the director looks back on (ms). */
+const DIRECTOR_HITS_MS = 2500;
+const STREAK_MS = 5000;
+/** The killcam looks at the killer this long (ms). */
+const KILLCAM_MS = 3200;
+/** Labels farther than this (three's units = Unreal units) show only their bar. */
+const FAR_LABEL = 2600;
+/** Neuro Brawl: this many of the nearest bots are named (decision 414). */
+const BRAWL_NAMES = 5;
+/** Decision 420: the instant replay goes back this far; the samples kept for it (ms, count). */
+const REWIND_MS = 10_000;
+const REWIND_KEEP_MS = 130_000;
+const SAMPLES_MAX = 1400;
+/** Decision 421: trails (ms back), a 2D skull's life, floors this near the highlighted one. */
+const TRAIL_STEPS = [500, 1000, 1500, 2000, 2500, 3000];
+const SKULL_MS = 10_000;
+const FLOOR_NEAR = 320;
 
 function readView(): '2d' | '3d' {
   try {
@@ -213,7 +347,11 @@ interface Colors {
  * players and bots (team colours, view direction, firing) and in Monster Hunt the monsters. Live:
  * the positions of the game in progress (held back like the live state while a human plays);
  * after the game: the stored track with play, speed and time. Shows nothing while the setting is
- * off.
+ * off. Decisions 414-421 (the view's overhaul): single shots, full screen, settings, names with
+ * health bars and rings in 3D, the standing, kills and UT's announcements over the picture, a
+ * director for the auto camera, a killcam, a chase camera that keeps out of walls, an overview
+ * camera, following by a click or a key, a time bar with marks, links to moments, what the bots
+ * are up to, their traits, a minimap, an instant replay; in 2D signs for the items, zoom, trails.
  */
 @Component({
   selector: 'na-live-map',
@@ -222,7 +360,15 @@ interface Colors {
   template: `
     <!-- after the game: only with a stored track (games before the live map have none) -->
     @if (on() && state() !== 'notrack' && (live() || state() !== 'loading')) {
-      <section class="card lmap">
+      <section
+        class="card lmap"
+        #card
+        [class.fs]="fs()"
+        [class.kino]="kino()"
+        [class.compact]="compact()"
+        [class.show]="ctlShown()"
+        (pointermove)="poke()"
+      >
         <header>
           <h3>{{ 'lmap.title' | t }}</h3>
           @if (experimental()) {
@@ -239,14 +385,6 @@ interface Colors {
               label="lmap.view"
             />
           }
-          @if (!live() && runChoices().length > 1) {
-            <na-segment
-              [options]="runChoices()"
-              [value]="run()"
-              (valueChange)="pickRun($event)"
-              label="lmap.run"
-            />
-          }
         </header>
         @switch (state()) {
           @case ('loading') {
@@ -256,110 +394,350 @@ interface Colors {
             <p class="muted small">{{ 'lmap.noMap' | t }}</p>
           }
           @default {
-            <div class="stage" #stage [class.d3]="view() === '3d'">
+            <div
+              class="stage"
+              #stage
+              tabindex="0"
+              [class.d3]="view() === '3d'"
+              [class.grab]="view() === '2d' && zoomed()"
+              (keydown)="key($event)"
+            >
               @if (view() === '3d') {
-                <canvas #cv3 [attr.aria-label]="'lmap.aria3d' | t" role="img"></canvas>
+                <canvas
+                  #cv3
+                  [attr.aria-label]="'lmap.aria3d' | t"
+                  role="img"
+                  (pointerdown)="down($event)"
+                  (pointerup)="up($event)"
+                ></canvas>
               } @else {
-                <canvas #cv [attr.aria-label]="'lmap.aria' | t" role="img"></canvas>
+                <canvas
+                  #cv
+                  [attr.aria-label]="'lmap.aria' | t"
+                  role="img"
+                  (pointerdown)="down($event)"
+                  (pointermove)="drag($event)"
+                  (pointerup)="up($event)"
+                  (wheel)="wheel($event)"
+                ></canvas>
               }
-              @if (live() && !hasDots()) {
-                <p class="wait muted small">{{ 'lmap.waiting' | t }}</p>
-              }
-              <!-- decision 353: whom the camera follows and the weapon held -->
-              @if (view() === '3d' && cam() !== 'free' && followed(); as fw) {
-                <p class="hud small" [class.a]="fw.side === 'a'" [class.b]="fw.side === 'b'">
-                  <b>{{ fw.name }}</b>
-                  @if (fw.weapon) {
-                    <span>{{ 'lmap.w.' + fw.weapon | t }}</span>
+              <div class="ov">
+                <div class="lmap-labels" #labels></div>
+                <!-- decision 414: live (held back while a human plays) or the replay -->
+                <p class="mark small" [class.rep]="!live() || rewind()">
+                  <i aria-hidden="true"></i>
+                  @if (rewind()) {
+                    {{ 'lmap.rewinding' | t }}
+                  } @else if (live()) {
+                    {{ 'lmap.live' | t }}
+                    @if (delayed() && delaySec()) {
+                      · {{ 'lmap.lateBy' | t: { n: delaySec() } }}
+                    }
+                  } @else {
+                    {{ 'lmap.replay' | t }}
                   }
                 </p>
-              }
-              <!-- decision 362: health, armour, ammo, powerups and traits of the one followed -->
-              @if (view() === '3d' && cam() !== 'free' && vitals(); as v) {
-                <div class="vitals small" [class.dead]="!v.alive">
-                  <span class="v">
-                    <span class="lbl">{{ 'live.health' | t }}</span>
-                    <b>{{ v.alive ? v.health : '–' }}</b>
-                    <i class="bar"><i [style.width.%]="v.hpW" [style.background]="v.hpC"></i></i>
-                  </span>
-                  <span class="v">
-                    <span class="lbl">{{ 'live.armor' | t }}</span>
-                    <b>{{ v.armor }}</b>
-                    <i class="bar"><i class="ar" [style.width.%]="v.arW"></i></i>
-                  </span>
-                  @if (v.ammo !== undefined) {
-                    <span class="v">
-                      <span class="lbl">{{ 'lmap.ammo' | t }}</span>
-                      <b>{{ v.ammo }}</b>
-                    </span>
-                  }
-                </div>
-                @if (v.tags.length) {
-                  <div class="tags">
-                    @for (g of v.tags; track g.key) {
-                      <span [class]="g.cls">{{ g.label | t: g.params }}</span>
+                <!-- decision 415: the standing, the last kills and UT's announcements -->
+                @if (opts().hud && score(); as sc) {
+                  <div class="score">
+                    @for (p of sc.parts; track $index) {
+                      @if (p.kind === 'side') {
+                        <span class="nm">{{ p.name }}</span>
+                        <b class="sc" [style.color]="p.colour">{{ p.value }}</b>
+                      } @else if (p.kind === 'clock') {
+                        <span class="clk mono">{{ p.value }}</span>
+                      } @else {
+                        <span class="pl">
+                          @if (p.colour) {
+                            <i [style.background]="p.colour"></i>
+                          }
+                          {{ p.name }} <b>{{ p.value }}</b>
+                        </span>
+                      }
                     }
                   </div>
                 }
-              }
-            </div>
-            @if (view() === '3d') {
-              <div class="ctl cams">
-                <na-segment
-                  [options]="cams"
-                  [value]="cam()"
-                  (valueChange)="pickCam($event)"
-                  label="lmap.cam"
-                />
-                <na-segment
-                  [options]="lightings"
-                  [value]="lighting()"
-                  (valueChange)="pickLighting($event)"
-                  label="lmap.light"
-                />
-                @if (cam() === 'follow' || cam() === 'ego') {
-                  <na-segment
-                    class="whom"
-                    variant="chips"
-                    [options]="people()"
-                    [value]="target()"
-                    (valueChange)="pickTarget($event)"
-                    label="lmap.whom"
-                  />
+                @if (opts().hud && kills().length) {
+                  <ol class="kf small">
+                    @for (k of kills(); track k.key) {
+                      <li>
+                        @if (k.out) {
+                          <b [style.color]="k.kColour">{{ k.killer }}</b>
+                          <span class="w">{{ 'lmap.outPlace' | t: { n: k.out } }}</span>
+                        } @else if (k.suicide) {
+                          <b [style.color]="k.vColour">{{ k.victim }}</b>
+                          <span class="w">{{ 'feed.suicide' | t }}</span>
+                        } @else {
+                          <b [style.color]="k.kColour">{{ k.killer }}</b>
+                          <span class="w">{{ k.weapon }}</span>
+                          <b [style.color]="k.vColour">{{ k.victim }}</b>
+                          @if (k.hs) {
+                            <span class="tg">HS</span>
+                          }
+                        }
+                      </li>
+                    }
+                  </ol>
+                }
+                @if (opts().hud && call(); as c) {
+                  <p class="call" [class.go]="callGo()" [attr.data-k]="c.key">
+                    {{ c.i18n ? (c.i18n.key | t: c.i18n.params) : c.text }}
+                    @if (c.who) {
+                      <small [style.color]="colourOfSide(c.side)">{{ c.who }}</small>
+                    }
+                  </p>
+                }
+                @if (live() && !hasDots()) {
+                  <p class="wait muted small">{{ 'lmap.waiting' | t }}</p>
+                }
+                <!-- the one the camera follows: weapon, what it is up to, health, armour, ammo -->
+                @if (
+                  view() === '3d' && (cam() === 'auto' || cam() === 'follow' || cam() === 'ego')
+                ) {
+                  @if (followed(); as fw) {
+                    <div class="hud small" [style.border-left-color]="fw.colour">
+                      <p class="who">
+                        <b>{{ fw.name }}</b>
+                        @if (fw.weapon) {
+                          <span>{{ 'lmap.w.' + fw.weapon | t }}</span>
+                        }
+                      </p>
+                      @if (opts().thoughts && fw.thought) {
+                        <p class="doing">
+                          {{ 'lmap.th.' + fw.thought | t }}
+                          @if (fw.target) {
+                            <b [style.color]="fw.targetColour">{{ fw.target }}</b>
+                          }
+                        </p>
+                      }
+                      @if (vitals(); as v) {
+                        <div class="vitals" [class.dead]="!v.alive">
+                          <span class="v">
+                            <span class="lbl">{{ 'live.health' | t }}</span>
+                            <b>{{ v.alive ? v.health : '–' }}</b>
+                            <i class="bar"
+                              ><i [style.width.%]="v.hpW" [style.background]="v.hpC"></i
+                            ></i>
+                          </span>
+                          <span class="v">
+                            <span class="lbl">{{ 'live.armor' | t }}</span>
+                            <b>{{ v.armor }}</b>
+                            <i class="bar"><i class="ar" [style.width.%]="v.arW"></i></i>
+                          </span>
+                          @if (v.ammo !== undefined) {
+                            <span class="v">
+                              <span class="lbl">{{ 'lmap.ammo' | t }}</span>
+                              <b>{{ v.ammo }}</b>
+                            </span>
+                          }
+                        </div>
+                        @if (v.tags.length) {
+                          <div class="tags">
+                            @for (g of v.tags; track g.key) {
+                              <span [class]="g.cls">{{ g.label | t: g.params }}</span>
+                            }
+                          </div>
+                        }
+                      }
+                    </div>
+                  }
+                  <!-- decision 416: who killed the one followed (the camera looks at the killer) -->
+                  @if (killcam(); as kc) {
+                    <p class="kc small">
+                      {{ 'lmap.killedBy' | t }}
+                      <b [style.color]="kc.colour">{{ kc.killer }}</b>
+                      @if (kc.weapon) {
+                        · {{ kc.weapon }}
+                      }
+                    </p>
+                  }
+                }
+                @if (view() === '3d' && cam() === 'ego' && !killcam()) {
+                  <i class="xh" aria-hidden="true"></i>
+                }
+                <!-- decision 420: the map from above, the camera's view in it -->
+                @if (view() === '3d' && opts().mini && !compact()) {
+                  <canvas
+                    class="mini"
+                    #mini
+                    [attr.aria-label]="'lmap.miniHint' | t"
+                    (click)="miniPick($event)"
+                  ></canvas>
                 }
               </div>
-            }
-            @if (!live() && track(); as tr) {
-              <div class="ctl">
+            </div>
+            <div class="ctl">
+              <div class="row">
+                @if (view() === '3d') {
+                  <na-segment
+                    class="fit"
+                    [options]="cams"
+                    [value]="cam()"
+                    (valueChange)="pickCam($event)"
+                    label="lmap.cam"
+                  />
+                  @if (cam() === 'auto' && reason(); as r) {
+                    <span class="why small">{{ 'lmap.why.' + r | t }}</span>
+                  }
+                }
+                <span class="sp"></span>
+                @if (live() && view() === '3d') {
+                  <button
+                    type="button"
+                    class="ib txt"
+                    [class.on]="rewind()"
+                    (click)="toggleRewind()"
+                    [attr.aria-label]="(rewind() ? 'lmap.backLive' : 'lmap.rewind') | t"
+                  >
+                    {{ (rewind() ? 'lmap.backLive' : 'lmap.rewindShort') | t }}
+                  </button>
+                }
                 <button
                   type="button"
-                  class="icon"
-                  (click)="toggle()"
-                  [attr.aria-label]="(playing() ? 'lmap.pause' : 'lmap.play') | t"
+                  class="ib"
+                  [class.on]="menu()"
+                  [attr.aria-expanded]="menu()"
+                  (click)="menu.set(!menu())"
+                  [attr.aria-label]="'lmap.settings' | t"
                 >
-                  <na-icon [name]="playing() ? 'pause' : 'play'" [size]="16" />
+                  <na-icon name="settings" [size]="18" />
                 </button>
-                <input
-                  type="range"
-                  min="0"
-                  [max]="length()"
-                  step="0.5"
-                  [value]="sec()"
-                  (input)="seek($event)"
-                  [attr.aria-label]="'lmap.time' | t"
-                />
-                <span class="mono small">{{ clock(sec()) }} / {{ clock(length()) }}</span>
-                <na-segment
-                  [options]="speeds"
-                  [value]="speed()"
-                  (valueChange)="speed.set($event)"
-                  label="lmap.speed"
-                />
+                <button
+                  type="button"
+                  class="ib"
+                  (click)="toggleFull()"
+                  [attr.aria-label]="(fs() ? 'lmap.fullOff' : 'lmap.full') | t"
+                >
+                  <na-icon [name]="fs() ? 'shrink' : 'expand'" [size]="18" />
+                </button>
               </div>
-            }
+              @if (roster().length) {
+                <div class="whom" [attr.aria-label]="'lmap.whom' | t" role="group">
+                  @for (g of roster(); track $index) {
+                    <span class="grp">
+                      @for (p of g; track p.key) {
+                        <button
+                          type="button"
+                          class="pc"
+                          [class.on]="p.key === target()"
+                          [class.dead]="!p.alive"
+                          [style.--c]="p.colour"
+                          [attr.aria-pressed]="p.key === target()"
+                          (click)="follow(p.key)"
+                        >
+                          <i></i>{{ p.name }}
+                          @if (!p.alive) {
+                            <span class="k">†</span>
+                          }
+                        </button>
+                      }
+                    </span>
+                  }
+                </div>
+              }
+              @if (!live() && track(); as tr) {
+                <div class="tl">
+                  <button
+                    type="button"
+                    class="ib"
+                    (click)="jumpKill(-1)"
+                    [attr.aria-label]="'lmap.prevKill' | t"
+                  >
+                    <na-icon name="prev" [size]="16" />
+                  </button>
+                  <button
+                    type="button"
+                    class="ib"
+                    (click)="toggle()"
+                    [attr.aria-label]="(playing() ? 'lmap.pause' : 'lmap.play') | t"
+                  >
+                    <na-icon [name]="playing() ? 'pause' : 'play'" [size]="16" />
+                  </button>
+                  <button
+                    type="button"
+                    class="ib"
+                    (click)="jumpKill(1)"
+                    [attr.aria-label]="'lmap.nextKill' | t"
+                  >
+                    <na-icon name="next" [size]="16" />
+                  </button>
+                  <!-- decision 417: kills, items, traits and objectives on the time bar -->
+                  <div class="track">
+                    <input
+                      type="range"
+                      min="0"
+                      [max]="length()"
+                      step="0.5"
+                      [value]="sec()"
+                      (input)="seek($event)"
+                      [attr.aria-label]="'lmap.time' | t"
+                    />
+                    <div class="marks">
+                      @for (m of marks(); track $index) {
+                        <button
+                          type="button"
+                          [class]="'m ' + m.kind"
+                          [style.left.%]="m.left"
+                          [style.width.%]="m.width"
+                          [style.--c]="m.colour"
+                          [title]="m.title"
+                          [attr.aria-label]="m.title"
+                          (click)="jump(m.sec)"
+                        ></button>
+                      }
+                    </div>
+                  </div>
+                  <span class="mono small tm">{{ clock(sec()) }} / {{ clock(length()) }}</span>
+                  <na-segment
+                    [options]="speeds"
+                    [value]="speed()"
+                    (valueChange)="speed.set($event)"
+                    label="lmap.speed"
+                  />
+                  @if (runChoices().length > 1) {
+                    <na-segment
+                      [options]="runChoices()"
+                      [value]="run()"
+                      (valueChange)="pickRun($event)"
+                      label="lmap.run"
+                    />
+                  }
+                  <button
+                    type="button"
+                    class="ib txt"
+                    (click)="share()"
+                    [attr.aria-label]="'lmap.shareHint' | t"
+                  >
+                    {{ 'lmap.share' | t }}
+                  </button>
+                </div>
+              }
+              @if (menu()) {
+                <div class="menu" role="group" [attr.aria-label]="'lmap.settings' | t">
+                  <p class="mh">{{ 'lmap.settings' | t }}</p>
+                  <div class="optrows">
+                    @for (o of optionList; track o.key) {
+                      <label class="switch optrow"
+                        ><span class="ot">{{ o.label | t }}</span
+                        ><input
+                          type="checkbox"
+                          [checked]="opts()[o.key]"
+                          (change)="setOpt(o.key, $any($event.target).checked)" /><span
+                          class="tr"
+                        ></span
+                      ></label>
+                    }
+                  </div>
+                  <p class="hint small">{{ 'lmap.keys' | t }}</p>
+                  <p class="hint small">{{ 'lmap.simple' | t }}</p>
+                </div>
+              }
+            </div>
             <p class="legend muted small">
-              <span><i class="sw a"></i>{{ sideName(0) }}</span>
-              <span><i class="sw b"></i>{{ sideName(1) }}</span>
+              @if (!ffa()) {
+                <span><i class="sw a"></i>{{ sideName(0) }}</span>
+                <span><i class="sw b"></i>{{ sideName(1) }}</span>
+              }
               @if (monsters()) {
                 <span><i class="sw m"></i>{{ 'lmap.monsters' | t }}</span>
               }
@@ -371,14 +749,15 @@ interface Colors {
                 @if (hasMovers()) {
                   <span><i class="sw mv"></i>{{ 'lmap.movers' | t }}</span>
                 }
+                <span>{{ 'lmap.hint2d' | t }}</span>
               } @else {
-                <span>{{ (cam() === 'free' ? 'lmap.freeHint' : 'lmap.simple') | t }}</span>
+                <span>{{ (cam() === 'free' ? 'lmap.freeHint' : 'lmap.hint3d') | t }}</span>
                 @if (itemsKnown()) {
                   <span>{{ 'lmap.itemsAway3d' | t }}</span>
                 }
               }
-              @if (live() && delayed() && delaySec()) {
-                <span>{{ 'lmap.delayed' | t: { n: delaySec() } }}</span>
+              @if (!live() && !shotsKept()) {
+                <span>{{ 'lmap.replayNoShots' | t }}</span>
               }
               @if (live() && behind()) {
                 <span>{{ 'lmap.behind' | t: { n: behind() } }}</span>
@@ -401,170 +780,71 @@ interface Colors {
       margin: 0;
     }
     .lmap .map {
-      flex: 1 1 auto;
+      flex: 1 1 160px;
     }
     .stage {
       position: relative;
       width: 100%;
       aspect-ratio: var(--ar, 1.4);
       max-height: 560px;
+      max-width: calc(560px * var(--ar, 1.4));
+      margin: 0 auto;
       border-radius: var(--radius-sm);
       background: var(--well);
       overflow: hidden;
+      outline: none;
     }
-    canvas {
+    .stage:focus-visible {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    .stage > canvas {
       display: block;
       width: 100%;
       height: 100%;
     }
     .stage.d3 {
       aspect-ratio: 16 / 9;
+      max-height: none;
+      max-width: none;
       touch-action: none;
     }
-    .hud {
+    .stage.grab {
+      cursor: grab;
+      touch-action: none;
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .stage.d3 {
+        aspect-ratio: auto;
+        height: calc(100svh - 16px);
+      }
+    }
+    /* decision 414: phones upright a taller picture; full screen: the picture fills */
+    .compact .stage.d3 {
+      aspect-ratio: 4 / 3;
+    }
+    .lmap.fs header,
+    .lmap.fs .legend {
+      display: none;
+    }
+    .lmap.fs .stage {
+      flex: 1;
+      aspect-ratio: auto;
+      max-height: none;
+      max-width: none;
+      height: auto;
+      border-radius: 0;
+    }
+    .ov {
       position: absolute;
-      top: 8px;
-      left: 8px;
-      margin: 0;
-      padding: 4px 10px;
-      display: flex;
-      gap: 8px;
-      align-items: baseline;
-      border-radius: var(--radius-sm);
-      background: color-mix(in srgb, var(--bg) 72%, transparent);
-      border-left: 3px solid var(--text-2);
+      inset: 0;
       pointer-events: none;
-      max-width: calc(100% - 16px);
-      white-space: nowrap;
       overflow: hidden;
-    }
-    .hud b {
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .hud.a {
-      border-left-color: var(--side-a);
-    }
-    .hud.b {
-      border-left-color: var(--side-b);
-    }
-    .hud span {
-      color: var(--text-2);
-    }
-    /* decision 362: vitals of the one followed (bottom left) and powerups, traits (bottom right) */
-    .vitals,
-    .tags {
-      position: absolute;
-      bottom: 8px;
-      margin: 0;
-      pointer-events: none;
-    }
-    .vitals {
-      left: 8px;
-      display: flex;
-      gap: 10px;
-      padding: 4px 10px;
-      border-radius: var(--radius-sm);
-      background: color-mix(in srgb, var(--bg) 72%, transparent);
-    }
-    .vitals .v {
-      display: grid;
-      grid-template-columns: auto auto;
-      column-gap: 6px;
-      align-items: baseline;
-    }
-    .vitals .lbl {
-      color: var(--text-2);
-      font-size: var(--fs-2xs);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .vitals b {
-      font-family: var(--font-mono);
-      font-size: var(--fs-md);
-      justify-self: end;
-    }
-    .vitals .bar {
-      grid-column: 1 / -1;
-      display: block;
-      height: 3px;
-      margin-top: 2px;
-      border-radius: var(--radius-xs);
-      background: var(--panel-3);
-      overflow: hidden;
-    }
-    .vitals .bar > i {
-      display: block;
-      height: 100%;
-      transition: width 0.4s ease;
-    }
-    .vitals .bar > i.ar {
-      background: linear-gradient(90deg, var(--info), var(--accent));
-    }
-    .vitals.dead b {
-      color: var(--danger);
-    }
-    .tags {
-      right: 8px;
-      max-width: 50%;
-      display: flex;
-      flex-wrap: wrap-reverse;
-      justify-content: flex-end;
-      gap: 4px;
-    }
-    .tags .lc-pu {
-      background-color: color-mix(in srgb, var(--bg) 72%, transparent);
-    }
-    @media (max-width: 520px) {
-      .vitals {
-        gap: 8px;
-        padding: 3px 8px;
-      }
-      .vitals b {
-        font-size: var(--fs-sm);
-      }
-      /* above the vitals: both fit next to each other only on wider screens */
-      .tags {
-        bottom: 50px;
-        max-width: calc(100% - 16px);
-      }
     }
     .wait {
       position: absolute;
       inset: auto 0 8px;
       text-align: center;
       margin: 0;
-    }
-    .ctl {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-top: 8px;
-      flex-wrap: wrap;
-    }
-    /* decision 357: whom to follow, a strip that scrolls on phones (it pushed the page wide) */
-    .ctl .whom {
-      flex: 1 1 100%;
-      min-width: 0;
-      max-width: 100%;
-      overflow-x: auto;
-      scrollbar-width: none;
-      overscroll-behavior-x: contain;
-    }
-    .ctl .whom::-webkit-scrollbar {
-      display: none;
-    }
-    @media (min-width: 641px) {
-      .ctl .whom {
-        flex: 0 1 auto;
-        flex-wrap: wrap;
-        overflow: visible;
-        border-radius: var(--radius);
-      }
-    }
-    .ctl input[type='range'] {
-      flex: 1 1 160px;
-      min-width: 0;
     }
     .legend {
       display: flex;
@@ -604,6 +884,7 @@ export class LiveMap {
   private readonly api = inject(Api);
   private readonly auth = inject(Auth);
   private readonly i18n = inject(I18n);
+  private readonly toast = inject(Toasts);
   private readonly host = inject(ElementRef<HTMLElement>);
 
   readonly tournamentId = input.required<string>();
@@ -616,27 +897,61 @@ export class LiveMap {
   /** Neuro Brawl (decision 399): a colour per entrant of a free for all (else sides a/b). */
   readonly palette = input<ReadonlyMap<string, string> | null>(null);
   readonly delaySec = input(0);
+  /** The game's live state (health, armour ...; mod 0.16.0), from the match page. */
+  readonly liveState = input<LiveStateView | null>(null);
+  /**
+   * Decision 415: the game's feed (live the entries so far, Monster Hunt those of the run being
+   * played) and, after the game, its replays (per run) for the standing, the kills and the
+   * announcements over the picture.
+   */
+  readonly feed = input<readonly FeedEntry[]>([]);
+  readonly replays = input<readonly ReplayView[]>([]);
+  /** Monster Hunt (a race of runs) and Neuro Brawl's last man standing. */
+  readonly race = input(false);
+  readonly lms = input(false);
+  /** Decision 417: jump the replay to a second of the game (the page's feed, chart, traits). */
+  readonly seekTo = input<{ sec: number; run?: number; n: number } | null>(null);
 
   protected readonly speeds = SPEEDS;
   protected readonly views = VIEWS;
   protected readonly cams = CAMS;
+  protected readonly optionList = OPTIONS;
   /** 2D top view or 3D (decision 342), remembered per browser. */
   protected readonly view = signal<'2d' | '3d'>(readView());
   protected readonly cam = signal<CamMode>('auto');
-  /** The map's light or an even one (decision 343), remembered per browser. */
-  protected readonly lighting = signal<Lighting>(readLighting());
-  protected readonly lightings = LIGHTINGS;
+  /** The player the camera follows (and 2D highlights), `Dot.key`. */
   protected readonly target = signal('');
-  /** Players to follow (3D), refreshed twice a second. */
-  protected readonly people = signal<Choice<string>[]>([]);
-  /** The game's live state (health, armour ...; mod 0.16.0), from the match page. */
-  readonly liveState = input<LiveStateView | null>(null);
+  /** Decision 414: what the view shows over the picture, remembered per browser. */
+  protected readonly opts = signal<LmapOptions>(readOptions());
+  protected readonly menu = signal(false);
+  /** Full screen (decision 414), or the fixed "cinema" when the browser refuses it. */
+  protected readonly fs = signal(false);
+  protected readonly kino = signal(false);
+  protected readonly ctlShown = signal(false);
+  /** A small picture (phones): only the needed overlays. */
+  protected readonly compact = signal(false);
   /** Live states as they came (local ms): the vitals play as far behind as the map. */
   private stateLog: { at: number; s: LiveStateView }[] = [];
-  /** What the one followed has now (decision 362), live only. */
+  /** What the one followed has now (decision 362). */
   protected readonly vitals = signal<Vitals | null>(null);
-  /** The one the 3D camera follows: name, side (a, b, none) and weapon (decision 353). */
-  protected readonly followed = signal<{ name: string; side: string; weapon: string } | null>(null);
+  /** The one the 3D camera follows (decision 353; 416: colour, thought). */
+  protected readonly followed = signal<Followed | null>(null);
+  /** Decision 415: the standing, the last kills and the announcement playing. */
+  protected readonly score = signal<ScoreView | null>(null);
+  protected readonly kills = signal<KillView[]>([]);
+  protected readonly call = signal<Call | null>(null);
+  protected readonly callGo = signal(false);
+  /** Decision 416: why the auto camera shows whom it shows; who killed the one followed. */
+  protected readonly reason = signal<Reason | null>(null);
+  protected readonly killcam = signal<{ killer: string; weapon: string; colour: string } | null>(
+    null,
+  );
+  /** Decision 416: everybody of the game by side, to follow by a click. */
+  protected readonly roster = signal<RosterEntry[][]>([]);
+  /** Decision 420: the live map plays the last seconds again (instant replay). */
+  protected readonly rewind = signal(false);
+  /** 2D zoomed in (decision 421): the map can be dragged. */
+  protected readonly zoomed = signal(false);
   /** How monster classes look (mod 0.27.0, decision 354), from the looks and the live data. */
   private monsterLooks = new Map<string, MonsterLook>();
   protected readonly on = computed(() => !!this.auth.config().spectate?.enabled);
@@ -657,6 +972,10 @@ export class LiveMap {
   /** The browser has no WebGL: 3D is not offered. */
   protected readonly no3d = signal(false);
   protected readonly hasMovers = computed(() => !!this.geo()?.movers.length);
+  /** A free for all (Neuro Brawl): a colour per bot, no sides. */
+  protected readonly ffa = computed(() => !!this.palette());
+  /** The replay keeps its shots (track v2, decision 419). */
+  protected readonly shotsKept = computed(() => !!this.track()?.shots);
   protected readonly length = computed(() => {
     const t = this.track();
     return t ? Math.ceil(trackLength(t)) : 0;
@@ -664,25 +983,66 @@ export class LiveMap {
   protected readonly runChoices = computed<Choice<number>[]>(() =>
     this.runs().map((r) => ({ value: r, label: 'lmap.runN', params: { n: r } })),
   );
+  /** The replay of the game (run) shown. */
+  private readonly replay = computed(() => {
+    const list = this.replays();
+    if (this.live()) return null;
+    return list.find((r) => (r.run ?? 0) === (this.race() ? this.run() : (r.run ?? 0))) ?? null;
+  });
+  /** Decision 415: the feed on the timeline the map plays. */
+  private readonly feedClock = computed(
+    () => new FeedClock(this.live() ? this.feed() : (this.replay()?.feed ?? []), this.live()),
+  );
+  /** Decision 417: the marks on the replay's time bar. */
+  protected readonly marks = computed(() => {
+    const len = this.length();
+    if (this.live() || !len) return [];
+    const objectives = (this.replay()?.objectives ?? [])
+      .map((o) => o.at)
+      .filter((x): x is number => x !== undefined);
+    return marksOf(this.replay()?.feed ?? [], objectives).map((m) => ({
+      ...m,
+      left: Math.min(100, (m.sec / len) * 100),
+      width: m.dur ? Math.max(0.6, (m.dur / len) * 100) : null,
+      colour:
+        m.kind === 'kill' || m.kind === 'big'
+          ? this.colourOfSide(m.side)
+          : `var(${MARK_COLOUR[m.kind]})`,
+      title: this.markTitle(m),
+    }));
+  });
 
   private readonly cv = viewChild<ElementRef<HTMLCanvasElement>>('cv');
   private readonly cv3 = viewChild<ElementRef<HTMLCanvasElement>>('cv3');
+  private readonly miniCv = viewChild<ElementRef<HTMLCanvasElement>>('mini');
+  private readonly labelsEl = viewChild<ElementRef<HTMLElement>>('labels');
+  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
   private level?: LevelPreview;
   private l3?: Live3D;
   private l3Canvas?: HTMLCanvasElement;
-  private peopleAt = 0;
+  private labels?: LabelLayer;
+  private hudAt = 0;
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   /** Live samples on the bridge's timeline (decision 350). */
-  private samples: { t: number; dots: Dot[]; shots?: PosSample['shots'] }[] = [];
+  private samples: { t: number; sec: number; dots: Dot[]; shots?: PosSample['shots'] }[] = [];
   private liveClock = new LiveClock();
   private diag = new LiveDiag(performance.now());
   /** Where the live map plays now (on the samples' timeline). */
   private playT = 0;
+  /** Decision 420: where the instant replay plays (the samples' timeline). */
+  private rwT = 0;
   private lastEvent = 0;
   private watchdog?: ReturnType<typeof setInterval>;
   /** Deaths and hits (decision 382) and where their hits were taken up to (timeline). */
   private readonly fx = new FxTracker();
   private hitT = Number.NEGATIVE_INFINITY;
+  /** Decision 416: the hits of the last seconds for the director (timeline ms). */
+  private hitLog: { t: number; key: string; amount: number }[] = [];
+  /** Single shots (decision 414) and the sample whose counted shots were taken. */
+  private readonly beams = new BeamTracker();
+  private beamSample?: { t: number };
+  /** A replay's shots (track v2, decision 419). */
+  private replayBeams: Beam[] = [];
   /** Explosions where projectiles ended (decision 355), on the samples' timeline. */
   private booms: Boom[] = [];
   /** The sample whose projectiles were compared last. */
@@ -699,16 +1059,28 @@ export class LiveMap {
   private rings = new Map<number, { back: number; total: number }>();
   /** The mod sends which items are away (mod 0.30.0): the legend says how they look. */
   protected readonly itemsKnown = signal(false);
+  /** Everybody seen in the game (decision 416): key → name and side. */
+  private seen = new Map<string, { name: string; side: string | null }>();
+  /** Auto camera (decision 416): whom it shows since when (local ms). */
+  private autoAt = -Infinity;
+  /** 2D (decision 421): zoom, the point of the map in the middle, a drag in progress. */
+  private zoom = 1;
+  private pan = { x: 0, y: 0 };
+  private press?: { x: number; y: number; px: number; py: number; moved: boolean };
   private source?: EventSource;
   private frame = 0;
   private lastFrame = 0;
   private floorsCache?: { key: string; canvas: HTMLCanvasElement };
+  private miniCache?: { key: string; canvas: HTMLCanvasElement };
   private colors?: Colors;
   private loadKey = '';
   /** Each load counts up: a load that a newer one overtook stops (decision 356). */
   private loadGen = 0;
   /** What the last load showed. */
   private shown?: { id: string; match: string; game: number | undefined; live: boolean };
+  /** Decision 417: a moment asked for by the link (`?t=1:23&cam=follow&p=Xan`), used once. */
+  private moment = momentOfUrl();
+  private hideCtl?: ReturnType<typeof setTimeout>;
 
   constructor() {
     effect(() => {
@@ -726,8 +1098,15 @@ export class LiveMap {
       untracked(() => void this.open3d(c));
     });
     effect(() => {
+      const el = this.labelsEl()?.nativeElement;
+      untracked(() => {
+        this.labels?.clear();
+        this.labels = el ? new LabelLayer(el, (k) => this.follow(k)) : undefined;
+      });
+    });
+    effect(() => {
       this.target();
-      this.people();
+      this.roster();
       setTimeout(() => this.revealTarget());
     });
     effect(() => {
@@ -738,7 +1117,31 @@ export class LiveMap {
       while (this.stateLog.length > 1 && now - this.stateLog[0]!.at > STATE_KEEP_MS)
         this.stateLog.shift();
     });
-    inject(DestroyRef).onDestroy(() => this.stop());
+    // decision 417: the page asks for a moment (a feed entry, the chart, a trait episode)
+    effect(() => {
+      const s = this.seekTo();
+      if (!s || this.live()) return;
+      untracked(() => {
+        // Monster Hunt: a moment of the other run loads that run first
+        if (s.run && s.run !== this.run() && this.runs().includes(s.run)) {
+          this.moment = { sec: s.sec };
+          this.pickRun(s.run);
+        } else this.jump(s.sec);
+        this.host.nativeElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    });
+    const onFull = () => {
+      const on = document.fullscreenElement === this.card()?.nativeElement;
+      if (!on && !this.kino()) this.fs.set(false);
+      if (on) this.fs.set(true);
+    };
+    document.addEventListener('fullscreenchange', onFull);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('fullscreenchange', onFull);
+      clearTimeout(this.hideCtl);
+      this.labels?.clear();
+      this.stop();
+    });
   }
 
   /** What is shown: a change loads it anew. */
@@ -794,6 +1197,10 @@ export class LiveMap {
     this.samples = [];
     this.booms = [];
     this.fx.reset();
+    this.beams.reset();
+    this.beamSample = undefined;
+    this.replayBeams = [];
+    this.hitLog = [];
     this.hitT = Number.NEGATIVE_INFINITY;
     this.shotSample = undefined;
     this.replayMovers = new Map();
@@ -804,7 +1211,13 @@ export class LiveMap {
     this.liveClock = new LiveClock();
     this.diag = new LiveDiag(performance.now());
     this.moverTrack = new Map();
-    if (!keep) this.hasDots.set(false);
+    this.rewind.set(false);
+    this.killcam.set(null);
+    if (!keep) {
+      this.hasDots.set(false);
+      this.seen = new Map();
+      this.roster.set([]);
+    }
     if (!this.on()) return;
     if (!keep) {
       this.state.set('loading');
@@ -838,6 +1251,12 @@ export class LiveMap {
         this.replayMovers = trackMovers(tr, (name) => this.moverStart(name));
         this.replayItems = trackItemEvents(tr, this.items);
         this.itemsKnown.set(this.replayItems.length > 0);
+        this.replayBeams = trackBeams(tr);
+        for (const l of tr.monsterLooks ?? []) this.monsterLooks.set(lookKey(l.cls, l.look), l);
+        this.seen = new Map();
+        for (const p of Object.values(tr.players))
+          if (p.name) this.seen.set(this.keyOfName(tr, p.name), { name: p.name, side: p.side });
+        this.applyMoment();
       } else {
         const level = await this.api.spectateLevel(id, match, undefined, undefined, game ?? 0);
         if (gen !== this.loadGen) return;
@@ -850,6 +1269,29 @@ export class LiveMap {
     }
   }
 
+  /** The key (`p<slot>`) of a player of a stored track by name. */
+  private keyOfName(tr: StoredTrack, name: string): string {
+    for (const [i, p] of Object.entries(tr.players)) if (p.name === name) return `p${i}`;
+    return '';
+  }
+
+  /** Decision 417: a moment of the link (time, camera, player), once, after the replay loaded. */
+  private applyMoment(): void {
+    const m = this.moment;
+    if (!m) return;
+    this.moment = null;
+    if (m.sec !== undefined) {
+      this.sec.set(Math.max(0, Math.min(m.sec, this.length())));
+      this.playing.set(true);
+    }
+    if (m.cam) this.cam.set(m.cam);
+    if (m.player) {
+      const key = [...this.seen].find(([, p]) => p.name.toLowerCase() === m.player)?.[0];
+      if (key) this.target.set(key);
+    }
+    this.l3?.setCamera(this.cam(), this.target());
+  }
+
   private setLevel(level: LevelPreview): void {
     this.level = level;
     this.items = mapItems(level.actors);
@@ -858,6 +1300,10 @@ export class LiveMap {
     const g = mapGeometry(level);
     this.geo.set(g);
     this.floorsCache = undefined;
+    this.miniCache = undefined;
+    this.zoom = 1;
+    this.pan = { x: 0, y: 0 };
+    this.zoomed.set(false);
     const ar = (g.box.x1 - g.box.x0) / Math.max(1, g.box.y1 - g.box.y0);
     this.host.nativeElement.style.setProperty('--ar', String(Math.min(2.2, Math.max(0.8, ar))));
   }
@@ -897,17 +1343,25 @@ export class LiveMap {
         this.liveItems.push(itemEvents(this.items, t, s.items, this.itemCache), !!s.items);
         if (this.liveItems.known && !this.itemsKnown()) this.itemsKnown.set(true);
         const prevT = this.samples.at(-1)?.t ?? 0;
-        const sample = { t, dots: dotsOf(s), ...(s.shots ? { shots: s.shots } : {}) };
+        const sample = {
+          t,
+          sec: s.sec,
+          dots: dotsOf(s),
+          ...(s.shots ? { shots: s.shots } : {}),
+        };
+        for (const d of sample.dots)
+          if (!d.monster) this.seen.set(d.key, { name: d.name, side: d.side });
         // in order of the timeline (a late one goes where it belongs)
         let k = this.samples.length;
         while (k > 0 && this.samples[k - 1]!.t > t) k--;
         this.samples.splice(k, 0, sample);
         addMovers(this.moverTrack, s.movers, t, prevT, (name) => this.moverStart(name));
-        // keep what the buffer may still play (and a little before)
-        const keepFrom = this.playT - 3000;
+        // keep what the buffer and the instant replay (decision 420) may still play
+        const keepFrom =
+          Math.min(this.playT, this.rewind() ? this.rwT : this.playT) - REWIND_KEEP_MS;
         let drop = 0;
         while (drop < this.samples.length - 2 && this.samples[drop + 1]!.t < keepFrom) drop++;
-        if (this.samples.length - drop > 300) drop = this.samples.length - 300;
+        if (this.samples.length - drop > SAMPLES_MAX) drop = this.samples.length - SAMPLES_MAX;
         if (drop > 0) this.samples.splice(0, drop);
         if (!this.hasDots()) this.hasDots.set(true);
         if (s.humans !== this.delayed()) this.delayed.set(s.humans);
@@ -930,38 +1384,54 @@ export class LiveMap {
   protected pickCam(c: CamMode): void {
     this.cam.set(c);
     if ((c === 'follow' || c === 'ego') && !this.target()) {
-      const first = this.people()[0]?.value ?? this.l3?.following ?? '';
+      const first = this.roster()[0]?.[0]?.key ?? this.l3?.following ?? '';
       this.target.set(this.l3?.following || first);
     }
     this.l3?.setCamera(c, this.target());
   }
 
-  protected pickLighting(l: Lighting): void {
-    this.lighting.set(l);
-    this.l3?.setLighting(l);
+  /** Follow a player (decision 416): a chip, a name, a figure, the minimap or a key. */
+  protected follow(key: string): void {
+    if (!key) return;
+    this.target.set(key);
+    if (this.cam() === 'auto' || this.cam() === 'over' || this.cam() === 'free')
+      this.cam.set('follow');
+    this.l3?.setCamera(this.cam(), key);
+  }
+
+  /** Decision 414: what is shown over the picture, remembered per browser. */
+  protected setOpt(key: keyof LmapOptions, on: boolean): void {
+    this.opts.update((o) => ({ ...o, [key]: on }));
+    this.l3?.setSilhouettes(this.opts().outlines);
     try {
-      localStorage.setItem('tourney.lmap.light', l);
+      localStorage.setItem('tourney.lmap.opts', JSON.stringify(this.opts()));
     } catch {
       // private mode: not remembered
     }
-  }
-
-  protected pickTarget(key: string): void {
-    this.target.set(key);
-    this.l3?.setCamera(this.cam(), key);
   }
 
   /**
    * Health, armour, ammo, powerups and active traits of a player (decision 362), from the live
    * state that came as long ago as the map plays behind (else they would run ahead of it).
    */
-  private vitalsOf(name: string, now: number): Vitals | null {
-    const back = now - this.liveClock.buffer;
+  private stateNow(now: number): LiveStateView | null {
+    const back = now - this.liveClock.buffer - (this.rewind() ? this.playT - this.rwT : 0);
     let entry = this.stateLog[0];
     for (const e of this.stateLog) if (e.at <= back) entry = e;
+    return entry?.s ?? null;
+  }
+
+  private vitalsOf(name: string, now: number): Vitals | null {
     const key = name.toLowerCase();
-    const p = entry?.s.players.find((x) => x.name.toLowerCase() === key);
-    return p ? vitals(p) : null;
+    if (this.live()) {
+      const p = this.stateNow(now)?.players.find((x) => x.name.toLowerCase() === key);
+      return p ? vitals(p) : null;
+    }
+    // a replay with the players' health and armour (track v2, decision 419)
+    const tr = this.track();
+    const slot = tr ? this.keyOfName(tr, name).slice(1) : '';
+    const v = tr && slot ? trackVitals(tr, Number(slot), this.sec()) : null;
+    return v ? vitals({ ...v, alive: true }) : null;
   }
 
   /** The chip of the one followed is scrolled into the strip (phones), not the page. */
@@ -987,29 +1457,24 @@ export class LiveMap {
       if (this.l3Canvas !== canvas) return;
       const cs = getComputedStyle(this.host.nativeElement);
       const v = (n: string) => cs.getPropertyValue(n).trim();
-      this.l3 = new Live3D(
-        canvas,
-        level,
-        (name) => this.textureUrl(name),
-        {
-          a: v('--side-a'),
-          b: v('--side-b'),
-          none: v('--text-2'),
-          monster: v('--chall'),
-          boss: v('--danger-strong'),
-          text: v('--text'),
-          ink: v('--bg'),
-          sky: v('--panel-3'),
-          plain: v('--muted'),
-          font: cs.fontFamily,
-          hit: v('--neuro-text'),
-          hitBig: v('--danger'),
-          display: v('--font-display') || cs.fontFamily,
-          item: v('--neuro'),
-          power: v('--neuro-text'),
-        },
-        this.lighting(),
-      );
+      this.l3 = new Live3D(canvas, level, (name) => this.textureUrl(name), {
+        a: v('--side-a'),
+        b: v('--side-b'),
+        none: v('--text-2'),
+        monster: v('--chall'),
+        boss: v('--danger-strong'),
+        text: v('--text'),
+        ink: v('--bg'),
+        sky: v('--panel-3'),
+        plain: v('--muted'),
+        font: cs.fontFamily,
+        hit: v('--neuro-text'),
+        hitBig: v('--danger'),
+        display: v('--font-display') || cs.fontFamily,
+        item: v('--neuro'),
+        power: v('--neuro-text'),
+      });
+      this.l3.setSilhouettes(this.opts().outlines);
       // the map's items with UT's pickup meshes (decision 389)
       this.l3.setItems(this.items, (name) => this.gibOf(name));
       this.l3.sideA = this.sides()[0]?.id ?? '';
@@ -1146,6 +1611,33 @@ export class LiveMap {
     this.sec.set(Number((e.target as HTMLInputElement).value));
   }
 
+  /** Decision 417: to a second of the replay (a mark: 3 s before it), playing on. */
+  protected jump(sec: number): void {
+    if (this.live()) return;
+    this.sec.set(Math.max(0, Math.min(this.length(), sec)));
+    this.playing.set(true);
+  }
+
+  /** Decision 417: the kill before or after (3 s before it). */
+  protected jumpKill(dir: 1 | -1): void {
+    const s = killNear(this.marks(), this.sec(), dir);
+    if (s !== undefined) this.jump(s);
+  }
+
+  /** Decision 417: the link to this moment of the replay (time, camera, player) copied. */
+  protected async share(): Promise<void> {
+    const url = new URL(window.location.href);
+    url.searchParams.set('t', this.clock(this.sec()));
+    url.searchParams.set('cam', this.view() === '3d' ? this.cam() : '2d');
+    const p = this.seen.get(this.target())?.name;
+    if (p) url.searchParams.set('p', p);
+    else url.searchParams.delete('p');
+    url.searchParams.set('g', String(this.game() ?? 1));
+    const ok = await copyText(url.toString());
+    if (ok) this.toast.success(this.i18n.t('lmap.shared'));
+    else this.toast.info(url.toString());
+  }
+
   protected clock(s: number): string {
     const t = Math.max(0, Math.floor(s));
     return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -1153,6 +1645,187 @@ export class LiveMap {
 
   protected sideName(i: number): string {
     return this.sides()[i]?.name ?? this.i18n.t(i ? 'lmap.sideB' : 'lmap.sideA');
+  }
+
+  /** The colour of a side (Neuro Brawl: of the bot), a monster's or nobody's. */
+  protected colourOfSide(side: string | null | undefined): string {
+    const c = (this.colors ??= this.readColors());
+    if (!side) return c.none;
+    const own = this.palette()?.get(side);
+    if (own) return own;
+    return side === this.sides()[0]?.id ? c.a : side === this.sides()[1]?.id ? c.b : c.none;
+  }
+
+  private colourOf(d: Dot): string {
+    const c = (this.colors ??= this.readColors());
+    return d.monster ? (d.boss ? c.boss : c.monster) : this.colourOfSide(d.side);
+  }
+
+  private markTitle(m: Mark): string {
+    const at = this.clock(m.sec);
+    switch (m.kind) {
+      case 'kill':
+      case 'big':
+        return `${at} ${m.who} → ${m.what}${m.call ? ` · ${m.call}` : ''}`;
+      case 'out':
+        return `${at} ${this.i18n.t('lmap.outOf', { name: m.who, n: m.what })}`;
+      case 'item':
+        return `${at} ${m.who}: ${this.i18n.t(`live.itemName.${m.what}`)}`;
+      case 'trait': {
+        const def = traitByMod(m.what);
+        return `${at} ${m.who}: ${def ? this.i18n.t(`udt.trait.${def.code}`) : m.what}`;
+      }
+      default:
+        return `${at} ${this.i18n.t('lmap.call.objective', { n: m.what, of: '' })}`;
+    }
+  }
+
+  // --- full screen, keys, pointer ---------------------------------------------------------
+
+  /** Decision 414: full screen, else (iOS, a frame that refuses it) the "cinema" over the page. */
+  protected toggleFull(): void {
+    const el = this.card()?.nativeElement;
+    if (!el) return;
+    if (this.fs()) {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      this.kino.set(false);
+      this.fs.set(false);
+      return;
+    }
+    const go = el.requestFullscreen?.bind(el);
+    const fallback = () => {
+      this.kino.set(true);
+      this.fs.set(true);
+    };
+    if (!go) fallback();
+    else void go().then(() => this.fs.set(true), fallback);
+    this.poke();
+  }
+
+  /** In full screen the controls show while the pointer moves (and 3 s after). */
+  protected poke(): void {
+    if (!this.fs()) return;
+    this.ctlShown.set(true);
+    clearTimeout(this.hideCtl);
+    this.hideCtl = setTimeout(() => this.ctlShown.set(false), 3000);
+  }
+
+  /** Keys while the picture has the focus (decision 416). */
+  protected key(e: KeyboardEvent): void {
+    const people = this.roster().flat();
+    const k = e.key;
+    if (/^[1-9]$/.test(k)) this.follow(people[Number(k) - 1]?.key ?? '');
+    else if (k === 'Tab' && !e.shiftKey && people.length) {
+      const i = people.findIndex((p) => p.key === this.target());
+      this.follow(people[(i + 1) % people.length]!.key);
+    } else if ((k === 'c' || k === 'C') && this.view() === '3d') {
+      const order = CAMS.map((c) => c.value);
+      this.pickCam(order[(order.indexOf(this.cam()) + 1) % order.length]!);
+    } else if (k === 'f' || k === 'F') this.toggleFull();
+    else if (k === 'Escape' && this.kino()) this.toggleFull();
+    else if (this.live()) return;
+    else if (k === ' ') this.toggle();
+    else if (k === 'ArrowLeft') this.sec.set(Math.max(0, this.sec() - 5));
+    else if (k === 'ArrowRight') this.sec.set(Math.min(this.length(), this.sec() + 5));
+    else if (k === ',') this.jumpKill(-1);
+    else if (k === '.') this.jumpKill(1);
+    else return;
+    e.preventDefault();
+    this.poke();
+  }
+
+  protected down(e: PointerEvent): void {
+    this.press = { x: e.clientX, y: e.clientY, px: this.pan.x, py: this.pan.y, moved: false };
+    if (this.view() === '2d' && this.zoom > 1)
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  }
+
+  /** 2D (decision 421): drag the zoomed map. */
+  protected drag(e: PointerEvent): void {
+    const p = this.press;
+    if (!p) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    if (Math.hypot(dx, dy) > 5) p.moved = true;
+    if (!p.moved || this.view() !== '2d' || this.zoom <= 1) return;
+    const g = this.geo();
+    const box = this.stage()?.nativeElement;
+    if (!g || !box) return;
+    const tf = fit(g.box, box.clientWidth, box.clientHeight);
+    this.pan = {
+      x: p.px - dx / (tf.scale * this.zoom),
+      y: p.py - dy / (tf.scale * this.zoom),
+    };
+  }
+
+  /** A click (not a drag) picks the player under it: followed in 3D, highlighted in 2D. */
+  protected up(e: PointerEvent): void {
+    const p = this.press;
+    this.press = undefined;
+    if (!p || p.moved) return;
+    const el = e.target as HTMLElement;
+    const r = el.getBoundingClientRect();
+    if (this.view() === '3d') {
+      const key = this.l3?.pick(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        -((e.clientY - r.top) / r.height) * 2 + 1,
+      );
+      if (key && !key.startsWith('m')) this.follow(key);
+      return;
+    }
+    const key = this.nearest2d(e.clientX - r.left, e.clientY - r.top);
+    this.target.set(key === this.target() ? '' : key);
+  }
+
+  /** 2D (decision 421): zoom with the wheel around the pointer. */
+  protected wheel(e: WheelEvent): void {
+    if (this.view() !== '2d') return;
+    e.preventDefault();
+    const z = Math.max(1, Math.min(6, this.zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
+    if (z === this.zoom) return;
+    const g = this.geo();
+    const box = this.stage()?.nativeElement;
+    if (!g || !box) return;
+    const r = box.getBoundingClientRect();
+    const before = this.unproject2d(e.clientX - r.left, e.clientY - r.top);
+    this.zoom = z;
+    const after = this.unproject2d(e.clientX - r.left, e.clientY - r.top);
+    this.pan = { x: this.pan.x + before.x - after.x, y: this.pan.y + before.y - after.y };
+    if (z === 1) this.pan = { x: 0, y: 0 };
+    this.zoomed.set(z > 1);
+  }
+
+  /** Decision 420: the minimap's click follows the player nearest to it. */
+  protected miniPick(e: MouseEvent): void {
+    const g = this.geo();
+    const el = e.target as HTMLElement;
+    if (!g) return;
+    const r = el.getBoundingClientRect();
+    const tf = fit(g.box, r.width, r.height);
+    const x = (e.clientX - r.left - tf.ox) / tf.scale;
+    const y = (e.clientY - r.top - tf.oy) / tf.scale;
+    let best = '';
+    let bd = Infinity;
+    for (const d of this.dotsNow())
+      if (!d.monster) {
+        const dist = Math.hypot(d.x - x, d.y - y);
+        if (dist < bd) {
+          bd = dist;
+          best = d.key;
+        }
+      }
+    this.follow(best);
+  }
+
+  /** Decision 420: the last seconds of the live game again, then back to live. */
+  protected toggleRewind(): void {
+    if (this.rewind()) {
+      this.rewind.set(false);
+      return;
+    }
+    const first = this.samples[0]?.t ?? this.playT;
+    this.rwT = Math.max(first, this.playT - REWIND_MS);
+    this.rewind.set(true);
   }
 
   // --- drawing ----------------------------------------------------------------------------
@@ -1169,6 +1842,10 @@ export class LiveMap {
         this.playT = this.liveClock.tick(now, dt * 1000);
         const b = this.liveClock.buffer > BEHIND_MS ? Math.round(this.liveClock.buffer / 1000) : 0;
         if (b !== this.behind()) this.behind.set(b);
+        if (this.rewind()) {
+          this.rwT += dt * 1000;
+          if (this.rwT >= this.playT - 100) this.rewind.set(false);
+        }
       }
       if (this.playing() && !this.live()) {
         const next = this.sec() + dt * this.speed();
@@ -1178,30 +1855,50 @@ export class LiveMap {
         } else this.sec.set(next);
       }
       this.draw(now, dt);
+      if (now - this.hudAt > HUD_MS) {
+        this.hudAt = now;
+        this.hud(now);
+      }
     };
     this.frame = requestAnimationFrame(tick);
   }
 
-  /** The live sample the map plays now and the one after it (on the samples' timeline). */
-  private pairAt() {
+  /** Where the map plays now: live (or the instant replay) on the samples' timeline, else ms. */
+  private nowT(): number {
+    return this.live() ? (this.rewind() ? this.rwT : this.playT) : this.sec() * 1000;
+  }
+
+  /** Seconds of the game the map plays now. */
+  private secNow(): number {
+    if (!this.live()) return this.sec();
+    const p = this.pairAt(this.nowT());
+    return p ? p.a.sec + Math.max(0, this.nowT() - p.a.t) / 1000 : 0;
+  }
+
+  /** The live sample playing at `at` and the one after it (on the samples' timeline). */
+  private pairAt(at: number) {
     const list = this.samples;
     if (!list.length) return undefined;
-    const at = this.playT;
     let i = list.length - 1;
     while (i > 0 && list[i]!.t > at) i--;
     return { at, a: list[i]!, b: list[i + 1] };
   }
 
-  private dotsNow(): Dot[] {
+  /** Everybody at `t` (ms on the timeline the map plays). */
+  private dotsAt(t: number): Dot[] {
     if (!this.live()) {
       const tr = this.track();
-      return tr ? trackAt(tr, this.sec()) : [];
+      return tr ? trackAt(tr, t / 1000) : [];
     }
-    const p = this.pairAt();
+    const p = this.pairAt(t);
     if (!p) return [];
     const { at, a, b } = p;
     if (!b) return a.dots;
     return between(a.dots, b.dots, Math.min(1, Math.max(0, (at - a.t) / Math.max(1, b.t - a.t))));
+  }
+
+  private dotsNow(): Dot[] {
+    return this.dotsAt(this.nowT());
   }
 
   /** Sends what this page saw of the live map since the last report (decision 350). */
@@ -1233,14 +1930,17 @@ export class LiveMap {
       : undefined;
   }
 
-  /** Projectiles in flight (mod 0.25.0, live only): those of the sample, flown on. */
+  /**
+   * Projectiles in flight (mod 0.25.0): those of the sample playing, flown on - live, and in a
+   * replay that keeps them (track v2, decision 419).
+   */
   private shotsNow(dots: readonly Dot[]): Shot[] {
-    if (!this.live()) return [];
-    const p = this.pairAt();
+    const at = this.nowT();
+    const p = this.live() ? this.pairAt(at) : trackShotsAt(this.track(), at);
     if (!p) return [];
     // a new sample plays: projectiles of the one before without a successor ended (decision 355)
     const prev = this.shotSample;
-    if (prev !== p.a) {
+    if (prev?.t !== p.a.t) {
       if (prev && p.a.t > prev.t && p.a.t - prev.t < 2000) {
         const before = shotsAt(prev.shots, dots, 0);
         const after = shotsAt(p.a.shots, dots, 0);
@@ -1248,15 +1948,72 @@ export class LiveMap {
           this.booms.push({ ...e, at: p.a.t });
       }
       this.shotSample = p.a;
-      this.booms = this.booms.filter((b) => p.at - b.at < 2000).slice(-40);
+      this.booms = this.booms.filter((b) => at - b.at < 2000 && b.at <= at).slice(-40);
     }
-    return shotsAt(p.a.shots, dots, Math.max(0, p.at - p.a.t) / 1000);
+    return shotsAt(p.a.shots, dots, Math.max(0, at - p.a.t) / 1000);
   }
 
   /** The explosions with their age in seconds. */
   private boomsNow(): { k: string; x: number; y: number; z: number; age: number }[] {
-    if (!this.live()) return [];
-    return this.booms.map((b) => ({ ...b, age: (this.playT - b.at) / 1000 }));
+    const at = this.nowT();
+    return this.booms.map((b) => ({ ...b, age: (at - b.at) / 1000 }));
+  }
+
+  /**
+   * Single shots of the frame (decision 414): counted by the mod (0.32.0) when a sample starts
+   * to play, else at UT's pace while the trigger is down; a replay's from its track (v2).
+   */
+  private beamsNow(dots: readonly Dot[]): { beam: Beam; age: number }[] {
+    const t = this.nowT();
+    if (!this.live()) return beamsAt(this.replayBeams, t);
+    const p = this.pairAt(t);
+    if (p && this.beamSample !== p.a) {
+      const prev = this.beamSample;
+      this.beamSample = p.a;
+      if (p.a.dots.some((d) => d.fired !== undefined))
+        this.beams.sample(p.a.dots, p.a.t, prev ? Math.min(1000, p.a.t - prev.t) : 250);
+    }
+    this.beams.frame(dots, t);
+    return this.beams.at(t);
+  }
+
+  /** The 2D transform (decision 421: zoomed around `pan`). */
+  private tf2d(w: number, h: number, g: MapGeometry) {
+    const tf = fit(g.box, w, h);
+    const s = tf.scale * this.zoom;
+    // the point of the map in the middle: the box's middle moved by the pan
+    const cx = (g.box.x0 + g.box.x1) / 2 + this.pan.x;
+    const cy = (g.box.y0 + g.box.y1) / 2 + this.pan.y;
+    return { scale: s, ox: w / 2 - cx * s, oy: h / 2 - cy * s };
+  }
+
+  /** A point of the 2D canvas on the map (Unreal units). */
+  private unproject2d(px: number, py: number): { x: number; y: number } {
+    const g = this.geo();
+    const box = this.stage()?.nativeElement;
+    if (!g || !box) return { x: 0, y: 0 };
+    const tf = this.tf2d(box.clientWidth, box.clientHeight, g);
+    return { x: (px - tf.ox) / tf.scale, y: (py - tf.oy) / tf.scale };
+  }
+
+  /** The player nearest to a point of the 2D canvas, '' none near. */
+  private nearest2d(px: number, py: number): string {
+    const p = this.unproject2d(px, py);
+    const g = this.geo();
+    const box = this.stage()?.nativeElement;
+    if (!g || !box) return '';
+    const tf = this.tf2d(box.clientWidth, box.clientHeight, g);
+    let best = '';
+    let bd = 24 / tf.scale;
+    for (const d of this.dotsNow()) {
+      if (d.monster) continue;
+      const dist = Math.hypot(d.x - p.x, d.y - p.y);
+      if (dist < bd) {
+        bd = dist;
+        best = d.key;
+      }
+    }
+    return best;
   }
 
   private draw(now: number, dt = 0): void {
@@ -1268,6 +2025,7 @@ export class LiveMap {
     const w = box.clientWidth;
     const h = box.clientHeight;
     if (!w || !h) return;
+    this.setCompact(w);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -1276,36 +2034,33 @@ export class LiveMap {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const c = (this.colors ??= this.readColors());
-    const tf = fit(g.box, w, h);
+    const tf = this.tf2d(w, h, g);
+    const dots = this.dotsNow();
+    if (dots.length && !this.hasDots()) this.hasDots.set(true);
+    // decision 421: the floors far above or below the one highlighted are dimmed
+    const focus = dots.find((d) => d.key === this.target());
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(this.floors(g, tf, w, h, dpr, c), 0, 0);
+    ctx.drawImage(this.floors(g, tf, w, h, dpr, c, focus?.z), 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const X = (x: number) => x * tf.scale + tf.ox;
     const Y = (y: number) => y * tf.scale + tf.oy;
-    const r = Math.max(4, Math.min(9, 40 * tf.scale));
+    const r = Math.max(4, Math.min(9 * Math.sqrt(this.zoom), 40 * tf.scale));
     this.drawItems(ctx, X, Y, tf.scale, c);
     this.drawMovers(ctx, g, X, Y, c);
-    const dots = this.dotsNow();
-    if (dots.length && !this.hasDots()) this.hasDots.set(true);
     // lower ones first: the one on the upper floor is drawn on top
     dots.sort((a, b) => a.z - b.z);
-    this.drawShots(ctx, dots, this.shotsNow(dots), X, Y, r, now, c);
+    this.drawTrails(ctx, dots, X, Y, r);
+    this.drawShots(ctx, dots, this.shotsNow(dots), this.beamsNow(dots), X, Y, r, now, c);
     this.fxFrame(dots, now);
     ctx.font = `600 11px ${c.font}`;
     ctx.textAlign = 'center';
-    const sideA = this.sides()[0]?.id;
+    const names: { x: number; y: number; w: number }[] = [];
     for (const d of dots) {
       const x = X(d.x);
       const y = Y(d.y);
       const lift = heightOf(g, d.z);
-      const col = d.monster
-        ? d.boss
-          ? c.boss
-          : c.monster
-        : d.side === null
-          ? c.none
-          : (this.palette()?.get(d.side) ?? (d.side === sideA ? c.a : c.b));
+      const col = this.colourOf(d);
       const rr = d.monster ? (d.boss ? r * 1.2 : r * 0.75) : r;
       if (!d.monster) {
         // view cone
@@ -1322,9 +2077,9 @@ export class LiveMap {
       ctx.arc(x, y, rr, 0, Math.PI * 2);
       ctx.fillStyle = col;
       ctx.fill();
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = d.key === this.target() ? 3 : 1.5;
       // a lighter rim the higher it stands (floors are tinted the same way)
-      ctx.globalAlpha = 0.25 + 0.6 * lift;
+      ctx.globalAlpha = d.key === this.target() ? 1 : 0.25 + 0.6 * lift;
       ctx.strokeStyle = c.text;
       ctx.stroke();
       ctx.globalAlpha = 1;
@@ -1333,37 +2088,80 @@ export class LiveMap {
         ctx.strokeStyle = c.ink;
         ctx.lineWidth = 3;
         const name = d.name.length > 14 ? `${d.name.slice(0, 13)}…` : d.name;
-        ctx.strokeText(name, x, y - rr - 5);
-        ctx.fillText(name, x, y - rr - 5);
+        // decision 421: a name that would cover another one goes below its dot
+        const tw = ctx.measureText(name).width;
+        let ny = y - rr - 5;
+        if (names.some((o) => Math.abs(o.x - x) < (o.w + tw) / 2 && Math.abs(o.y - ny) < 12))
+          ny = y + rr + 13;
+        names.push({ x, y: ny, w: tw });
+        ctx.strokeText(name, x, ny);
+        ctx.fillText(name, x, ny);
       }
     }
     this.drawFx(ctx, X, Y, r, now, c);
   }
 
+  /** Decision 421: where each player was in the last seconds, a fading trail. */
+  private drawTrails(
+    ctx: CanvasRenderingContext2D,
+    dots: readonly Dot[],
+    X: (x: number) => number,
+    Y: (y: number) => number,
+    r: number,
+  ): void {
+    const t = this.nowT();
+    const back = TRAIL_STEPS.map((k) => new Map(this.dotsAt(t - k).map((d) => [d.key, d])));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const d of dots) {
+      if (d.monster) continue;
+      let px = X(d.x);
+      let py = Y(d.y);
+      back.forEach((m, i) => {
+        const p = m.get(d.key);
+        if (!p || Math.hypot(p.x - d.x, p.y - d.y) > 2500) return;
+        const x = X(p.x);
+        const y = Y(p.y);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(x, y);
+        ctx.globalAlpha = 0.35 * (1 - i / TRAIL_STEPS.length);
+        ctx.strokeStyle = this.colourOf(d);
+        ctx.lineWidth = Math.max(1.5, r * 0.45);
+        ctx.stroke();
+        px = x;
+        py = y;
+      });
+    }
+    ctx.globalAlpha = 1;
+  }
+
   /**
    * Deaths and hits of the frame (decision 382): the new ones since the frame before. Hits come
-   * with the live samples that played since then, in a replay from the stored track.
+   * with the live samples that played since then, in a replay from the stored track. Decision
+   * 416: the hits are kept a few seconds for the director.
    */
   private fxFrame(dots: readonly Dot[], now: number) {
-    let t: number;
+    const t = this.nowT();
     const hits: { key: string; amount: number }[] = [];
     if (this.live()) {
-      t = this.playT;
       for (const s of this.samples) {
         if (s.t <= this.hitT || s.t > t) continue;
         for (const d of s.dots) if (d.dmg) hits.push({ key: d.key, amount: d.dmg });
       }
     } else {
-      t = this.sec() * 1000;
       // only while it plays on (a seek or a stop shows nothing new)
       if (t > this.hitT && t - this.hitT < 2000)
         hits.push(...trackHits(this.track()?.damage, this.hitT / 1000, t / 1000));
     }
+    if (t < this.hitT - 50) this.hitLog = [];
     this.hitT = t;
+    for (const h of hits) this.hitLog.push({ t, ...h });
+    while (this.hitLog.length && t - this.hitLog[0]!.t > DIRECTOR_HITS_MS) this.hitLog.shift();
     return this.fx.frame(dots, t, hits, now);
   }
 
-  /** 2D: a skull where one died (2.5 s), hits rising as numbers over the name (decision 382). */
+  /** 2D: a skull where one died (decision 421: 10 s), hits rising as numbers over the name. */
   private drawFx(
     ctx: CanvasRenderingContext2D,
     X: (x: number) => number,
@@ -1374,13 +2172,13 @@ export class LiveMap {
   ): void {
     for (const d of this.fx.deaths) {
       const age = now - d.born;
-      const a = fade(age, DEATH_MS, 0.35);
+      const a = fade(age, SKULL_MS, 0.2);
       if (a <= 0) continue;
-      // pops in, then floats up a little
+      // pops in, then floats up a little and stays
       const pop = Math.min(1, age / 140);
       const size = Math.max(18, r * 2.6) * (d.boss ? 1.25 : 1) * (0.6 + 0.4 * pop);
-      ctx.globalAlpha = a;
-      drawSkull(ctx, X(d.x), Y(d.y) - (age / DEATH_MS) * 6, size, c.text, c.ink);
+      ctx.globalAlpha = a * (age > DEATH_MS ? 0.6 : 1);
+      drawSkull(ctx, X(d.x), Y(d.y) - Math.min(1, age / DEATH_MS) * 6, size, c.text, c.ink);
     }
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
@@ -1406,7 +2204,7 @@ export class LiveMap {
   /** Where the lifts and doors are now: live, or in the replay (decision 351). */
   private moversNow(): Map<string, MoverPose> {
     return this.live()
-      ? moversAt(this.moverTrack, this.playT)
+      ? moversAt(this.moverTrack, this.nowT())
       : moversAt(this.replayMovers, this.sec() * 1000);
   }
 
@@ -1443,7 +2241,6 @@ export class LiveMap {
         ctx.globalAlpha = 1;
       }
   }
-
   /**
    * Shots (mod 0.25.0) in the look of each weapon (decision 355): beams in the weapon's colour
    * (shock thick and violet with a ring, sniper thin, minigun and enforcer tracers, pulse
@@ -1454,24 +2251,31 @@ export class LiveMap {
     ctx: CanvasRenderingContext2D,
     dots: readonly Dot[],
     shots: readonly Shot[],
+    beams: readonly { beam: Beam; age: number }[],
     X: (x: number) => number,
     Y: (y: number) => number,
     r: number,
     now: number,
     c: Colors,
   ): void {
-    const sideA = this.sides()[0]?.id;
-    const team = (d: Dot | undefined) =>
-      !d
-        ? c.monster
-        : d.side === null
-          ? c.none
-          : (this.palette()?.get(d.side) ?? (d.side === sideA ? c.a : c.b));
+    const team = (d: Dot | undefined) => (!d ? c.monster : this.colourOf(d));
     ctx.lineCap = 'round';
-    const flicker = 0.55 + 0.45 * Math.abs(Math.sin(now / 37));
-    for (const d of dots) {
-      if (!d.firing || !d.hit) continue;
-      const w = d.weapon ?? '';
+    // steady beams of the dots (minigun, enforcer, pulse), single shots fading (decision 414)
+    const lines = [
+      ...dots
+        .filter((d) => d.firing && d.hit && !singleShot(d.weapon))
+        .map((d) => ({ x: d.x, y: d.y, hit: d.hit!, w: d.weapon ?? '', life: -1 })),
+      ...beams.map(({ beam: b, age }) => ({
+        x: b.from.x,
+        y: b.from.y,
+        hit: b.to,
+        w: b.w,
+        life: 1 - age,
+      })),
+    ];
+    for (const d of lines) {
+      const flicker = d.life >= 0 ? d.life : 0.55 + 0.45 * Math.abs(Math.sin(now / 37));
+      const w = d.w;
       const st = BEAM_STYLE[w] ?? BEAM_PLAIN;
       const col = FX_COLOUR[w] ?? FX_COLOUR['o']!;
       const x0 = X(d.x);
@@ -1562,44 +2366,419 @@ export class LiveMap {
     ctx.globalAlpha = 1;
   }
 
+  private setCompact(w: number): void {
+    const small = w < COMPACT_PX;
+    if (small !== this.compact()) this.compact.set(small);
+  }
+
   private draw3d(now: number, dt: number): void {
     const box = this.stage()?.nativeElement;
     if (!this.l3 || !box) return;
+    this.setCompact(box.clientWidth);
     this.l3.resize(box.clientWidth, box.clientHeight);
     const dots = this.dotsNow();
     if (dots.length && !this.hasDots()) this.hasDots.set(true);
     this.l3.setMovers(this.moversNow());
     const items = this.itemStatesNow();
     this.l3.setItemStates(items.states, items.t);
+    this.l3.setPowerups(this.powerupsNow(now));
     const shots = this.shotsNow(dots);
+    const beams = this.beamsNow(dots);
     const ev = this.fxFrame(dots, now);
     for (const d of ev.deaths) this.l3.death(d.x, d.y, d.z, d.monster, d.boss);
     for (const h of ev.hits) this.l3.hit(h.x, h.y, h.z, h.amount, h.lean, now);
-    this.l3.render(dots, now, dt, shots, this.boomsNow());
-    if (now - this.peopleAt > 500) {
-      this.peopleAt = now;
-      const list = dots
-        .filter((d) => !d.monster)
-        .map((d) => ({ value: d.key, text: d.name }))
-        .sort((a, b) => a.text.localeCompare(b.text));
-      const prev = this.people();
-      if (list.length !== prev.length || list.some((o, i) => o.value !== prev[i]?.value))
-        this.people.set(list);
-      const follow = this.l3.following;
-      if (this.cam() === 'auto' && follow !== this.target()) this.target.set(follow);
-      const d = dots.find((x) => x.key === follow && !x.monster);
-      const sideA = this.sides()[0]?.id;
-      const fw = d
-        ? {
-            name: d.name,
-            side: d.side === null ? '' : d.side === sideA ? 'a' : 'b',
-            weapon: d.weapon ? (WEAPON_CODES.includes(d.weapon) ? d.weapon : 'o') : '',
+    this.l3.render(dots, now, dt, shots, this.boomsNow(), beams);
+    this.labelsFrame(dots, now);
+    this.drawMini(dots);
+  }
+
+  /** Each player's powerups now (decision 420): live from the state, a replay from track v2. */
+  private powerupsNow(now: number): Map<string, number> {
+    const out = new Map<string, number>();
+    const byName = new Map([...this.seen].map(([k, p]) => [p.name.toLowerCase(), k]));
+    if (this.live()) {
+      for (const p of this.stateNow(now)?.players ?? []) {
+        const k = byName.get(p.name.toLowerCase());
+        if (k && p.alive && p.powerups) out.set(k, p.powerups);
+      }
+      return out;
+    }
+    const tr = this.track();
+    if (!tr?.vitals) return out;
+    for (const i of Object.keys(tr.players)) {
+      const v = trackVitals(tr, Number(i), this.sec());
+      if (v?.powerups) out.set(`p${i}`, v.powerups);
+    }
+    return out;
+  }
+
+  /**
+   * The names over the figures (decision 414) with health bars, what the bots are up to and
+   * their traits (decision 420); Neuro Brawl names only the nearest few and the one followed.
+   */
+  private labelsFrame(dots: readonly Dot[], now: number): void {
+    const l3 = this.l3;
+    const layer = this.labels;
+    if (!l3 || !layer) return;
+    if (!this.opts().names) return layer.update([]);
+    const state = this.live() ? this.stateNow(now) : null;
+    const byName = new Map(state?.players.map((p) => [p.name.toLowerCase(), p]) ?? []);
+    const tr = this.live() ? null : this.track();
+    const thoughts = this.opts().thoughts ? this.thoughtMap : null;
+    const list: LabelSpec[] = [];
+    for (const d of dots) {
+      if ((d.monster && !d.boss) || (this.cam() === 'ego' && d.key === this.target())) continue;
+      const head = d.monster ? (d.boss ? 150 : 90) : 62;
+      const at = l3.project(d.x, d.y, d.z + head);
+      if (!at) continue;
+      list.push({
+        key: d.key,
+        name: d.name,
+        colour: this.colourOf(d),
+        x: at.x,
+        y: at.y,
+        far: at.dist > FAR_LABEL,
+        hidden: false,
+        me: d.key === this.target(),
+        ...this.healthOf(d, byName, tr),
+        ...(thoughts && !d.monster && thoughts.get(d.name.toLowerCase())
+          ? {
+              thought: this.i18n.t(`lmap.ths.${thoughts.get(d.name.toLowerCase())!.state}`),
+              thoughtKind: thoughts.get(d.name.toLowerCase())!.state,
+            }
+          : {}),
+        traits: this.traitsOf(d.name, byName),
+      });
+    }
+    // Neuro Brawl: the nearest five and the one followed with their names
+    if (this.ffa()) {
+      const order = [...list].sort((a, b) => this.distOf(a, dots) - this.distOf(b, dots));
+      const named = new Set(order.slice(0, BRAWL_NAMES).map((l) => l.key));
+      for (const l of list) if (!named.has(l.key) && !l.me) l.far = true;
+    }
+    // the one followed and a few near ones: dimmed when a wall is between them and the camera
+    for (const l of list.filter((x) => !x.far).slice(0, 8)) {
+      const d = dots.find((x) => x.key === l.key)!;
+      l.hidden = l3.hidden(d.x, d.y, d.z + 40);
+    }
+    layer.update(list);
+  }
+
+  private distOf(l: LabelSpec, dots: readonly Dot[]): number {
+    const d = dots.find((x) => x.key === l.key);
+    const v = this.l3?.camView;
+    return d && v ? Math.hypot(d.x - v.x, d.y - v.y) : Infinity;
+  }
+
+  /** Health of a figure for its bar: live from the state, a replay from track v2, a boss's own. */
+  private healthOf(
+    d: Dot,
+    byName: Map<string, LivePlayer>,
+    tr: StoredTrack | null,
+  ): { hp?: number; hpColour?: string } {
+    let hp: number | undefined;
+    if (d.monster) hp = this.bossHealth(d);
+    else if (tr) {
+      const v = trackVitals(tr, Number(d.key.slice(1)), this.sec());
+      hp = v ? v.health / 100 : undefined;
+    } else {
+      const p = byName.get(d.name.toLowerCase());
+      hp = p ? p.health / 100 : undefined;
+    }
+    if (hp === undefined) return {};
+    return { hp: Math.min(1, hp), hpColour: hpColor(Math.round(hp * 100)) };
+  }
+
+  /** Decision 420: a boss's health against the most it was seen with (monsters send no maximum). */
+  private bossMax = new Map<string, number>();
+  private bossHealth(d: Dot): number | undefined {
+    if (d.health === undefined) return undefined;
+    const max = Math.max(this.bossMax.get(d.key) ?? 0, d.health);
+    this.bossMax.set(d.key, max);
+    return max > 0 ? Math.max(0, d.health) / max : undefined;
+  }
+
+  /** The traits playing for a player (decision 420): live from the state, a replay its feed. */
+  private traitsOf(name: string, byName: Map<string, LivePlayer>): string[] | undefined {
+    const codes = this.live()
+      ? byName.get(name.toLowerCase())?.traits
+      : this.traitMap.get(name.toLowerCase());
+    if (!codes?.length) return undefined;
+    return codes.map((code) => {
+      const def = traitByMod(code);
+      return def ? this.i18n.t(`udt.trait.${def.code}`) : code;
+    });
+  }
+
+  /** What each bot is up to and the replay's traits, refreshed with the HUD. */
+  private thoughtMap = new Map<string, { state: string; target: string }>();
+  private traitMap = new Map<string, string[]>();
+
+  /**
+   * The HUD (decision 415/416), a few times a second: standing, last kills, announcement, the
+   * director's pick and its reason, the killcam, whom to follow, the one followed.
+   */
+  private hud(now: number): void {
+    const t = this.nowT();
+    const clock = this.feedClock();
+    const seen = clock.upTo(t);
+    this.thoughtMap = thoughtsAt(seen);
+    if (!this.live()) this.traitMap = traitsAt(clock.entries, t);
+    // the standing
+    this.score.set(this.scoreAt(seen));
+    // the last kills
+    const kills = recentKills(seen, t, this.compact() ? 1 : 4).map((x) => ({
+      key: `${x.t}|${x.e.killer}|${x.e.victim}`,
+      killer: x.e.killer,
+      victim: x.e.victim,
+      weapon: x.e.weapon,
+      hs: x.e.headshot,
+      suicide: x.e.suicide,
+      out: x.e.kind === 'out' ? (x.e.place ?? 0) : 0,
+      kColour: this.colourOfSide(x.e.killerSide),
+      vColour: this.colourOfSide(x.e.victimSide),
+    }));
+    if (
+      kills.map((k) => k.key).join() !==
+      this.kills()
+        .map((k) => k.key)
+        .join()
+    )
+      this.kills.set(kills);
+    // UT's announcements, Monster Hunt's objectives
+    const obj = this.objectiveTimes();
+    const call = callAt(seen, t, obj.at, obj.of);
+    if (call?.key !== this.call()?.key) {
+      this.callGo.set(false);
+      this.call.set(call);
+      if (call) setTimeout(() => this.callGo.set(true));
+    }
+    this.people(now);
+  }
+
+  /** Monster Hunt: when each objective was done on the map's timeline, and how many there are. */
+  private objectiveTimes(): { at: number[]; of: number } {
+    const list = this.live()
+      ? (this.liveState()?.objectives ?? [])
+      : (this.replay()?.objectives ?? []);
+    const secs = list.map((o) => o.at).filter((x): x is number => x !== undefined);
+    if (!this.live()) return { at: secs.map((s) => s * 1000), of: list.length };
+    // live: the seconds of the run on the samples' timeline
+    const p = this.pairAt(this.nowT());
+    return {
+      at: p ? secs.map((s) => p.a.t + (s - p.a.sec) * 1000) : [],
+      of: list.length,
+    };
+  }
+
+  /** The standing over the picture (decision 415), as the game counts it at that moment. */
+  private scoreAt(seen: readonly { t: number; e: FeedEntry }[]): ScoreView | null {
+    const sec = this.secNow();
+    const clock: ScorePart = { kind: 'clock', name: '', value: this.clock(sec) };
+    if (this.race()) {
+      const side = this.sides().find((s) => seen.some((x) => x.e.killerSide === s.id));
+      const done = this.objectiveTimes().at.filter((a) => a <= this.nowT()).length;
+      const of = this.objectiveTimes().of;
+      const parts: ScorePart[] = [clock];
+      if (of)
+        parts.push({ kind: 'pl', name: this.i18n.t('lmap.sc.objectives'), value: `${done}/${of}` });
+      if (side)
+        parts.push({
+          kind: 'pl',
+          name: this.i18n.t('lmap.sc.deaths'),
+          value: String(deathsOf(seen, side.id)),
+        });
+      const alive = this.live()
+        ? this.liveState()?.monsters?.alive
+        : this.replay()
+            ?.samples.filter((r) => r[0]! <= sec)
+            .at(-1)?.[3];
+      if (alive !== undefined)
+        parts.push({ kind: 'pl', name: this.i18n.t('lmap.sc.monsters'), value: String(alive) });
+      return { parts };
+    }
+    if (this.ffa()) {
+      const kills = killsByName(seen);
+      const sideOf = new Map(
+        [...this.seen.values()].map((p) => [p.name.toLowerCase(), p.side] as const),
+      );
+      const top = [...kills]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, this.compact() ? 2 : 3)
+        .map(([n, k], i) => {
+          const name = [...this.seen.values()].find((p) => p.name.toLowerCase() === n)?.name ?? n;
+          return {
+            kind: 'pl' as const,
+            name: `${i + 1}. ${name}`,
+            value: String(k),
+            colour: this.colourOfSide(sideOf.get(n)),
+          };
+        });
+      const parts: ScorePart[] = [...top];
+      if (this.lms()) {
+        const left = Math.max(0, this.sides().length - outCount(seen));
+        parts.push({ kind: 'pl', name: this.i18n.t('lmap.sc.left'), value: String(left) });
+      }
+      parts.push(clock);
+      return { parts };
+    }
+    const [a, b] = this.sides();
+    if (!a || !b) return null;
+    return {
+      parts: [
+        {
+          kind: 'side',
+          name: a.name,
+          value: String(sideScore(seen, a.id)),
+          colour: this.colourOfSide(a.id),
+        },
+        clock,
+        {
+          kind: 'side',
+          name: b.name,
+          value: String(sideScore(seen, b.id)),
+          colour: this.colourOfSide(b.id),
+        },
+      ],
+    };
+  }
+
+  /**
+   * Whom to follow (decision 416): everybody of the game by side; the auto camera's pick and its
+   * reason; the killcam; what the one followed holds and is up to.
+   */
+  private people(now: number): void {
+    const dots = this.dotsNow();
+    const alive = new Set(dots.map((d) => d.key));
+    const groups = new Map<string, RosterEntry[]>();
+    for (const [key, p] of this.seen) {
+      const g = this.ffa() ? '' : (p.side ?? '');
+      const list = groups.get(g) ?? [];
+      list.push({ key, name: p.name, alive: alive.has(key), colour: this.colourOfSide(p.side) });
+      groups.set(g, list);
+    }
+    const order = this.sides().map((s) => s.id);
+    const roster = [...groups]
+      .sort((a, b) => ((order.indexOf(a[0]) + 99) % 100) - ((order.indexOf(b[0]) + 99) % 100))
+      .map(([, l]) => l.sort((x, y) => x.name.localeCompare(y.name)));
+    const sig = (r: RosterEntry[][]) =>
+      r.map((g) => g.map((p) => `${p.key}${p.alive ? 1 : 0}`).join()).join('|');
+    if (sig(roster) !== sig(this.roster())) this.roster.set(roster);
+    if (!this.l3 || this.view() !== '3d') return;
+    const t = this.nowT();
+    // killcam: the one followed died a moment ago - the camera looks at the killer
+    const target = this.target();
+    let kc: { killer: string; weapon: string; colour: string } | null = null;
+    let focus = '';
+    if (target && !alive.has(target) && this.cam() !== 'over' && this.cam() !== 'free') {
+      const name = this.seen.get(target)?.name.toLowerCase();
+      const kill = this.feedClock()
+        .upTo(t)
+        .filter((x) => x.e.victim.toLowerCase() === name && (x.e.kind ?? 'kill') === 'kill')
+        .at(-1);
+      if (kill && t - kill.t < KILLCAM_MS && !kill.e.suicide) {
+        const killer = [...this.seen].find(
+          ([, p]) => p.name.toLowerCase() === kill.e.killer.toLowerCase(),
+        );
+        kc = {
+          killer: kill.e.killer,
+          weapon: kill.e.weapon,
+          colour: this.colourOfSide(kill.e.killerSide),
+        };
+        if (killer && alive.has(killer[0])) focus = killer[0];
+      }
+    }
+    if (JSON.stringify(kc) !== JSON.stringify(this.killcam())) this.killcam.set(kc);
+    // the auto camera: the director picks, holds a while, leaves the dead at once
+    if (this.cam() === 'auto') {
+      if (kc && focus) {
+        this.target.set(focus);
+        this.autoAt = now;
+        this.l3.setCamera('auto', focus);
+      } else if (now - this.autoAt > AUTO_HOLD_MS || !alive.has(target)) {
+        const kills = new Map<string, number>();
+        for (const x of this.feedClock().upTo(t))
+          if (t - x.t < STREAK_MS && (x.e.kind ?? 'kill') === 'kill' && !x.e.suicide)
+            kills.set(x.e.killer.toLowerCase(), (kills.get(x.e.killer.toLowerCase()) ?? 0) + 1);
+        const amps = new Set(
+          [...this.powerupsNow(now)].filter(([, b]) => b & PU_AMP).map(([k]) => k),
+        );
+        const pick = direct(dots, target, { hits: this.hitLog, kills, amps });
+        if (pick) {
+          if (pick.key !== target) {
+            this.target.set(pick.key);
+            this.l3.setCamera('auto', pick.key);
           }
-        : null;
-      const before = this.followed();
-      if (JSON.stringify(fw) !== JSON.stringify(before)) this.followed.set(fw);
-      const v = d && this.live() ? this.vitalsOf(d.name, now) : null;
-      if (JSON.stringify(v) !== JSON.stringify(this.vitals())) this.vitals.set(v);
+          this.autoAt = now;
+          if (pick.reason !== this.reason()) this.reason.set(pick.reason);
+        }
+      }
+      this.l3.focus = '';
+    } else this.l3.focus = this.cam() === 'follow' || this.cam() === 'ego' ? focus : '';
+    // the one followed: name, weapon, what it is up to, its vitals
+    const key = this.target();
+    const d = dots.find((x) => x.key === key && !x.monster);
+    const p = this.seen.get(key);
+    const th = p ? this.thoughtMap.get(p.name.toLowerCase()) : undefined;
+    const tgt = th?.target ? [...this.seen.values()].find((x) => x.name === th.target) : undefined;
+    const fw: Followed | null = p
+      ? {
+          name: p.name,
+          colour: this.colourOfSide(p.side),
+          weapon: d?.weapon ? (WEAPON_CODES.includes(d.weapon) ? d.weapon : 'o') : '',
+          thought: d ? (th?.state ?? '') : 'dead',
+          target: d ? (th?.target ?? '') : '',
+          targetColour: tgt ? this.colourOfSide(tgt.side) : '',
+        }
+      : null;
+    if (JSON.stringify(fw) !== JSON.stringify(this.followed())) this.followed.set(fw);
+    const v = p && d ? this.vitalsOf(p.name, now) : null;
+    if (JSON.stringify(v) !== JSON.stringify(this.vitals())) this.vitals.set(v);
+  }
+
+  /** Decision 420: the map from above in a corner, the players and the camera's view. */
+  private drawMini(dots: readonly Dot[]): void {
+    const canvas = this.miniCv()?.nativeElement;
+    const g = this.geo();
+    if (!canvas || !g || !this.l3) return;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const c = (this.colors ??= this.readColors());
+    const tf = fit(g.box, w, h);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(this.floors(g, tf, w, h, dpr, c, undefined, 'mini'), 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const X = (x: number) => x * tf.scale + tf.ox;
+    const Y = (y: number) => y * tf.scale + tf.oy;
+    const v = this.l3.camView;
+    ctx.beginPath();
+    ctx.moveTo(X(v.x), Y(v.y));
+    ctx.arc(X(v.x), Y(v.y), 34, v.angle - 0.6, v.angle + 0.6);
+    ctx.closePath();
+    ctx.fillStyle = c.mover;
+    ctx.globalAlpha = 0.22;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    for (const d of dots) {
+      const me = d.key === this.target();
+      ctx.beginPath();
+      ctx.arc(X(d.x), Y(d.y), d.monster ? (d.boss ? 4 : 2) : me ? 4 : 3, 0, Math.PI * 2);
+      ctx.fillStyle = this.colourOf(d);
+      ctx.fill();
+      if (me) {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = c.text;
+        ctx.stroke();
+      }
     }
   }
 
@@ -1607,7 +2786,7 @@ export class LiveMap {
   private itemStatesNow(): { states: ItemStates | null; t: number } {
     if (this.live())
       return this.liveItems.known
-        ? { states: this.liveItems.at(this.playT), t: this.playT }
+        ? { states: this.liveItems.at(this.nowT()), t: this.nowT() }
         : { states: null, t: 0 };
     const t = this.sec() * 1000;
     return { states: this.replayItems.length ? itemsAt(this.replayItems, t) : null, t };
@@ -1637,8 +2816,10 @@ export class LiveMap {
       const x = X(it.x);
       const y = Y(it.y);
       ctx.fillStyle = it.power ? c.power : c.item;
-      ctx.globalAlpha = away > 0 ? 0.2 : it.power ? 0.95 : 0.55;
-      ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      ctx.strokeStyle = it.power ? c.power : c.item;
+      ctx.globalAlpha = away > 0 ? 0.2 : it.power ? 0.95 : 0.7;
+      // decision 421: a sign per kind - weapon, health, armour, a power item's letter
+      drawItemSign(ctx, it.kind, x, y, s, c);
       if (it.power && away === 0) {
         ctx.strokeStyle = c.power;
         ctx.lineWidth = 1;
@@ -1692,9 +2873,14 @@ export class LiveMap {
     h: number,
     dpr: number,
     c: Colors,
+    focusZ?: number,
+    slot: 'map' | 'mini' = 'map',
   ): HTMLCanvasElement {
-    const key = `${w}x${h}@${dpr}`;
-    if (this.floorsCache?.key === key) return this.floorsCache.canvas;
+    // decision 421: floors far above or below the one highlighted are dimmed
+    const near = focusZ === undefined ? '' : String(Math.round(focusZ / 64));
+    const key = `${w}x${h}@${dpr}|${Math.round(tf.scale * 1e4)}|${Math.round(tf.ox)}|${Math.round(tf.oy)}|${near}`;
+    const cache = slot === 'mini' ? this.miniCache : this.floorsCache;
+    if (cache?.key === key) return cache.canvas;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -1703,6 +2889,7 @@ export class LiveMap {
     for (const f of g.floors) {
       const t = heightOf(g, f.z);
       const rgb = c.bgLow.map((v, k) => Math.round(v + (c.bgHigh[k]! - v) * t));
+      ctx.globalAlpha = focusZ !== undefined && Math.abs(f.z - focusZ) > FLOOR_NEAR ? 0.35 : 1;
       ctx.fillStyle = `rgb(${rgb.join(',')})`;
       ctx.beginPath();
       for (let k = 0; k < f.pts.length; k += 2) {
@@ -1734,7 +2921,8 @@ export class LiveMap {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    this.floorsCache = { key, canvas };
+    if (slot === 'mini') this.miniCache = { key, canvas };
+    else this.floorsCache = { key, canvas };
     return canvas;
   }
 
@@ -1764,7 +2952,6 @@ export class LiveMap {
     };
   }
 }
-
 /** UT's respawn times of the power items (seconds), for their ring when the start was missed. */
 const RESPAWN_GUESS: Record<string, number> = {
   amp: 120,
@@ -1865,3 +3052,65 @@ function drawSkull(
   ctx.stroke();
   ctx.restore();
 }
+
+/**
+ * The sign of an item on the 2D map (decision 421): a weapon a diamond, health a cross, armour
+ * a shield, ammo a small dot, power items their letter in a square.
+ */
+function drawItemSign(
+  ctx: CanvasRenderingContext2D,
+  kind: string,
+  x: number,
+  y: number,
+  s: number,
+  c: Colors,
+): void {
+  const letter = POWER_LETTER[kind];
+  if (letter) {
+    ctx.fillRect(x - s * 0.75, y - s * 0.75, s * 1.5, s * 1.5);
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = c.ink;
+    ctx.font = `800 ${Math.max(7, s * 1.3)}px ${c.display}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letter, x, y + 0.5);
+    ctx.restore();
+    return;
+  }
+  ctx.beginPath();
+  if (kind === 'weapon') {
+    ctx.moveTo(x, y - s * 0.8);
+    ctx.lineTo(x + s * 0.8, y);
+    ctx.lineTo(x, y + s * 0.8);
+    ctx.lineTo(x - s * 0.8, y);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'health') {
+    const a = s * 0.25;
+    const b = s * 0.75;
+    ctx.fillRect(x - a, y - b, a * 2, b * 2);
+    ctx.fillRect(x - b, y - a, b * 2, a * 2);
+  } else if (kind === 'armor' || kind === 'pads') {
+    ctx.moveTo(x - s * 0.7, y - s * 0.6);
+    ctx.lineTo(x + s * 0.7, y - s * 0.6);
+    ctx.lineTo(x + s * 0.6, y + s * 0.1);
+    ctx.lineTo(x, y + s * 0.8);
+    ctx.lineTo(x - s * 0.6, y + s * 0.1);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.arc(x, y, s * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** The letters of the power items on the 2D map (amp, belt, keg, armour, redeemer, invisible). */
+const POWER_LETTER: Record<string, string> = {
+  amp: 'A',
+  belt: 'G',
+  keg: 'K',
+  armor: 'R',
+  redeemer: 'X',
+  invis: 'I',
+};

@@ -20,6 +20,7 @@ import {
 } from 'three';
 import { toThree } from './live-3d-geometry';
 import type { Dot, Shot } from './live-map';
+import { singleShot, type Beam } from './live-beams';
 
 /**
  * Shots of the live map with the look of UT's weapons (decision 355), instead of one beam and
@@ -254,13 +255,18 @@ export class Effects3D {
     this.discs = new Pool(scene, lit(this.disc), 24);
   }
 
-  /** A frame: beams of the firing dots, the projectiles, the explosions (`age` s each). */
+  /**
+   * A frame: the steady beams of the firing dots (minigun, enforcer, pulse), single shots
+   * (decision 414: shock and sniper rifle, `age` 0..1 of their life), the projectiles, the
+   * explosions (`age` s each).
+   */
   frame(
     dots: readonly Dot[],
     shots: readonly Shot[],
     booms: readonly { k: string; x: number; y: number; z: number; age: number }[],
     now: number,
     dt: number,
+    beams: readonly { beam: Beam; age: number }[] = [],
   ): void {
     const pools = [
       this.glows,
@@ -272,7 +278,11 @@ export class Effects3D {
       this.discs,
     ];
     for (const p of pools) p.begin();
-    for (const d of dots) if (d.firing && d.hit && !d.monster) this.beam(d, now);
+    for (const d of dots)
+      if (d.firing && d.hit && !d.monster && !singleShot(d.weapon))
+        this.beam(d.x, d.y, d.z, d.hit, d.weapon ?? '', now, 1);
+    for (const { beam: b, age } of beams)
+      this.beam(b.from.x, b.from.y, b.from.z, b.to, b.w, now, 1 - age);
     const puff = now - this.lastPuff > 45;
     if (puff) this.lastPuff = now;
     for (const p of shots) this.projectile(p, now, puff);
@@ -306,14 +316,24 @@ export class Effects3D {
     mat.opacity = opacity;
   }
 
-  private beam(d: Dot, now: number): void {
-    const hit = d.hit!;
-    const w = d.weapon ?? '';
+  /**
+   * A beam from the eyes of one standing at x, y, z to `hit`; `life` 1 new, fading to 0 (single
+   * shots, decision 414: no flicker, they fade out).
+   */
+  private beam(
+    x: number,
+    y: number,
+    z: number,
+    hit: { x: number; y: number; z: number },
+    w: string,
+    now: number,
+    life: number,
+  ): void {
     const st = BEAM_STYLE[w] ?? BEAM_PLAIN;
     const colour = FX_COLOUR[w] ?? FX_COLOUR['o']!;
-    const from = new Vector3(...toThree(d.x, d.y, d.z + EYE));
+    const from = new Vector3(...toThree(x, y, z + EYE));
     const to = new Vector3(...toThree(hit.x, hit.y, hit.z));
-    const flicker = 0.55 + 0.45 * Math.abs(Math.sin(now / 37));
+    const flicker = singleShot(w) ? life : 0.55 + 0.45 * Math.abs(Math.sin(now / 37));
     if (st.zig) {
       // the pulse gun's beam: a jagged line, new every frame
       const n = 10;
@@ -357,10 +377,10 @@ export class Effects3D {
       const r = this.rings.take();
       if (r) {
         r.position.copy(to);
-        const s = 40 + ((now / 4) % 40);
+        const s = singleShot(w) ? 30 + 50 * (1 - life) : 40 + ((now / 4) % 40);
         r.scale.set(s, s, 1);
         r.material.color.setHex(colour);
-        r.material.opacity = 0.8;
+        r.material.opacity = 0.8 * flicker;
       }
     }
   }
