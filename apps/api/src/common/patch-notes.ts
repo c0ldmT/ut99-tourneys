@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 422,
+    date: '2026-12-02',
+    en: {
+      title: 'Cups on several servers end again',
+      items: [
+        'A cup whose last matches ran on an extra server could stay open after the final - no champion, still shown as live. The servers now keep every result in step, and the cup ends with its champion.',
+      ],
+    },
+    de: {
+      title: 'Cups auf mehreren Servern enden wieder',
+      items: [
+        'Ein Cup, dessen letzte Matches auf einem Zusatzserver liefen, konnte nach dem Finale offen bleiben - ohne Sieger und weiter als live angezeigt. Die Server bleiben jetzt bei jedem Ergebnis auf demselben Stand, und der Cup endet mit seinem Sieger.',
+      ],
+    },
+  },
+  {
     id: 421,
     date: '2026-12-02',
     mod: '0.32.0',
