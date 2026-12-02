@@ -271,6 +271,20 @@ describe('live map (experimental, decision 341)', () => {
     expect(hits.length).toBeGreaterThan(0);
     const rows = tr.damage as number[][];
     expect(rows.reduce((k, r) => k + (r.length - 1) / 2, 0)).toBe(hits.length);
+    // track v2 (decision 419): pose per sample, weapons held, health and armour from the live
+    // state, single shots (mod 0.32.0) and projectiles
+    expect(tr.v).toBe(2);
+    expect((tr.pose as number[][]).length).toBe(n);
+    expect((tr.weapons as unknown[][]).length).toBeGreaterThan(0);
+    expect((tr.vitals as unknown[][]).length).toBeGreaterThan(0);
+    const fired = seen
+      .filter((x) => x.matchId === match)
+      .flatMap((x) => x.pawns.map((p) => p.fired ?? 0))
+      .reduce((a, b) => a + b, 0);
+    expect(fired).toBeGreaterThan(0);
+    expect((tr.shots as unknown[][]).length).toBeLessThanOrEqual(fired);
+    expect((tr.shots as unknown[][]).length).toBeGreaterThan(0);
+    expect((tr.proj as unknown[][]).length).toBeGreaterThan(0);
     // a late sample does not start a new, short track over the stored one
     const late = { ...seen.filter((x) => x.matchId === match).at(-1)!, sec: 9999 };
     env.clock.advance(60_000);

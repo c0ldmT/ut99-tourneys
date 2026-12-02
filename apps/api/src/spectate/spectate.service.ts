@@ -3,7 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { monitorEventLoopDelay, type IntervalHistogram } from 'node:perf_hooks';
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { LevelPreviewSchema, type PosSample } from '@tourney/protocol';
+import { LevelPreviewSchema, type LiveState, type PosSample } from '@tourney/protocol';
 import { AgentConnections } from '../agents/connections.js';
 import { LOGGER, type ApiLogger } from '../common/logger.js';
 import { notFound } from '../common/http.js';
@@ -48,8 +48,22 @@ interface Track {
   players: Record<number, { name: string; side: string | null; bot: boolean }>;
   /** [sec, i, x, y, z, yaw, i, x, …] */
   samples: number[][];
-  /** [sec, [id, boss, x, y, z], …] */
-  monsters: [number, ...[string, number, number, number, number][]][];
+  /** [sec, [id, boss, x, y, z, yaw, health, look], …] (v1: up to z) */
+  monsters: [number, ...MonsterRow[]][];
+  /** Track v2 (decision 419): per sample row [i, pitch, flags, …]. */
+  pose: number[][];
+  /** Track v2: the weapon held when it changes, [sec, i, letter]; the last one per slot. */
+  weapons: [number, number, string][];
+  lastWeapon: Map<number, string>;
+  /** Track v2: health, armour, powerups when they change, [sec, i, h, a, p]; the last per slot. */
+  vitals: [number, number, number, number, number][];
+  lastVitals: Map<number, string>;
+  /** Track v2 (mod 0.32.0): single shots, [sec, i, letter, hit x, y, z]. */
+  shots: [number, number, string, number, number, number][];
+  /** Track v2: the projectiles of each sample, [sec, [k, i, x, y, z, vx, vy, vz], …]. */
+  proj: [number, ...ProjRow[]][];
+  /** Track v2: how the monster classes looked (decision 354), by class and look. */
+  looks: Map<string, NonNullable<PosSample['monsterLooks']>[number]>;
   /** Lifts and doors (decision 351): [sec, [id, x, y, z, pitch, yaw, roll], …] when they moved. */
   movers: [number, ...MoverRow[]][];
   lastMovSec: number;
@@ -68,11 +82,21 @@ interface Track {
 
 type ItemRow = [number, number, number, number, number];
 
+type MonsterRow = [string, number, number, number, number, number?, number?, number?];
+type ProjRow = [string, number, number, number, number, number, number, number];
+
 type MoverRow = [string, number, number, number, number, number, number];
 
-/** A stored track as the replay endpoint gives it. */
+/**
+ * A stored track as the replay endpoint gives it. Version 2 (decision 419) adds, each only when
+ * there is something in it, what a replay needs to look like the live map: the view's pitch and
+ * the flags per sample (`pose`, by the row of `samples`), the weapon held, health/armour/powerups,
+ * single shots (mod 0.32.0), projectiles, the monsters' view, health and look, and the monster
+ * classes' looks. Readers of v1 tracks keep working (the fields are new; the monster rows only
+ * grew at their end).
+ */
 export interface StoredTrack {
-  v: 1;
+  v: 1 | 2;
   matchId: string;
   game: number;
   run: number;
@@ -87,6 +111,12 @@ export interface StoredTrack {
   damage?: number[][];
   /** Decision 388: items away and back (mod 0.30.0; tracks before have none). */
   items?: ItemRow[];
+  pose?: number[][];
+  weapons?: [number, number, string][];
+  vitals?: [number, number, number, number, number][];
+  shots?: [number, number, string, number, number, number][];
+  proj?: [number, ...ProjRow[]][];
+  monsterLooks?: NonNullable<PosSample['monsterLooks']>;
 }
 
 /** Event loop readings kept for the diagnostics (one a second). */
@@ -294,6 +324,14 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
         players: {},
         samples: [],
         monsters: [],
+        pose: [],
+        weapons: [],
+        lastWeapon: new Map(),
+        vitals: [],
+        lastVitals: new Map(),
+        shots: [],
+        proj: [],
+        looks: new Map(),
         movers: [],
         damage: [],
         lastMovSec: -Infinity,
@@ -307,12 +345,38 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     if (s.pawns.length && s.sec >= tr.lastSec + TRACK_STEP_SEC && tr.samples.length < TRACK_MAX) {
       tr.lastSec = s.sec;
       const row = [s.sec];
+      const pose: number[] = [];
       for (const p of s.pawns) {
         tr.players[p.i] = { name: p.name, side: p.side, bot: p.bot };
         row.push(p.i, p.x, p.y, p.z, p.yaw);
+        pose.push(p.i, p.pitch, p.flags);
       }
       tr.samples.push(row);
+      tr.pose.push(pose);
     }
+    // track v2 (decision 419): the weapon held when it changed, single shots, projectiles
+    for (const p of s.pawns) {
+      if (p.weapon && tr.lastWeapon.get(p.i) !== p.weapon && tr.weapons.length < TRACK_MAX) {
+        tr.lastWeapon.set(p.i, p.weapon);
+        tr.weapons.push([s.sec, p.i, p.weapon]);
+      }
+      // the rifles' single shots (a shot of a weapon put away since has no beam to draw)
+      if (p.fired && p.hit && (p.weapon === 's' || p.weapon === 'n') && tr.shots.length < TRACK_MAX)
+        for (let k = 0; k < p.fired; k++)
+          tr.shots.push([
+            Math.round((s.sec - ((p.fired - 1 - k) * 0.25) / p.fired) * 100) / 100,
+            p.i,
+            p.weapon,
+            ...p.hit,
+          ]);
+    }
+    if (s.shots?.length && tr.proj.length < TRACK_MAX * 2)
+      tr.proj.push([
+        s.sec,
+        ...s.shots.map((x) => [x.k, x.i, x.x, x.y, x.z, x.vx, x.vy, x.vz] as ProjRow),
+      ]);
+    for (const l of s.monsterLooks ?? [])
+      if (tr.looks.size < 64) tr.looks.set(`${l.cls}~${l.look ?? 0}`, l);
     // hits go into the track from every sample (the positions only every TRACK_STEP_SEC)
     const hits = s.pawns.flatMap((p) => (p.dmg ? [p.i, p.dmg] : []));
     if (hits.length && tr.damage.length < TRACK_MAX) tr.damage.push([s.sec, ...hits]);
@@ -335,9 +399,32 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
           s.sec,
           ...s.monsters.map(
             (m) =>
-              [m.id, m.boss ? 1 : 0, m.x, m.y, m.z] as [string, number, number, number, number],
+              [m.id, m.boss ? 1 : 0, m.x, m.y, m.z, m.yaw, m.health, m.look ?? 0] as MonsterRow,
           ),
         ]);
+    }
+  }
+
+  /**
+   * A live state of a game (run) in progress (decision 419): each player's health, armour and
+   * powerups into its track when they changed (players by name to their slot of the track).
+   */
+  onState(state: LiveState): void {
+    if (!this.enabled()) return;
+    const tr = this.tracks.get(
+      `${state.tournamentId}|${state.matchId}|${state.game}|${state.run ?? 0}`,
+    );
+    if (!tr) return;
+    const slots = new Map(
+      Object.entries(tr.players).map(([i, p]) => [p.name.toLowerCase(), Number(i)] as const),
+    );
+    for (const p of state.players) {
+      const i = slots.get(p.name.toLowerCase());
+      if (i === undefined || !p.alive) continue;
+      const sig = `${p.health}|${p.armor}|${p.powerups}`;
+      if (tr.lastVitals.get(i) === sig || tr.vitals.length >= TRACK_MAX) continue;
+      tr.lastVitals.set(i, sig);
+      tr.vitals.push([state.sec, i, p.health, p.armor, p.powerups]);
     }
   }
 
@@ -405,7 +492,7 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
     if (!tr || !tr.samples.length) return;
     if (tr.moverPending.size) this.moverRow(tr, Math.max(tr.lastSec, tr.lastMovSec));
     const out: StoredTrack = {
-      v: 1,
+      v: 2,
       matchId: tr.matchId,
       game: tr.game,
       run: tr.run,
@@ -417,6 +504,13 @@ export class SpectateService implements OnModuleInit, OnModuleDestroy {
       ...(tr.movers.length ? { movers: tr.movers } : {}),
       ...(tr.damage.length ? { damage: tr.damage } : {}),
       ...(tr.items.length ? { items: tr.items } : {}),
+      // track v2 (decision 419)
+      ...(tr.pose.some((r) => r.length) ? { pose: tr.pose } : {}),
+      ...(tr.weapons.length ? { weapons: tr.weapons } : {}),
+      ...(tr.vitals.length ? { vitals: tr.vitals } : {}),
+      ...(tr.shots.length ? { shots: tr.shots } : {}),
+      ...(tr.proj.length ? { proj: tr.proj } : {}),
+      ...(tr.looks.size ? { monsterLooks: [...tr.looks.values()] } : {}),
     };
     this.noteMeta(key, out);
     const file = this.trackFile(tr.tournamentId, tr.matchId, tr.game, tr.run);

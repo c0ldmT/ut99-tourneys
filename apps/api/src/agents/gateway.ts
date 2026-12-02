@@ -255,6 +255,8 @@ export class AgentGateway {
         if (!t || !this.tournaments.servesTournament(t, agentId)) return;
         // With the split times of Monster Hunt objectives (decision 340).
         const state = this.recorder.state(t.id, msg.payload);
+        // live map (decision 419): health, armour and powerups go into the game's track
+        this.spectate.onState(state);
         const delay = state.humans ? this.delayMs() : 0;
         this.hub.publish(t.id, { type: 'state', data: state }, delay);
         return;
