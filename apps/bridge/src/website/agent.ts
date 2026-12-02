@@ -40,7 +40,7 @@ import { RemoteEventStore } from './remote-store.js';
 import { bridgeLoad } from '../spectate.js';
 
 /** 0.4.0: extra servers for parallel matches (decision 291). */
-export const AGENT_VERSION = '0.4.0';
+export const AGENT_VERSION = '0.4.1';
 
 type AssetPayload = Extract<BridgeToWebsite, { type: 'asset.data' }>['payload'];
 
@@ -192,10 +192,35 @@ export class WebsiteAgent {
     ];
   }
 
+  /** When the copy of a log last asked for a resync (tournament id -> time, known seq). */
+  private resyncAsked = new Map<string, { at: number; known: number }>();
+
+  /**
+   * A sync started after the end of the copy of a log: events in between are missing, every
+   * later sync would be ignored too (the tournament never ended, decision 422). The website
+   * sends the log again from where the copy ends; asked again after 5 s at most.
+   */
+  private resync(tournamentId: string, fromSeq: number): void {
+    const known = this.store.knownSeq()[tournamentId] ?? 0;
+    const now = this.o.clock.now();
+    const last = this.resyncAsked.get(tournamentId);
+    if (last && last.known === known && now - last.at < 5_000) return;
+    this.resyncAsked.set(tournamentId, { at: now, known });
+    this.o.log.warn(
+      `sync for ${tournamentId} starts at ${fromSeq}, the copy ends at ${known}: asking for the rest`,
+    );
+    try {
+      this.link.send('tournament.resync', { tournamentId, knownSeq: known });
+    } catch {
+      // not connected: the hello after the reconnect brings the copy up to date
+    }
+  }
+
   private async onMessage(msg: WebsiteToBridge): Promise<void> {
     switch (msg.type) {
       case 'tournament.sync': {
         const p = msg.payload;
+        if (this.store.gap(p)) return this.resync(p.tournamentId, p.fromSeq);
         const changed = this.store.applySync(p);
         if (p.eventsOnly) {
           // Parallel matches: events another server of the tournament wrote (decision 291).

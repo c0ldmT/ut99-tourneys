@@ -8,6 +8,7 @@ import {
 } from '@tourney/bridge';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EventLogService } from '../src/tournaments/event-log.service.js';
+import { TournamentsService } from '../src/tournaments/tournaments.service.js';
 import { LiveHub } from '../src/tournaments/hub.js';
 import { Client, startApi, tournamentBody } from './helpers.js';
 
@@ -186,5 +187,58 @@ describe('parallel matches on extra servers (decision 291)', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body.parallel).toBe(1);
     expect((await admin.patch(`/tournaments/${r.body.id}`, { parallel: 4 })).body.parallel).toBe(4);
+  });
+
+  it('a server whose copy of the log has a gap gets the rest (decision 422)', async () => {
+    const clock = new FakeClock();
+    const { api } = await startApi({}, { clock });
+    cleanups.push(() => api.close());
+    const admin = await Client.login(api, 'Boss', true);
+    const blog = memoryLogger();
+    const { token } = (await admin.post('/agents', { id: 'pi', name: 'Server pi' })).body;
+    const mod = new ModServer({ host: '127.0.0.1', port: 0, sharedKey: KEY, log: blog });
+    await mod.listen();
+    cleanups.push(() => mod.close());
+    const config = BridgeConfigSchema.parse({
+      agentId: 'pi',
+      mod: { host: '127.0.0.1', port: 7790, sharedKey: KEY },
+      server: {
+        id: 'local',
+        name: 'UT pi',
+        os: 'linux',
+        installDir: '/nonexistent',
+        lobbyMap: 'DM-Deck16][',
+        manage: false,
+      },
+      website: { url: `${api.url.replace('http', 'ws')}/api/agent`, token },
+    });
+    const agent = new WebsiteAgent({
+      config: { ...config, website: config.website! },
+      baseDir: '.',
+      mod,
+      clock,
+      log: blog,
+      memoryOnly: true,
+    });
+    agent.start();
+    cleanups.push(() => agent.stop());
+    await until(
+      async () => ((await admin.get('/agents')).body as { online: boolean }[])[0]!.online,
+    );
+    const id = (await admin.post('/tournaments', tournamentBody({}, { size: 4, format: 'single' })))
+      .body.id as string;
+    expect((await admin.post(`/tournaments/${id}/seed`, { mode: 'auto' })).status).toBe(200);
+    await until(async () => (await agent.store.load(id)).length === 2);
+    // The copy lost its last event (an answer to an append overwrote it); the website does not
+    // know and sends the next events on top of the full log.
+    agent.store.applySync({
+      tournamentId: id,
+      fromSeq: 0,
+      events: (await agent.store.load(id)).slice(0, 1),
+    });
+    const tournaments = api.app.get(TournamentsService);
+    tournaments.syncToAgent(tournaments.get(id)!, 2, 'pi');
+    await until(async () => (await agent.store.load(id)).length === 2);
+    expect(blog.lines.some((l) => /asking for the rest/.test(l))).toBe(true);
   });
 });

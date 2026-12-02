@@ -207,6 +207,16 @@ export class AgentGateway {
         }
         return;
       }
+      case 'tournament.resync': {
+        // A server's copy of the log has a gap (decision 422): the log again from its end.
+        const { tournamentId, knownSeq } = msg.payload;
+        const t = this.tournaments.get(tournamentId);
+        if (!t || !this.tournaments.servesTournament(t, agentId)) return;
+        this.logger.warn(`agent ${agentId}: copy of ${tournamentId} ends at ${knownSeq}, resync`);
+        this.tournaments.markSynced(tournamentId, agentId, knownSeq);
+        this.tournaments.syncToAgent(t, knownSeq, agentId, { eventsOnly: agentId !== t.agentId });
+        return;
+      }
       case 'command.ack':
         this.connections.ack(msg.payload.commandId, msg.payload.ok, msg.payload.error);
         return;

@@ -471,6 +471,15 @@ export const TournamentSync = envelope(
   }),
 );
 
+/**
+ * The bridge's copy of a log has a gap (a sync started after its end): the website sends it the
+ * log again from `knownSeq` (decision 422).
+ */
+export const TournamentResync = envelope(
+  'tournament.resync',
+  z.object({ tournamentId: Id, knownSeq: z.number().int().nonnegative() }),
+);
+
 /** Bridge proposes new events based on the log up to `baseSeq`. */
 export const EventsAppend = envelope(
   'events.append',
@@ -703,6 +712,7 @@ export const BridgeToWebsiteSchema = z.discriminatedUnion('type', [
   AgentClassDefaults,
   AgentServerStatus,
   EventsAppend,
+  TournamentResync,
   CommandAck,
   MatchLive,
   MatchFeed,

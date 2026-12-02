@@ -58,7 +58,7 @@ export class RemoteEventStore implements EventStore {
    */
   applySync(sync: SyncPayload): boolean {
     const current = this.logs.get(sync.tournamentId) ?? [];
-    if (sync.fromSeq > current.length) {
+    if (this.gap(sync)) {
       this.log.warn(
         `sync for ${sync.tournamentId} starts at ${sync.fromSeq}, mirror has ${current.length}; ignored`,
       );
@@ -71,6 +71,11 @@ export class RemoteEventStore implements EventStore {
     if (!changed) return false;
     this.set(sync.tournamentId, next);
     return true;
+  }
+
+  /** Whether a sync starts after the end of the copy (events in between are missing). */
+  gap(sync: Pick<SyncPayload, 'tournamentId' | 'fromSeq'>): boolean {
+    return sync.fromSeq > (this.logs.get(sync.tournamentId)?.length ?? 0);
   }
 
   async load(tournamentId: string): Promise<TournamentEvent[]> {
@@ -103,16 +108,30 @@ export class RemoteEventStore implements EventStore {
       const ack = reply.payload;
       const base = (this.logs.get(tournamentId) ?? []).slice(0, baseSeq);
       if (ack.accepted) {
-        this.set(tournamentId, [...base, ...ack.events]);
+        this.set(tournamentId, this.newest(tournamentId, [...base, ...ack.events]));
         return { accepted: true, events: ack.events };
       }
       if (!ack.events.length && ack.reason?.startsWith('invalid')) {
         // Not a race but a bug: retrying would loop forever.
         throw new Error(`website rejected events: ${ack.reason}`);
       }
-      this.set(tournamentId, [...base, ...ack.events]);
+      this.set(tournamentId, this.newest(tournamentId, [...base, ...ack.events]));
       return { accepted: false, missing: ack.events, reason: ack.reason ?? 'rejected' };
     }
+  }
+
+  /**
+   * The log after an answer to an append. A sync that came in while the answer was on its way
+   * (other servers of the tournament write too, decision 291) may already have brought newer
+   * events; they stay - the website counts them as sent (decision 422).
+   */
+  private newest(tournamentId: string, next: TournamentEvent[]): TournamentEvent[] {
+    const current = this.logs.get(tournamentId) ?? [];
+    if (current.length <= next.length) return next;
+    const same = next.every(
+      (e, i) => e.seq === current[i]?.seq && JSON.stringify(e) === JSON.stringify(current[i]),
+    );
+    return same ? current : next;
   }
 
   private set(tournamentId: string, events: TournamentEvent[]) {
