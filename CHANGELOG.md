@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Statistics in three worlds - Tournaments, Dream Team, Bets: you strip, podium, 7-day trend and form in the ranking, column sets, and a Dream Team world with bots, teams, trait meta and records (`GET /stats/udt`, decision 423).
 - Live map: single shots, full screen, view settings, names with health bars and rings, standing, kills and announcements over the picture, a director for the auto camera, killcam, overview camera, following by a click or key, outlines behind walls, a replay time bar with marks and links to moments, bot thoughts and traits, minimap, powerups, boss bars, instant replay; 2D item signs, zoom and trails (decisions 414-417, 420, 421).
 - Mod 0.32.0: single shots of the shock and sniper rifle counted in `pp` (`sh`, decision 418).
 - Live map tracks version 2: pitch, flags, weapons, health/armour/powerups, shots, projectiles and monsters for replays like live (decision 419).

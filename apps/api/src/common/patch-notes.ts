@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 423,
+    date: '2026-12-02',
+    en: {
+      title: 'Statistics: tournaments, Dream Team and bets',
+      items: [
+        'The statistics have three worlds now: Tournaments, Dream Team and Bets. Statistics opens the one you looked at last.',
+        'Tournaments: your rating, place and form at the top, the top three, each player’s change in the last 7 days and last five games, a jump to your row. The players table shows sets of columns (overview, combat, Monster Hunt, items) instead of all at once.',
+        'Dream Team: the season in numbers, the best bots, every team with league place, cup points and form, records - league, cups and challenges together or apart. A game counts for the team its bots played for then.',
+        'Trait meta: which traits win more often than bots of the same skill without them (from 20 games; the AI clubs’ random traits apart).',
+      ],
+    },
+    de: {
+      title: 'Statistik: Turniere, Dream Team und Wetten',
+      items: [
+        'Die Statistik hat jetzt drei Bereiche: Turniere, Dream Team und Wetten. „Statistiken“ öffnet den, den du zuletzt angesehen hast.',
+        'Turniere: oben dein Rating, Platz und deine Form, dazu die Top 3, je Spieler die Änderung der letzten 7 Tage und die letzten fünf Spiele, ein Sprung zu deiner Zeile. Die Spieler-Tabelle zeigt Spalten-Sets (Überblick, Kampf, Monster Hunt, Items) statt alles auf einmal.',
+        'Dream Team: die Season in Zahlen, die besten Bots, alle Teams mit Liga-Platz, Cup-Punkten und Form, Rekorde - Liga, Cups und Challenges zusammen oder getrennt. Ein Spiel zählt für das Team, für das die Bots damals spielten.',
+        'Trait-Meta: welche Traits öfter gewinnen als Bots gleichen Skills ohne sie (ab 20 Spielen; die zufälligen Traits der KI-Clubs getrennt).',
+      ],
+    },
+  },
+  {
     id: 422,
     date: '2026-12-02',
     en: {

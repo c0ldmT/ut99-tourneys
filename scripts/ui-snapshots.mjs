@@ -181,7 +181,12 @@ async function routes(admin) {
   return [
     ['home', '/'],
     ['calendar', '/calendar'],
-    ['stats', '/stats'],
+    ['stats', '/stats/t/ratings'],
+    ['stats-players', '/stats/t/players'],
+    ['stats-dt', '/stats/dt/overview'],
+    ['stats-dt-bots', '/stats/dt/bots'],
+    ['stats-dt-traits', '/stats/dt/traits'],
+    ['stats-bets', '/stats/bets'],
     ['shop', '/shop'],
     ['profile', '/profile'],
     ['udt-hub', '/udt'],
