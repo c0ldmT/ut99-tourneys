@@ -22,6 +22,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 432,
+    date: '2026-12-03',
+    en: {
+      title: 'The bracket, readable on every screen',
+      items: [
+        'The bracket is built anew: match cards in normal type instead of a small drawing, long names wrap instead of being cut, the winner is bold with the score in cyan, your own matches are marked.',
+        'Rounds have their names: quarter final, semi final, winners final, losers round 2, grand final. An open place says who takes it, for example “Winner of semi final 1”. The same names are on the match page and the start page.',
+        'On a phone a round fills the width and the next one shows at the edge: swipe sideways. Tabs choose the round the bracket starts with, Winners and Losers are a switch, “To my match” jumps to yours.',
+        'Every match of the bracket opens its match page, also one still waiting for its players. With the mouse over a name its way through the tournament lights up.',
+        'The bracket takes the whole width of the page now; bets and the next matches are above it.',
+      ],
+    },
+    de: {
+      title: 'Der Turnierbaum, lesbar auf jedem Bildschirm',
+      items: [
+        'Der Turnierbaum ist neu gebaut: Match-Karten in normaler Schrift statt einer kleinen Zeichnung, lange Namen brechen um statt abgeschnitten zu werden, der Sieger steht fett mit dem Stand in Cyan, deine eigenen Matches sind markiert.',
+        'Runden haben ihre Namen: Viertelfinale, Halbfinale, Winners-Finale, Losers-Runde 2, Grand Final. Ein offener Platz sagt, wer ihn bekommt, zum Beispiel „Sieger Halbfinale 1“. Dieselben Namen stehen auf der Matchseite und der Startseite.',
+        'Am Handy füllt eine Runde die Breite, die nächste schaut am Rand herein: seitlich wischen. Reiter wählen die Runde, ab der der Baum beginnt, Winners und Losers sind ein Umschalter, „Zu meinem Match“ springt zu deinem.',
+        'Jedes Match im Baum öffnet seine Matchseite, auch eines, das noch auf seine Spieler wartet. Mit der Maus über einem Namen leuchtet sein Weg durchs Turnier auf.',
+        'Der Baum bekommt jetzt die ganze Breite der Seite; Wetten und die nächsten Matches stehen darüber.',
+      ],
+    },
+  },
+  {
     id: 431,
     date: '2026-12-03',
     en: {

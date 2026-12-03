@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Bracket as a grid of match cards: readable names that wrap, rounds by their names (quarter final, winners final, losers round 2 …), open places that say who comes, every match a link; on a phone one round per screen width with round tabs, a winners/losers switch and a jump to the own match; `?m=<match>` shows a match in the bracket. The same round names on the match page and the start page (`RoundTag.of`, decision 432).
 - Start page: the live tiles link the tournament page with the bracket again (tournament name and Bracket), the tile itself still opens the match (decision 429).
 - Start page polished: For you with the next thing large and an agenda, rows in fixed columns with the lineup as bot faces and one action box, results and archive with the final as two lines, series cards with a week strip (`myBots.bots`, decision 427).
 - Start page Matches renewed: For you (check-in, your match, registrations with the cup bots), a live tile per match like the match page's scoreboard, coming up for a week with register in the row and planned series editions, result cards with the final and your place, a series strip; one filter row with the worlds Tournaments and Dream Team (`myMatch`, `checkIn`, `final`, `myPlace` in the list, archive `kind=dt`, decision 426).
