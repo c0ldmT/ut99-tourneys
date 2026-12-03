@@ -22,6 +22,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 437,
+    date: '2026-12-03',
+    en: {
+      title: 'Tournament page: sign-up and the last pieces',
+      items: [
+        'Signing up looks the same everywhere now: the heading says where you stand ("Registration", "You are in", "You play for …"), a chip beside it, one line and the next step. In team tournaments the teams are tidy tiles with their tag.',
+        'Once a tournament is drawn, "For you" is one line with your first match; the connect command is below the bracket under "Join the server" (open for players). During check-in and while it runs the command stays at the top.',
+        'The betting statistics name the round of the match with the biggest pool instead of "W2-1", and long team names in the list of a league evening wrap instead of being cut.',
+      ],
+    },
+    de: {
+      title: 'Turnierseite: Anmeldung und die letzten Teile',
+      items: [
+        'Anmelden sieht jetzt überall gleich aus: Die Überschrift sagt, wo du stehst („Anmeldung“, „Du bist angemeldet“, „Du spielst für …“), daneben ein Chip, eine Zeile und der nächste Schritt. In Team-Turnieren stehen die Teams als aufgeräumte Kacheln mit ihrem Tag da.',
+        'Ist ein Turnier ausgelost, ist „Für dich“ eine Zeile mit deinem ersten Match; der Connect-Befehl steht unter dem Turnierbaum bei „Auf den Server“ (für Mitspieler aufgeklappt). Im Check-in und im laufenden Turnier bleibt der Befehl oben.',
+        'Die Wett-Statistik nennt beim größten Pool die Runde des Matchs statt „W2-1“, und lange Teamnamen in der Liste eines Liga-Abends brechen um, statt abgeschnitten zu werden.',
+      ],
+    },
+  },
+  {
     id: 436,
     date: '2026-12-03',
     en: {
