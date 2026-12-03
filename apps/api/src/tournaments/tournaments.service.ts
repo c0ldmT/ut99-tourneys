@@ -2763,22 +2763,27 @@ export class TournamentsService {
     if (!loaded) return {};
     const proj = this.withCurrentBotNames(loaded);
     const match = t.phase === 'running' || t.phase === 'paused' ? myMatch(proj, user.id) : null;
-    let checkIn: { until: string; done: boolean } | undefined;
-    const own = myEntrantIds(proj.entrants, user.id);
-    // Players check in on the server; Dream Team lineups (bots) do not.
-    const plays = own.some((id) => !udtManagerOf(id));
-    if (t.phase === 'checkIn' && plays) {
-      const opened = [...this.log.load(t.id)].reverse().find((e) => e.type === 'checkin.opened');
-      if (opened)
-        checkIn = {
-          until: new Date(
-            Date.parse(opened.at) + proj.settings.checkInWindowMin * 60_000,
-          ).toISOString(),
-          done:
-            proj.checkedInUsers.includes(user.id) || own.some((id) => proj.checkedIn.includes(id)),
-        };
-    }
+    const ci = this.checkInOf(t, proj, user);
+    const checkIn = ci?.plays ? { until: ci.until, done: ci.done } : undefined;
     return { ...(match ? { myMatch: match } : {}), ...(checkIn ? { checkIn } : {}) };
+  }
+
+  /**
+   * The check-in that is on: until when, whether the viewer plays (players check in on the
+   * server; Dream Team lineups, bots, do not) and whether they are in.
+   */
+  private checkInOf(t: TournamentRow, proj: TournamentProjection, user: User) {
+    if (t.phase !== 'checkIn') return null;
+    const opened = [...this.log.load(t.id)].reverse().find((e) => e.type === 'checkin.opened');
+    if (!opened) return null;
+    const own = myEntrantIds(proj.entrants, user.id);
+    return {
+      until: new Date(
+        Date.parse(opened.at) + proj.settings.checkInWindowMin * 60_000,
+      ).toISOString(),
+      plays: own.some((id) => !udtManagerOf(id)),
+      done: proj.checkedInUsers.includes(user.id) || own.some((id) => proj.checkedIn.includes(id)),
+    };
   }
 
   /** A tournament in the list (with the match being played, for running ones). */
@@ -3039,6 +3044,14 @@ export class TournamentsService {
         : false;
     const league = this.leagueOf(t, user.id);
     const challenge = league ? null : this.challengeOf(t, user.id);
+    const shown = proj ? this.withCurrentBotNames(proj) : null;
+    const on = t.phase === 'running' || t.phase === 'paused';
+    // The viewer's match: the first one once drawn, then the one being played or next.
+    const mine =
+      shown && (on || t.phase === 'seeded' || t.phase === 'checkIn')
+        ? myMatch(shown, user.id)
+        : null;
+    const checkIn = shown ? this.checkInOf(t, shown, user) : null;
     return {
       id: t.id,
       name: t.name,
@@ -3116,7 +3129,14 @@ export class TournamentsService {
           : myEntrant?.kind === 'team' && myEntrant.captainUserId === user.id,
         hasAccess: inAccess,
       },
-      projection: proj ? this.withCurrentBotNames(proj) : null,
+      projection: shown,
+      /**
+       * What the page shows as on the start page (decision 436): the matches being played as
+       * tiles, the viewer's own match and the check-in that is on.
+       */
+      ...(on ? { playing: this.playingNow(t) } : {}),
+      ...(mine ? { myMatch: mine } : {}),
+      ...(checkIn ? { checkIn } : {}),
       /** A challenge: its teams, format, stake and evening (decision 340). */
       ...(challenge ? { challenge } : {}),
       /** A Neuro Brawl (decision 406): its rules, field and places; the page is the event's. */

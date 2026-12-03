@@ -157,6 +157,47 @@ describe('the start page (decision 426)', () => {
     if (other.final?.names.includes('Anna')) expect(other.final.mine).toBeGreaterThanOrEqual(0);
   });
 
+  it('gives the tournament page the own match, the check-in and what is played (decision 436)', async () => {
+    const { id, mario, append } = await setup();
+    const watcher = await Client.login(api!, 'Zoe');
+    type Detail = Pick<Row, 'myMatch'> & {
+      checkIn?: { until: string; plays: boolean; done: boolean };
+      playing?: { matchId: string; names: [string, string]; round?: { stage: string | null } }[];
+    };
+    const detail = async (c: Client) => (await c.get(`/tournaments/${id}`)).body as Detail;
+
+    // Drawn: the first match of who plays, nothing for who watches.
+    const drawn = await detail(mario);
+    expect(drawn.myMatch).toMatchObject({ state: 'next', round: { stage: 'semifinal' } });
+    expect(drawn.checkIn).toBeUndefined();
+    expect(drawn.playing).toBeUndefined();
+    expect((await detail(watcher)).myMatch).toBeUndefined();
+
+    // The check-in: its end for everyone, whether the viewer plays and is in.
+    append([{ type: 'checkin.opened', actor, data: { serverProfileId: 'local' } }]);
+    expect((await detail(mario)).checkIn).toEqual({
+      until: '2026-10-19T10:01:00.000Z',
+      plays: true,
+      done: false,
+    });
+    expect((await detail(watcher)).checkIn).toMatchObject({ plays: false, done: false });
+
+    const p = append([{ type: 'tournament.started', actor, data: {} }]);
+    const mine = Object.values(p.entrants).find((e) => e.displayName === 'Mario')!.id;
+    const first = p.bracket!.matches.find((m) => m.entrants.includes(mine))!;
+    expect((await detail(mario)).playing).toEqual([]);
+    append([
+      { type: 'match.called', actor, data: { matchId: first.id, entrants: first.entrants } },
+      { type: 'match.started', actor, data: { matchId: first.id, game: 1 } },
+    ] as NewTournamentEvent[]);
+    const live = await detail(mario);
+    expect(live.checkIn).toBeUndefined();
+    expect(live.myMatch).toMatchObject({ matchId: first.id, state: 'live' });
+    expect(live.playing).toHaveLength(1);
+    expect(live.playing![0]).toMatchObject({ matchId: first.id, round: { stage: 'semifinal' } });
+    expect(live.playing![0]!.names).toContain('Mario');
+  });
+
   it('filters the archive by the Dream Team world', async () => {
     const { mario } = await setup();
     const res = await mario.get('/tournaments?scope=done&kind=dt');
