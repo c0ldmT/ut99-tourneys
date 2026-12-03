@@ -12,6 +12,7 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { I18n, TPipe } from '../core/i18n';
 import { formatNeuro, NeuroPipe } from '../core/neuro';
+import { roundParts } from '../core/start-page';
 import type { BetBoard, BetRecordView } from '../core/types';
 
 /** Records shown as Neuro amounts (the others are counts, odds or percent). */
@@ -56,7 +57,16 @@ const MONEY = new Set(['peak', 'bestWin', 'worstLoss', 'profit', 'allInWin', 'bi
                 ><na-name [name]="r.name ?? ''" [id]="r.userId"
               /></a>
             } @else if (r.tournamentId) {
-              <a [routerLink]="['/t', r.tournamentId]">{{ r.tournamentName }} · {{ r.matchId }}</a>
+              <!-- The match by its round instead of its id (decision 437). -->
+              <a
+                [routerLink]="
+                  r.matchId ? ['/t', r.tournamentId, 'm', r.matchId] : ['/t', r.tournamentId]
+                "
+                >{{ r.tournamentName }}</a
+              >
+              @if (round(r); as rd) {
+                <span class="muted small">{{ rd }}</span>
+              }
             }
           </div>
         }
@@ -202,6 +212,11 @@ const MONEY = new Set(['peak', 'bestWin', 'worstLoss', 'profit', 'allInWin', 'bi
 export class BetBoardView {
   private readonly api = inject(Api);
   private readonly i18n = inject(I18n);
+
+  /** "Winners bracket, semi final" of a record's match; '' for a league game or challenge. */
+  protected round(r: BetRecordView): string {
+    return roundParts(r.round, (k, p) => this.i18n.t(k, p)).join(', ');
+  }
   /** Season number (undefined: the running or the last one). */
   readonly season = input<number | undefined>(undefined);
   readonly meId = input<string | null>(null);

@@ -129,7 +129,13 @@ describe('for you on the tournament page (decision 436)', () => {
       'me',
       tr,
     )!;
-    expect(first).toMatchObject({ kind: 'first', label: 'tp.fy.first', note: 'tp.fy.firstNote' });
+    // The command waits in the fold below the bracket (decision 437).
+    expect(first).toMatchObject({
+      kind: 'first',
+      label: 'tp.fy.first',
+      note: null,
+      connect: false,
+    });
   });
 
   it('says who takes the open place of the next match', () => {

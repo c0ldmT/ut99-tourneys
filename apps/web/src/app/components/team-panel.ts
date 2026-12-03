@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { initials } from '../bracket/grid';
 import { Icon } from '../core/brand';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../core/api';
@@ -37,235 +38,276 @@ export function inviteCodeFrom(text: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let t = tournament();
-    <h2>{{ 'team.title' | t }}</h2>
-    <p class="muted small">
-      {{
-        'team.summary'
-          | t
-            : {
-                teams: t.teams.length,
-                size: t.settings.size,
-                k: t.settings.teamSize,
-                subs: maxSubs,
-              }
-      }}
-    </p>
-
-    @if (invite(); as inv) {
-      <div class="invite">
-        <div>
-          <b>{{ 'team.inviteTitle' | t: { name: teamLabel(inv.name, inv.tag) } }}</b>
-          <div class="muted small">{{ memberNames(inv) }}</div>
-        </div>
-        @if (t.me.teamId === inv.teamId) {
-          <span class="muted small">{{ 'team.alreadyIn' | t }}</span>
-        } @else if (t.me.teamId) {
-          <span class="muted small">{{ 'team.leaveFirst' | t }}</span>
-        } @else if (t.registrationOpen) {
-          <button class="primary" [disabled]="busy()" (click)="join(joinCode()!)">
-            {{ 'team.joinThis' | t }}
-          </button>
+    <!-- The sign-up in the pattern of the tournament page (decision 437): the state as the
+         heading with a chip, one line, then what the player can do. -->
+    <div class="card tp-signup">
+      <div class="su-top">
+        @if (myTeam(); as team) {
+          <h2>{{ 'team.playFor' | t: { name: team.name } }}</h2>
+          <span class="dchip in">{{ count(team) }}</span>
+        } @else if (t.me.registered) {
+          <h2>{{ 'tp.su.in' | t }}</h2>
+          <span class="dchip">{{ 'team.noTeam' | t }}</span>
+        } @else {
+          <h2>{{ 'team.signup' | t }}</h2>
         }
       </div>
-    }
+      @if (!myTeam()) {
+        <p class="muted small">
+          @if (t.me.registered) {
+            {{ 'team.youAreSolo' | t }}
+          } @else {
+            {{ 'team.rules' | t: { k: t.settings.teamSize, subs: maxSubs } }}
+          }
+        </p>
+      }
 
-    <!-- My status -->
-    <div class="stack mine">
-      @if (myTeam(); as team) {
-        <p>{{ 'team.youAreIn' | t: { name: team.name } }}</p>
-        @if (team.inviteCode) {
-          <label>{{ 'team.inviteLink' | t }}</label>
-          <div class="row">
-            <input
-              #invite
-              class="grow"
-              readonly
-              [value]="inviteLink(team)"
-              (focus)="$any($event.target).select()"
-            />
-            <button
-              class="icon"
-              (click)="copy(inviteLink(team), invite)"
-              [title]="copyLabel() | t"
-              [attr.aria-label]="copyLabel() | t"
-            >
-              <na-icon [name]="copyLabel() === 'common.copied' ? 'check' : 'copy'" />
-            </button>
+      @if (invite(); as inv) {
+        <div class="invite">
+          <div>
+            <b>{{ 'team.inviteTitle' | t: { name: teamLabel(inv.name, inv.tag) } }}</b>
+            <div class="muted small">{{ memberNames(inv) }}</div>
           </div>
-        }
-        <div class="row">
-          <button [disabled]="busy()" (click)="leave(team)">{{ 'team.leave' | t }}</button>
-          <button [disabled]="busy()" (click)="act(api.unregister(t.id))">
-            {{ 'tp.withdraw' | t }}
-          </button>
-        </div>
-      } @else if (t.registrationOpen || t.me.registered) {
-        @if (t.me.registered) {
-          <p>{{ 'team.youAreSolo' | t }}</p>
-        }
-        @if (t.registrationOpen) {
-          <form class="row" (ngSubmit)="create()">
-            <input
-              name="teamName"
-              class="grow"
-              [(ngModel)]="newName"
-              maxlength="20"
-              [placeholder]="'team.namePlaceholder' | t"
-            />
-            <input
-              name="teamTag"
-              class="tag"
-              [(ngModel)]="newTag"
-              maxlength="6"
-              [placeholder]="'team.tagPlaceholder' | t"
-            />
-            <button class="primary" type="submit" [disabled]="busy() || !newName.trim()">
-              {{ 'team.create' | t }}
-            </button>
-          </form>
-          <form class="row" (ngSubmit)="join(inviteCodeFrom(code))">
-            <input
-              name="code"
-              class="grow"
-              [(ngModel)]="code"
-              [placeholder]="'team.codePlaceholder' | t"
-            />
-            <button type="submit" [disabled]="busy() || !code.trim()">{{ 'team.join' | t }}</button>
-          </form>
-        }
-        <div class="row">
-          @if (!t.me.registered && t.registrationOpen) {
-            <button [disabled]="busy()" (click)="act(api.register(t.id))">
-              {{ 'team.registerSolo' | t }}
-            </button>
-            <span class="muted small">{{ 'team.soloHint' | t }}</span>
-          } @else if (t.me.registered) {
-            <button [disabled]="busy()" (click)="act(api.unregister(t.id))">
-              {{ 'tp.withdraw' | t }}
+          @if (t.me.teamId === inv.teamId) {
+            <span class="muted small">{{ 'team.alreadyIn' | t }}</span>
+          } @else if (t.me.teamId) {
+            <span class="muted small">{{ 'team.leaveFirst' | t }}</span>
+          } @else if (t.registrationOpen) {
+            <button class="primary" [disabled]="busy()" (click)="join(joinCode()!)">
+              {{ 'team.joinThis' | t }}
             </button>
           }
         </div>
-      } @else {
-        <p class="muted">{{ 'tp.registrationClosed' | t }}</p>
       }
+
+      <!-- My status -->
+      <div class="stack mine">
+        @if (myTeam(); as team) {
+          @if (team.inviteCode) {
+            <label>{{ 'team.inviteLink' | t }}</label>
+            <div class="row">
+              <input
+                #invite
+                class="grow"
+                readonly
+                [value]="inviteLink(team)"
+                (focus)="$any($event.target).select()"
+              />
+              <button
+                class="icon"
+                (click)="copy(inviteLink(team), invite)"
+                [title]="copyLabel() | t"
+                [attr.aria-label]="copyLabel() | t"
+              >
+                <na-icon [name]="copyLabel() === 'common.copied' ? 'check' : 'copy'" />
+              </button>
+            </div>
+          }
+          <div class="row">
+            <button [disabled]="busy()" (click)="leave(team)">{{ 'team.leave' | t }}</button>
+            <button [disabled]="busy()" (click)="act(api.unregister(t.id))">
+              {{ 'tp.withdraw' | t }}
+            </button>
+          </div>
+        } @else if (t.registrationOpen || t.me.registered) {
+          @if (t.registrationOpen) {
+            <form class="row" (ngSubmit)="create()">
+              <input
+                name="teamName"
+                class="grow"
+                [(ngModel)]="newName"
+                maxlength="20"
+                [placeholder]="'team.namePlaceholder' | t"
+              />
+              <input
+                name="teamTag"
+                class="tag"
+                [(ngModel)]="newTag"
+                maxlength="6"
+                [placeholder]="'team.tagPlaceholder' | t"
+              />
+              <button class="primary" type="submit" [disabled]="busy() || !newName.trim()">
+                {{ 'team.create' | t }}
+              </button>
+            </form>
+            <form class="row" (ngSubmit)="join(inviteCodeFrom(code))">
+              <input
+                name="code"
+                class="grow"
+                [(ngModel)]="code"
+                [placeholder]="'team.codePlaceholder' | t"
+              />
+              <button type="submit" [disabled]="busy() || !code.trim()">
+                {{ 'team.join' | t }}
+              </button>
+            </form>
+          }
+          <div class="row">
+            @if (!t.me.registered && t.registrationOpen) {
+              <button [disabled]="busy()" (click)="act(api.register(t.id))">
+                {{ 'team.registerSolo' | t }}
+              </button>
+              <span class="muted small">{{ 'team.soloHint' | t }}</span>
+            } @else if (t.me.registered) {
+              <button [disabled]="busy()" (click)="act(api.unregister(t.id))">
+                {{ 'tp.withdraw' | t }}
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="muted">{{ 'tp.registrationClosed' | t }}</p>
+        }
+      </div>
     </div>
 
-    <!-- All teams -->
-    <div class="teams">
-      @for (team of t.teams; track team.id) {
-        @let manage = canManage(team);
-        <div class="team" [class.mine]="team.id === t.me.teamId">
-          <div class="spread">
-            <b
-              >{{ teamLabel(team.name, team.tag) }}
-              @if (team.id !== t.me.teamId) {
-                <na-report kind="team" [ref]="team.id" [label]="teamLabel(team.name, team.tag)" />
-              }
-            </b>
-            <span class="muted small">{{ count(team) }}</span>
-          </div>
-          <ul>
-            @for (m of team.members; track m.userId) {
-              <li>
-                <span class="who">
-                  @if (m.userId === team.captainId) {
-                    <span [title]="'team.captain' | t">★</span>
-                  }
-                  {{ m.displayName }}
-                  @if (m.sub) {
-                    <span class="badge">{{ 'team.sub' | t }}</span>
-                  }
-                </span>
-                @if (manage) {
-                  <span class="tools">
-                    <button
-                      class="link small"
-                      [disabled]="busy()"
-                      (click)="toggleSub(team, m.userId)"
-                    >
-                      {{ (m.sub ? 'team.makeStarter' : 'team.makeSub') | t }}
-                    </button>
-                    @if (m.userId !== team.captainId) {
-                      <button
-                        class="link small"
-                        [disabled]="busy()"
-                        [title]="'team.makeCaptain' | t"
-                        (click)="act(api.updateTeam(t.id, team.id, { captainId: m.userId }))"
-                      >
-                        ★
-                      </button>
-                      <button
-                        class="link small"
-                        [disabled]="busy()"
-                        [title]="'team.remove' | t"
-                        (click)="act(api.removeMember(t.id, team.id, m.userId))"
-                      >
-                        ✕
-                      </button>
+    <!-- All teams: each a surface with its tag as the face (two levels, no box in a box). -->
+    @if (t.teams.length || solos().length) {
+      <div class="card">
+        <h2>{{ 'team.title' | t }} ({{ t.teams.length }})</h2>
+        <div class="teams">
+          @for (team of t.teams; track team.id) {
+            @let manage = canManage(team);
+            <div class="team" [class.mine]="team.id === t.me.teamId">
+              <div class="th">
+                <i class="tf" aria-hidden="true">{{ face(team) }}</i>
+                <span class="tn">
+                  <b
+                    >{{ team.name }}
+                    @if (team.id === t.me.teamId) {
+                      <span class="lg-chip me">{{ 'league.you' | t }}</span>
+                    } @else {
+                      <na-report
+                        kind="team"
+                        [ref]="team.id"
+                        [label]="teamLabel(team.name, team.tag)"
+                      />
                     }
-                  </span>
+                  </b>
+                  <span class="muted small">{{ count(team) }}</span>
+                </span>
+              </div>
+              <ul>
+                @for (m of team.members; track m.userId) {
+                  <li>
+                    <span class="who">
+                      @if (m.userId === team.captainId) {
+                        <span [title]="'team.captain' | t">★</span>
+                      }
+                      {{ m.displayName }}
+                      @if (m.sub) {
+                        <span class="badge">{{ 'team.sub' | t }}</span>
+                      }
+                    </span>
+                    @if (manage) {
+                      <span class="tools">
+                        <button
+                          class="link small"
+                          [disabled]="busy()"
+                          (click)="toggleSub(team, m.userId)"
+                        >
+                          {{ (m.sub ? 'team.makeStarter' : 'team.makeSub') | t }}
+                        </button>
+                        @if (m.userId !== team.captainId) {
+                          <button
+                            class="link small"
+                            [disabled]="busy()"
+                            [title]="'team.makeCaptain' | t"
+                            (click)="act(api.updateTeam(t.id, team.id, { captainId: m.userId }))"
+                          >
+                            ★
+                          </button>
+                          <button
+                            class="link small"
+                            [disabled]="busy()"
+                            [title]="'team.remove' | t"
+                            (click)="act(api.removeMember(t.id, team.id, m.userId))"
+                          >
+                            ✕
+                          </button>
+                        }
+                      </span>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (manage) {
+                <div class="row small">
+                  <button class="link" [disabled]="busy()" (click)="rename(team)">
+                    {{ 'team.rename' | t }}
+                  </button>
+                  <button
+                    class="link"
+                    [disabled]="busy()"
+                    (click)="act(api.newInvite(t.id, team.id))"
+                  >
+                    {{ 'team.newLink' | t }}
+                  </button>
+                  <button class="link" [disabled]="busy()" (click)="remove(team)">
+                    {{ 'team.delete' | t }}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        @if (solos().length) {
+          <h3>{{ 'team.solos' | t: { n: solos().length } }}</h3>
+          <ul class="solos">
+            @for (r of solos(); track r.userId) {
+              <li>
+                {{ r.displayName }}
+                @if (isAdmin()) {
+                  <select
+                    class="move"
+                    [ngModel]="null"
+                    (ngModelChange)="move(r.userId, $event)"
+                    [disabled]="busy()"
+                  >
+                    <option [ngValue]="null">{{ 'team.moveTo' | t }}</option>
+                    @for (team of t.teams; track team.id) {
+                      <option [ngValue]="team.id">{{ team.name }}</option>
+                    }
+                  </select>
+                  <button
+                    class="icon"
+                    (click)="act(api.kick(t.id, r.userId))"
+                    [title]="'tp.kick' | t"
+                    [attr.aria-label]="('tp.kick' | t) + ' ' + r.displayName"
+                  >
+                    <na-icon name="close" [size]="15" />
+                  </button>
                 }
               </li>
             }
           </ul>
-          @if (manage) {
-            <div class="row small">
-              <button class="link" [disabled]="busy()" (click)="rename(team)">
-                {{ 'team.rename' | t }}
+          @if (isAdmin()) {
+            <div class="row">
+              <button [disabled]="busy()" (click)="act(api.buildTeams(t.id))">
+                {{ 'team.build' | t }}
               </button>
-              <button class="link" [disabled]="busy()" (click)="act(api.newInvite(t.id, team.id))">
-                {{ 'team.newLink' | t }}
-              </button>
-              <button class="link" [disabled]="busy()" (click)="remove(team)">
-                {{ 'team.delete' | t }}
-              </button>
+              <span class="muted small">{{ 'team.buildHint' | t }}</span>
             </div>
           }
-        </div>
-      }
-    </div>
-
-    @if (solos().length) {
-      <h3>{{ 'team.solos' | t: { n: solos().length } }}</h3>
-      <ul class="solos">
-        @for (r of solos(); track r.userId) {
-          <li>
-            {{ r.displayName }}
-            @if (isAdmin()) {
-              <select
-                class="move"
-                [ngModel]="null"
-                (ngModelChange)="move(r.userId, $event)"
-                [disabled]="busy()"
-              >
-                <option [ngValue]="null">{{ 'team.moveTo' | t }}</option>
-                @for (team of t.teams; track team.id) {
-                  <option [ngValue]="team.id">{{ team.name }}</option>
-                }
-              </select>
-              <button
-                class="icon"
-                (click)="act(api.kick(t.id, r.userId))"
-                [title]="'tp.kick' | t"
-                [attr.aria-label]="('tp.kick' | t) + ' ' + r.displayName"
-              >
-                <na-icon name="close" [size]="15" />
-              </button>
-            }
-          </li>
         }
-      </ul>
-      @if (isAdmin()) {
-        <div class="row">
-          <button [disabled]="busy()" (click)="act(api.buildTeams(t.id))">
-            {{ 'team.build' | t }}
-          </button>
-          <span class="muted small">{{ 'team.buildHint' | t }}</span>
-        </div>
-      }
+      </div>
     }
   `,
   styles: `
+    :host {
+      display: block;
+    }
+    .su-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      margin-bottom: 8px;
+    }
+    .su-top h2 {
+      margin: 0 auto 0 0;
+      overflow-wrap: anywhere;
+    }
     .invite {
       display: flex;
       justify-content: space-between;
@@ -277,7 +319,7 @@ export function inviteCodeFrom(text: string): string {
       margin: 8px 0 14px;
     }
     .mine {
-      margin-bottom: 14px;
+      margin-top: 12px;
     }
     .grow {
       flex: 1;
@@ -293,13 +335,37 @@ export function inviteCodeFrom(text: string): string {
       gap: 10px;
     }
     .team {
-      border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      padding: 10px;
+      padding: 10px 12px;
+      background: var(--panel-2);
     }
     .team.mine {
-      border-color: var(--accent);
       background: var(--me-bg);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .th {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .tn {
+      display: grid;
+      min-width: 0;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+    .tf {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-xs);
+      background: color-mix(in srgb, var(--accent) 20%, var(--panel-3));
+      font-family: var(--font-mono);
+      font-size: var(--fs-2xs);
+      font-style: normal;
+      font-weight: 700;
     }
     .team ul {
       list-style: none;
@@ -311,6 +377,7 @@ export function inviteCodeFrom(text: string): string {
       justify-content: space-between;
       gap: 6px;
       padding: 2px 0;
+      overflow-wrap: anywhere;
     }
     .tools {
       display: inline-flex;
@@ -328,7 +395,14 @@ export function inviteCodeFrom(text: string): string {
     }
     .solos {
       columns: 2 220px;
-      padding-left: 18px;
+      margin: 0 0 12px;
+      padding: 0;
+      list-style: none;
+    }
+    .solos li {
+      padding: 3px 0;
+      font-weight: 600;
+      overflow-wrap: anywhere;
     }
     .move {
       width: auto;
@@ -385,6 +459,12 @@ export class TeamPanel {
 
   protected canManage(team: TeamView): boolean {
     return this.isAdmin() || team.captainId === this.myUserId();
+  }
+
+  /** A team's face: its tag (two letters), else the initials of its name. */
+  protected face(team: TeamView): string {
+    const tag = (team.tag ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+    return tag ? tag.slice(0, 2).toUpperCase() : initials(team.name);
   }
 
   protected teamLabel(name: string, tag: string | null): string {

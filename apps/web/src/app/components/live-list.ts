@@ -159,10 +159,9 @@ export interface LiveListItem {
       gap: 8px;
       align-items: baseline;
     }
+    /* Names wrap, they are never cut (guideline 9). */
     .ll-n {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     .ll-n.r {
       text-align: right;

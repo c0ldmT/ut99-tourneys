@@ -7,7 +7,8 @@ import type { TournamentDetail } from './types';
  * "For you" on the tournament page (decision 436): the one thing the viewer needs to know about
  * their part in this tournament, as a slim strip above what is live – the check-in, the own
  * match (being played, next, the first one once drawn), being out, or the own league game or
- * challenge before it starts. Pure: the page adds the connect command.
+ * challenge before it starts. Pure: the page adds the connect command (during check-in and
+ * while the tournament runs; once drawn it is in the fold below the bracket, decision 437).
  */
 export interface PageForYou {
   kind: 'checkIn' | 'live' | 'next' | 'waiting' | 'first' | 'out' | 'fixture';
@@ -112,13 +113,14 @@ export function pageForYou(
       tone,
       label: tr(running ? `list.fy.${mm.state}` : 'tp.fy.first'),
       title: opp ? tr('list.fy.against', { opp }) : tr('list.fy.openOpp'),
-      note: plays && kind !== 'live' ? tr(running ? 'tp.fy.stay' : 'tp.fy.firstNote') : null,
+      note: plays && running && kind !== 'live' ? tr('tp.fy.stay') : null,
       tags: [
         ...(side ? [tr(side)] : []),
         ...(round ? [round] : []),
         ...(mm.bestOf > 1 ? ['Bo' + mm.bestOf] : []),
       ],
-      connect: plays,
+      // Once drawn the bracket comes first: the command waits in the fold below it (437).
+      connect: plays && running,
       matchId: m.id,
       // The match being played is the tile below the strip: it has the way to the match.
       action:

@@ -1341,6 +1341,8 @@ export interface BetRecordView {
   tournamentId?: string;
   tournamentName?: string;
   matchId?: string;
+  /** The match's round (null: a league game, a challenge or a free for all). */
+  round?: RoundTag | null;
 }
 
 export interface UserBets {

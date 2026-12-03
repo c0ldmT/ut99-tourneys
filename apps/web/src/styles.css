@@ -1002,6 +1002,8 @@ button.icon.dng:hover:not(:disabled) {
   }
 }
 label.switch {
+  /* Anchors its hidden input: inside a scrolled table it widened the page (users, 390 px). */
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -2375,6 +2377,17 @@ udt-pack-stage .stage.lg .rays {
     radial-gradient(
       120% 90% at 100% 0%,
       color-mix(in srgb, var(--udt) 14%, transparent),
+      transparent 55%
+    ),
+    var(--panel);
+}
+/* The sign-up of a tournament (decision 437): the same card in the tournaments' colour. */
+.card.tp-signup {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      color-mix(in srgb, var(--accent) 10%, transparent),
       transparent 55%
     ),
     var(--panel);

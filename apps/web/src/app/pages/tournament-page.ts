@@ -159,20 +159,18 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       }
 
       @if (teamMode() && !udtMode() && t.phase === 'draft') {
-        <div class="card">
-          <app-team-panel
-            [tournament]="t"
-            [isAdmin]="isAdmin()"
-            [myUserId]="auth.me()?.id ?? null"
-            [joinCode]="join() ?? null"
-            (changed)="reload()"
-          />
-        </div>
+        <app-team-panel
+          [tournament]="t"
+          [isAdmin]="isAdmin()"
+          [myUserId]="auth.me()?.id ?? null"
+          [joinCode]="join() ?? null"
+          (changed)="reload()"
+        />
       }
 
       <!-- The sign-up while the registration is open. -->
       <ng-template #partCard>
-        <div class="card" [class.udt-signup]="udtMode()">
+        <div class="card" [class.udt-signup]="udtMode()" [class.tp-signup]="!udtMode()">
           @if (udtMode()) {
             <!-- The sign-up of a Dream Team cup (decision 435): where the team stands, its bots
                  as faces and one next step; the rules are in the guide and the draw help. -->
@@ -262,30 +260,43 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               }
             }
           } @else {
-            <h2>{{ 'tp.registration' | t }}</h2>
-            <p class="muted small">
-              {{ 'tp.registered' | t: { n: t.registrations.length, size: t.settings.size } }}
-            </p>
+            <!-- The sign-up of a tournament in the same pattern (decision 437): the state as the
+                 heading with a chip, one line, one next step. How many are in is in the head. -->
+            <div class="su-top">
+              <h2>{{ (t.me.registered ? 'tp.su.in' : 'tp.registration') | t }}</h2>
+              @if (t.me.registered) {
+                <span class="dchip in">{{ 'udt.draw.inShort' | t }}</span>
+              } @else if (t.registrations.length >= t.settings.size) {
+                <span class="dchip out">{{ 'tp.su.full' | t }}</span>
+              }
+            </div>
             @if (t.me.registered) {
-              <p>{{ 'tp.youAreIn' | t }}</p>
-              <button (click)="act(api.unregister(t.id))" [disabled]="busy()">
-                {{ 'tp.withdraw' | t }}
-              </button>
+              <p class="small muted">{{ 'tp.su.inHint' | t }}</p>
+              <div class="row">
+                <button (click)="act(api.unregister(t.id))" [disabled]="busy()">
+                  {{ 'tp.withdraw' | t }}
+                </button>
+              </div>
             } @else if (t.registrationOpen && t.registrations.length < t.settings.size) {
-              <button class="primary" (click)="act(api.register(t.id))" [disabled]="busy()">
-                {{ 'tp.register' | t }}
-              </button>
+              <p class="small muted">{{ 'tp.su.bots' | t }}</p>
+              <div class="row">
+                <button class="primary" (click)="act(api.register(t.id))" [disabled]="busy()">
+                  {{ 'tp.register' | t }}
+                </button>
+              </div>
             } @else {
-              <p class="muted">{{ 'tp.registrationClosed' | t }}</p>
+              <p class="small muted">{{ 'tp.registrationClosed' | t }}</p>
             }
           }
         </div>
       </ng-template>
 
       <!-- Joining the server (decision 378), once drawn: a fold - who plays has the command in
-           "for you", the rest (Linux start, extra servers, watching) is here (decision 436). -->
+           "for you", the rest (Linux start, extra servers, watching) is here (decision 436).
+           Drawn and not started, the fold below the bracket has the command and is open for
+           who plays (decision 437). -->
       <ng-template #joinFold>
-        <details class="card lh-join">
+        <details class="card lh-join" [open]="t.phase === 'seeded' && !!t.me.entrantId">
           <summary class="jhead">
             <h3>{{ 'tp.join' | t }}</h3>
             <span class="jsrv small"
