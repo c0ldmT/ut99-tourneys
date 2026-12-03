@@ -193,7 +193,59 @@ async function seed() {
     tournament({ name: 'Dream Team Cup #5', botPool: [], kind: 'udt' }, { format: 'single' }),
   );
   await seedChallenges(admin, players);
+  await seedTeam(admin);
   console.log('seeded');
+}
+
+/**
+ * A full team for the first manager (decision 441): seven bots (bought, scouted, built from a
+ * blueprint) at different levels with zero to three traits, one of them tired, trait cards in
+ * the inventory - so the bot cards, the lineup and the to-do list show every state.
+ */
+async function seedTeam(admin) {
+  await admin.post('/udt/test/neuro', { amount: 90000 });
+  const market = await admin.get('/udt/market');
+  for (const o of [...(market.offers ?? [])].sort((a, b) => a.price - b.price).slice(0, 2))
+    await admin.post('/udt/market/buy', { botId: o.botId });
+  await admin.post('/udt/packs/open', { box: 'premium', ten: true });
+  for (const [pick, name] of [
+    [0, 'Echo'],
+    [1, 'Ghost'],
+  ]) {
+    await admin.post('/udt/academy/scout');
+    await admin.post('/udt/academy/sign', { pick, name });
+  }
+  let packs = await admin.get('/udt/packs');
+  const blueprint = packs.blueprints?.[0];
+  if (blueprint)
+    await admin.post('/udt/academy/build', {
+      blueprintId: blueprint.id,
+      name: 'Rookie-X',
+      traits: { accuracy: 0.2, alertness: 0, strafing: -0.1 },
+    });
+  let { roster } = await admin.get('/udt');
+  // Levels open trait slots (1, 3 from level 5, 5 from level 10); one bot is tired.
+  const levels = [5, 10, 6, 3, 5, 2, 1];
+  const stamina = [100, 34, 58, 72, 91, 100, 100];
+  for (const [i, b] of roster.entries())
+    await admin.post(`/udt/test/roster/${b.botId}`, { level: levels[i], stamina: stamina[i] });
+  ({ roster } = await admin.get('/udt'));
+  const want = [3, 2, 1, 0, 2, 0, 0];
+  const cards = [...(packs.inventory ?? [])];
+  for (const [i, b] of roster.entries())
+    for (let k = b.udtTraits.length; k < Math.min(want[i] ?? 0, b.slots) && cards.length; k++) {
+      const c = cards.shift();
+      await admin.post(`/udt/traits/${c.id}/assign`, {
+        botId: b.botId,
+        ...(c.needsWeapon ? { weapon: 'Botpack.ShockRifle' } : {}),
+      });
+    }
+  const ids = roster.map((b) => b.botId);
+  await admin.put('/udt/lineup', {
+    dm: ids.slice(0, 5),
+    mh: [ids[1], ids[0], ids[4], ids[3], ids[2]].filter(Boolean),
+    bench: ids.slice(5, 6),
+  });
 }
 
 /**
@@ -287,9 +339,12 @@ async function routes(admin) {
     ['udt-ch-record', '/udt/challenges/record'],
     ['udt-club', '/udt/club'],
     ['udt-academy', '/udt/academy'],
+    ['udt-academy-own', '/udt/academy#own'],
+    ['udt-finance', '/udt/finance'],
     ['udt-yearbook', '/udt/yearbook'],
     ['udt-events', '/udt/events'],
     ['udt-squads', '/udt/squads'],
+    ...(udt.team ? [['udt-squad', `/udt/squads/${udt.team.userId}`]] : []),
     ['udt-table', '/udt/table'],
     ...(open ? [['t-open', `/t/${open.id}`]] : []),
     ...(drawn ? [['t-drawn', `/t/${drawn.id}`]] : []),
