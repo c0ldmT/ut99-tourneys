@@ -14,7 +14,14 @@ import { Icon } from '../core/brand';
 import { copyText, selectText } from '../core/clipboard';
 import { TPipe } from '../core/i18n';
 import type { LiveListItem } from './live-list';
-import type { MiniSide } from './live-mini';
+
+/** One side of the match the bar shows. */
+export interface BarSide {
+  id: string;
+  name: string;
+  /** Deathmatch: frags; Monster Hunt: the run's time (final, running or a dash). */
+  score: string;
+}
 
 /**
  * The live bar of the tournament page (decision 322): once the live row has scrolled away, a
@@ -248,7 +255,7 @@ export class LiveBar {
   /** The live row: the bar shows once it has scrolled up under the site header. */
   readonly target = input<HTMLElement | null>(null);
   readonly matchId = input('');
-  readonly sides = input<MiniSide[]>([]);
+  readonly sides = input<BarSide[]>([]);
   readonly race = input(false);
   /** A game is live right now (the badge lights up). */
   readonly live = input(false);

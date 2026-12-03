@@ -13,23 +13,25 @@ import {
   viewChild,
 } from '@angular/core';
 import { Looks, NameTag } from '../core/looks';
-import { Coin, Icon, UdtMark } from '../core/brand';
+import { Icon, UdtMark } from '../core/brand';
 import { PageTitle } from '../core/page-title';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BetPanel } from '../components/bet-panel';
 import { BrawlOverview } from '../components/brawl-overview';
-import { LiveMini, type MiniSide } from '../components/live-mini';
 import { LiveList, type LiveListItem } from '../components/live-list';
-import { LiveBar } from '../components/live-bar';
+import { LiveBar, type BarSide } from '../components/live-bar';
+import { MatchTile, type TileTournament } from '../components/match-tile';
+import { TournamentForYou } from '../components/tournament-for-you';
+import { FixtureLineups, type FixtureSide } from '../components/fixture-lineups';
 import { Guide } from '../components/guide';
-import { formatNeuro, NeuroPipe, NeuroStore } from '../core/neuro';
-import { UDT_AREAS } from '../core/udt-areas';
+import { formatNeuro, NeuroStore } from '../core/neuro';
 import { eveningItem } from '../core/live-items';
 import { BracketView } from '../bracket/bracket-view';
 import { TournamentResult } from '../components/tournament-result';
 import { matchScore } from '../bracket/grid';
 import { matchLabel } from '../core/match-path';
+import { pageForYou } from '../core/tournament-for-you';
 import { SeedingEditor } from '../components/seeding-editor';
 import { TeamPanel } from '../components/team-panel';
 import { TeamRoster } from '../components/team-roster';
@@ -51,10 +53,10 @@ import { botRoute } from '../core/bots';
 import { mmss } from '../core/live';
 import type {
   BetMatchView,
-  ChallengeTag,
   LiveInfo,
   LiveSnapshot,
   MyBots,
+  NowMatch,
   RatedGame,
   TournamentDetail,
   TournamentEventView,
@@ -77,15 +79,15 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     TeamRoster,
     BetPanel,
     BrawlOverview,
-    Coin,
-    LiveMini,
+    MatchTile,
+    TournamentForYou,
+    FixtureLineups,
     LiveList,
     LiveBar,
     Guide,
     Icon,
     NameTag,
     UdtMark,
-    NeuroPipe,
     UdtPickDialog,
     BotFaces,
     SignupList,
@@ -142,43 +144,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
         </span>
       </div>
 
-      @if (t.challenge; as ch) {
-        <!-- The challenge: its teams, format and what is at stake (decision 340). -->
-        <div class="card ch-strip" [class.mine]="ch.mine">
-          <div class="ch-vs">
-            <b>{{ ch.home }}</b> <span class="muted">vs</span> <b>{{ ch.away }}</b>
-          </div>
-          <div class="ch-facts">
-            <span
-              ><span class="kpi">{{ 'tp.ch.format' | t }}</span
-              >{{ chFormat(ch) }}</span
-            >
-            <span
-              ><span class="kpi">{{ 'tp.ch.map' | t }}</span
-              >{{ ch.map ?? ('tp.ch.vote' | t) }}</span
-            >
-            @if (ch.stake > 0) {
-              <span
-                ><span class="kpi">{{ 'tp.ch.stake' | t }}</span
-                ><b class="nv">{{ ch.stake | neuro }}</b></span
-              >
-              <span
-                ><span class="kpi">{{ 'tp.ch.prize' | t }}</span
-                ><b class="nv">{{ ch.prize | neuro }}</b>
-                <small class="muted">{{ 'tp.ch.pot' | t: { n: (ch.pot | neuro) } }}</small></span
-              >
-            } @else {
-              <span
-                ><span class="kpi">{{ 'tp.ch.stake' | t }}</span
-                >{{ 'udt.ch.friendly' | t }}</span
-              >
-            }
-          </div>
-          @if (ch.mine) {
-            <p class="small ch-mine">{{ 'tp.ch.mine' | t }}</p>
-          }
-        </div>
-      }
       @if (t.phase === 'paused' && t.projection?.pausedReason) {
         <p class="notice">{{ 'tp.paused' | t: { reason: t.projection!.pausedReason! } }}</p>
       }
@@ -187,6 +152,10 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       }
       @if (t.brawl ? null : result(); as r) {
         <na-tournament-result [result]="r" [tournamentId]="t.id" [size]="t.settings.size" />
+      }
+      @if (forYou(); as fy) {
+        <!-- For you (decision 436): the viewer's part right now, as a slim strip. -->
+        <na-tournament-for-you [view]="fy" [command]="fyCommand()" [nowMs]="now()" />
       }
 
       @if (teamMode() && !udtMode() && t.phase === 'draft') {
@@ -201,53 +170,10 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
         </div>
       }
 
-      <!-- The taking-part card: in the grid before the start, in the side column while live. -->
+      <!-- The sign-up while the registration is open. -->
       <ng-template #partCard>
-        <div class="card" [class.udt-signup]="udtMode() && t.phase === 'draft'">
-          @if (t.challenge && (t.phase === 'draft' || t.phase === 'seeded')) {
-            <!-- A challenge: both lineups are fixed at the lock, it starts by itself (340). -->
-            <h2>{{ 'tp.ch.title' | t }}</h2>
-            <p class="small">
-              {{ (t.challenge.mine ? 'tp.ch.textMine' : 'tp.ch.text') | t }}
-            </p>
-            @if (t.scheduledAt) {
-              <p class="muted small">{{ 'tp.ch.start' | t: { at: i18n.date(t.scheduledAt) } }}</p>
-            }
-            <div class="row">
-              @if (t.challenge.mine) {
-                <a class="btn" routerLink="/udt/team">{{ 'tp.udtLineup' | t }}</a>
-              }
-              <a class="btn" routerLink="/udt/challenges/evenings">{{ 'tp.ch.toEvening' | t }}</a>
-            </div>
-          } @else if (leagueMode() && (t.phase === 'draft' || t.phase === 'seeded')) {
-            <!-- League games: the league sets both clubs, draws and starts (decision 234). -->
-            <h2><na-udt-mark [size]="24" /> {{ 'tp.league.title' | t }}</h2>
-            @if (t.league; as lg) {
-              <p class="lg-vs">
-                <b>{{ lg.home }}</b> <span class="muted">vs</span> <b>{{ lg.away }}</b>
-              </p>
-              <p class="muted small">
-                @if (lg.matchday) {
-                  {{ 'league.matchday' | t: { n: lg.matchday } }} ·
-                }
-                {{ 'league.kind.' + lg.kind | t }}
-                @if (t.scheduledAt) {
-                  · {{ i18n.date(t.scheduledAt) }}
-                }
-              </p>
-              <p class="small">
-                {{ (lg.mine ? 'tp.league.mine' : 'tp.league.text') | t }}
-              </p>
-            } @else {
-              <p class="small">{{ 'tp.league.text' | t }}</p>
-            }
-            <div class="row">
-              @if (t.league?.mine) {
-                <a class="btn primary udt" routerLink="/udt/team">{{ 'tp.udtLineup' | t }}</a>
-              }
-              <a class="btn" routerLink="/udt/league/day">{{ 'tp.league.toDay' | t }}</a>
-            </div>
-          } @else if (t.phase === 'draft' && udtMode()) {
+        <div class="card" [class.udt-signup]="udtMode()">
+          @if (udtMode()) {
             <!-- The sign-up of a Dream Team cup (decision 435): where the team stands, its bots
                  as faces and one next step; the rules are in the guide and the draw help. -->
             <div class="su-top">
@@ -335,7 +261,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                 <p class="muted">{{ 'tp.registrationClosed' | t }}</p>
               }
             }
-          } @else if (t.phase === 'draft') {
+          } @else {
             <h2>{{ 'tp.registration' | t }}</h2>
             <p class="muted small">
               {{ 'tp.registered' | t: { n: t.registrations.length, size: t.settings.size } }}
@@ -352,17 +278,25 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             } @else {
               <p class="muted">{{ 'tp.registrationClosed' | t }}</p>
             }
-          } @else {
-            <h2>{{ 'tp.join' | t }}</h2>
-            <ng-container
-              *ngTemplateOutlet="joinBody; context: { addr: t.connectAddress, lanes: true }"
-            />
           }
         </div>
       </ng-template>
 
-      <!-- Joining the server (decision 378): the part card before the start, under the live
-           match while live (its own server's address, one box for single and parallel servers). -->
+      <!-- Joining the server (decision 378), once drawn: a fold - who plays has the command in
+           "for you", the rest (Linux start, extra servers, watching) is here (decision 436). -->
+      <ng-template #joinFold>
+        <details class="card lh-join">
+          <summary class="jhead">
+            <h3>{{ 'tp.join' | t }}</h3>
+            <span class="jsrv small"
+              ><span class="dot" [class.on]="t.agent.online"></span>{{ t.serverName }}</span
+            >
+          </summary>
+          <ng-container
+            *ngTemplateOutlet="joinBody; context: { addr: t.connectAddress, lanes: true }"
+          />
+        </details>
+      </ng-template>
       <ng-template #joinBody let-addr="addr" let-lanes="lanes">
         @if (t.me.hasAccess) {
           @if (addr) {
@@ -480,73 +414,57 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
           </div>
         }
       }
-      @if (liveLayout()) {
-        @if (current(); as cm) {
-          <!-- Live: the matches being played (a list with parallel matches, decision 291) and
-               the chosen one with its bets and its server. -->
-          <section #lhub class="lhub" [class.multi]="listItems().length > 1">
-            @if (listItems().length > 1) {
-              <!-- Parallel matches, or the games of the league evening (decision 294). -->
-              <div class="card lh-list">
-                <na-live-list
-                  [items]="listItems()"
-                  [selected]="listSelected()"
-                  [title]="listTitle()"
-                  [label]="'tp.parallelTabs' | t"
-                  (pick)="selected.set($event)"
-                />
+      @if (tiles().length || liveLayout()) {
+        <!-- What is played (decision 436): a tile per match as on the start page - a click opens
+             the match, "Bracket" shows it in the bracket below. A league game or challenge is
+             its one tile in every phase, with the games of its evening beside it (294). -->
+        <section #lhub class="lhub" [class.multi]="eveningList()">
+          @if (eveningList()) {
+            <div class="card lh-list">
+              <na-live-list
+                [items]="listItems()"
+                [selected]="listSelected()"
+                [title]="listTitle()"
+                [label]="'tp.parallelTabs' | t"
+              />
+            </div>
+          }
+          <div class="lh-live">
+            @if (tiles().length) {
+              <div class="tp-live">
+                @for (x of tiles(); track x.now.matchId) {
+                  <na-match-tile
+                    [t]="tileT()"
+                    [now]="x.now"
+                    [mine]="x.mine"
+                    [pot]="x.pot"
+                    [soon]="x.soon"
+                    [result]="x.result"
+                    [here]="true"
+                  />
+                }
               </div>
             }
-            <div class="lh-live">
-              <app-live-mini
-                [link]="['/t', t.id, 'm', cm.matchId]"
-                [matchId]="cm.matchId"
-                [gameText]="
-                  bestOfCurrent() > 1 ? ('tp.game' | t: { n: cm.game, of: bestOfCurrent() }) : ''
-                "
-                [sides]="miniSides()"
-                [status]="liveStatus()"
-                [clock]="liveClock()"
-                [limits]="race() ? '' : liveLimits()"
-                [players]="liveState()?.players ?? null"
-                [race]="race()"
-                [live]="liveNow()?.phase === 'live' || liveNow()?.phase === 'overtime'"
-                [delayed]="liveDelay()"
-              />
-              @if (betsOf(cm.matchId); as m) {
-                <!-- The bets of the match being played are closed: the pot here, who bet what
-                     on the match page (decision 433). -->
-                <div class="lh-pot">
-                  <span class="lh-tag neuro"
-                    ><na-coin [size]="13" />{{ 'tp.pot' | t: { amount: (pot(m) | neuro) } }}</span
-                  >
-                  <span class="lh-tag">{{ 'tp.potBets' | t: { n: m.bets.length } }}</span>
-                  <a class="small" [routerLink]="['/t', t.id, 'm', m.matchId]"
-                    >{{ 'tp.potMore' | t }} →</a
-                  >
-                </div>
-              }
-              <!-- The server of the match shown (378): open for who plays, a fold for who
-                   watches - the bracket follows right below (decision 433). -->
-              <details class="card lh-join" [open]="!!t.me.entrantId">
-                <summary class="jhead">
-                  <h3>{{ 'tp.join' | t }}</h3>
-                  @if (serverOf(cm); as sv) {
-                    <span class="jsrv small"
-                      ><span class="dot" [class.on]="serverOnline(cm)"></span>{{ sv }}</span
-                    >
-                  }
-                </summary>
-                <ng-container
-                  *ngTemplateOutlet="joinBody; context: { addr: addressOf(cm), lanes: false }"
-                />
-              </details>
-            </div>
-          </section>
+            @if (isFixture()) {
+              <p class="fx-links">
+                @if (t.challenge) {
+                  <a routerLink="/udt/challenges/evenings">{{ 'tp.ch.toEvening' | t }} →</a>
+                } @else {
+                  <a routerLink="/udt/league/day">{{ 'tp.league.toDay' | t }} →</a>
+                  <a routerLink="/udt/league">{{ 'tp.fx.table' | t }} →</a>
+                }
+              </p>
+            }
+            @if (liveLayout() || t.phase === 'checkIn') {
+              <ng-container *ngTemplateOutlet="joinFold" />
+            }
+          </div>
+        </section>
+        @if (liveLayout() ? current() : null; as cm) {
           <na-live-bar
             [target]="lhub"
-            [matchId]="cm.matchId"
-            [sides]="miniSides()"
+            [matchId]="barLabel()"
+            [sides]="barSides()"
             [race]="race()"
             [live]="liveNow()?.phase === 'live' || liveNow()?.phase === 'overtime'"
             [clock]="liveClock()"
@@ -557,80 +475,24 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             (pick)="selected.set($event)"
           />
         }
-      } @else if (!t.brawl && t.phase !== 'seeded') {
-        <ng-container *ngTemplateOutlet="preCards" />
-      }
-
-      <!-- Taking part and the check-in before the start. Once drawn the bracket comes first and
-           these follow it (decision 433). -->
-      <ng-template #preCards>
+      } @else if (t.phase === 'checkIn' && !t.brawl) {
+        <ng-container *ngTemplateOutlet="joinFold" />
+      } @else if (t.phase === 'draft' && !t.brawl && !leagueMode() && !(teamMode() && !udtMode())) {
         <div class="grid two">
-          @if (
-            t.phase !== 'finished' &&
-            t.phase !== 'aborted' &&
-            !(teamMode() && !udtMode() && t.phase === 'draft')
-          ) {
-            <ng-container *ngTemplateOutlet="partCard" />
-          }
-          @if (t.phase === 'checkIn') {
-            <div class="card">
-              <h2>{{ 'tp.checkIn' | t }}</h2>
-              @if (teamMode()) {
-                <p class="small">
-                  {{
-                    'tp.checkedInTeams'
-                      | t: { n: t.projection?.checkedIn?.length ?? 0, total: humans().length }
-                  }}
-                </p>
-              } @else {
-                <p class="small">
-                  {{
-                    'tp.checkedIn'
-                      | t: { n: t.projection?.checkedIn?.length ?? 0, total: humans().length }
-                  }}
-                </p>
-              }
-              <ul class="small">
-                @for (h of humans(); track h.id) {
-                  <li>
-                    {{ h.displayName }}
-                    @if (t.projection?.checkedIn?.includes(h.id)) {
-                      ✓
-                    }
-                  </li>
-                }
-              </ul>
-            </div>
-          }
+          <ng-container *ngTemplateOutlet="partCard" />
         </div>
-      </ng-template>
+      }
+      @if (fxSides().length) {
+        <div class="card">
+          <na-fixture-lineups [sides]="fxSides()" />
+        </div>
+      }
 
       @if (t.brawl ? null : t.projection?.bracket; as b) {
         <!-- One column (decisions 432, 433): the bracket as wide as the page right below what is
              live, then the next matches with their bets, then the table. -->
         <div class="tp-body">
-          @if (fixture(); as f) {
-            <!-- A league game: one result card instead of a bracket of two (decision 308). -->
-            <button
-              type="button"
-              class="card fx"
-              [disabled]="!f.ready"
-              (click)="router.navigate(['/t', t.id, 'm', f.matchId])"
-            >
-              <span class="fx-team" [class.win]="f.winner === 0">{{ f.names[0] }}</span>
-              <span class="fx-mid">
-                @if (f.score; as sc) {
-                  <b class="mono">{{ sc[0] }} : {{ sc[1] }}</b>
-                } @else {
-                  <b class="disp">vs</b>
-                }
-                @if (f.map) {
-                  <small class="muted">{{ f.map }}</small>
-                }
-              </span>
-              <span class="fx-team r" [class.win]="f.winner === 1">{{ f.names[1] }}</span>
-            </button>
-          } @else if (b.definition.format === 'ffa') {
+          @if (b.definition.format === 'ffa') {
             <!-- Neuro Brawl (decision 399): one free for all, its stage is the match page. -->
             <a class="card brawl-card" [routerLink]="['/t', t.id, 'm', 'W1-1']">
               <span class="bn">Neuro Brawl</span>
@@ -639,7 +501,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                 (liveNow() ? 'udt.brawl.toLive' : 'udt.brawl.toMatch') | t
               }}</span>
             </a>
-          } @else {
+          } @else if (!isFixture()) {
             <div class="card" id="bracket">
               <app-bracket
                 [bracket]="b"
@@ -668,18 +530,20 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               [version]="t.projection?.results?.length ?? 0"
             />
           }
-          @if (t.phase === 'seeded') {
-            <ng-container *ngTemplateOutlet="preCards" />
-          }
-          <!-- The next matches and their bets, below the bracket (decision 433). -->
-          <aside class="tp-bets" [class.off]="!sideActive()">
+          <!-- The next matches and their bets, below the bracket (decision 433). A league game
+               or challenge has one match: its bet card as on the match page, until it starts. -->
+          <aside class="tp-bets" [class.off]="!sideActive() && !fxBets()">
             <app-bet-panel
               [tournament]="t"
+              [matchId]="fxBets()"
               (openIds)="betOpen.set($event)"
               (running)="runningBets.set($event)"
               (active)="sideActive.set($event)"
             />
           </aside>
+          @if (t.phase === 'seeded') {
+            <ng-container *ngTemplateOutlet="joinFold" />
+          }
           @if (race() && raceRows().length) {
             <div class="card">
               <h2>{{ 'race.results' | t }}</h2>
@@ -703,7 +567,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                       <tr [class.win]="row.won" [class.first]="row.first">
                         <td>
                           @if (row.first) {
-                            {{ row.matchId }} G{{ row.game }}
+                            {{ row.label }}
                           }
                         </td>
                         <td>
@@ -735,7 +599,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               </div>
             </div>
           }
-          @if (!fixture()) {
+          @if (!isFixture()) {
             <!-- Rows instead of a table (decision 434): the entrants before the start, who is
                  still in while it runs, the places at the end; nothing wraps on a phone. -->
             <div class="card tp-st" [class.rated]="rated()">
@@ -808,7 +672,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               }
             </div>
           }
-          @if (teamMode() && t.projection) {
+          @if (teamMode() && t.projection && !isFixture()) {
             <div class="card">
               <app-team-roster
                 [tournament]="t"
@@ -1138,9 +1002,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       gap: 12px;
       min-width: 0;
     }
-    .lh-live app-live-mini {
-      flex: 1;
-    }
     .lh-live > .card {
       margin: 0;
     }
@@ -1168,9 +1029,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       color: var(--text-2);
       font-weight: 600;
     }
-    .jmore {
-      margin-left: auto;
-    }
     .lh-join {
       padding: 14px 18px;
     }
@@ -1190,25 +1048,18 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     .jfoot p {
       margin: 0;
     }
-    .lh-pot {
+    .tp-live {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+      gap: 14px;
+    }
+    .fx-links {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: 6px 10px;
-    }
-    .lh-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 24px;
-      padding: 0 10px;
-      border-radius: var(--radius-pill);
-      background: var(--panel-2);
-      font-size: var(--fs-xs);
-      color: var(--text-2);
-    }
-    .lh-tag.neuro {
-      color: var(--neuro-text);
+      gap: 6px 20px;
+      margin: 0;
+      font-size: var(--fs-sm);
+      font-weight: 600;
     }
     summary.jhead {
       cursor: pointer;
@@ -1217,9 +1068,16 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     details[open] > summary.jhead {
       margin-bottom: 6px;
     }
+    /* The other games of the evening: beside the tile where there is room, else below it. */
+    .lh-list {
+      order: 1;
+    }
     @media (min-width: 1100px) {
       .lhub.multi {
         grid-template-columns: 230px minmax(0, 1fr);
+      }
+      .lh-list {
+        order: 0;
       }
     }
     .su-top {
@@ -1241,10 +1099,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     }
     .pwarn {
       color: var(--hot-text);
-    }
-    .lg-vs {
-      font-size: var(--fs-lg);
-      margin: 6px 0 2px;
     }
     .up {
       color: var(--live);
@@ -1613,7 +1467,7 @@ export class TournamentPage {
   protected readonly tab = signal<'control' | 'seeding' | 'events'>('control');
   protected readonly events = signal<TournamentEventView[]>([]);
   protected message = '';
-  private readonly now = signal(Date.now());
+  protected readonly now = signal(Date.now());
 
   protected readonly isAdmin = computed(() => !!this.auth.me()?.isAdmin);
   protected readonly isActive = computed(() => ACTIVE.includes(this.t()?.phase ?? ''));
@@ -1660,9 +1514,10 @@ export class TournamentPage {
     const t = this.t();
     const tr = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
     if (t?.evening && t.evening.length > 1) return t.evening.map((g) => eveningItem(g, tr));
+    const b = t?.projection?.bracket;
     return this.playing().map((m) => ({
       key: m.matchId,
-      label: m.matchId,
+      label: (b && matchLabel(b, m.matchId, tr)) ?? m.matchId,
       names: [this.name(m.entrants[0]), this.name(m.entrants[1])] as [string, string],
       score: this.tabScore(m) || null,
       server: this.serverOf(m),
@@ -1670,6 +1525,8 @@ export class TournamentPage {
       status: tr(`list.phase.${this.liveOf(m.matchId)?.phase ?? 'waiting'}`),
     }));
   });
+  /** A league game or a challenge with other games of its evening on: their list. */
+  protected readonly eveningList = computed(() => (this.t()?.evening?.length ?? 0) > 1);
   /** The row of the match shown (a league game: its own). */
   protected readonly listSelected = computed(() =>
     this.t()?.evening && this.t()!.evening!.length > 1
@@ -1735,10 +1592,6 @@ export class TournamentPage {
     if (!l?.scores || this.race()) return '';
     return `${l.scores[m.entrants[0]] ?? 0}:${l.scores[m.entrants[1]] ?? 0}`;
   }
-  protected readonly secondsLeft = computed(() => {
-    const d = this.liveNow()?.deadline;
-    return d ? Math.max(0, Math.round((d - this.now()) / 1000)) : null;
-  });
   /** State and delay when the live game was first seen (the stream brings the next ones). */
   private readonly snapshot = signal<LiveSnapshot | null>(null);
   private snapKey = '';
@@ -1764,98 +1617,195 @@ export class TournamentPage {
     const s = this.liveState();
     return s && !this.race() ? mmss(s.sec + this.liveDelay()) : null;
   });
-  protected readonly liveLimits = computed(() => {
-    const r = (this.t()?.settings.game.rules ?? {}) as {
-      fragLimit?: number;
-      timeLimitMin?: number;
-    };
-    // Missing values are the rules' defaults (20 frags, 10 minutes; 0 = none).
-    const frags = r.fragLimit ?? 20;
-    const min = r.timeLimitMin ?? 10;
-    const parts: string[] = [];
-    if (frags) parts.push(this.i18n.t('live.fragLimit', { n: frags }));
-    if (min) parts.push(this.i18n.t('live.timeLimit', { t: mmss(min * 60) }));
-    return parts.join(' · ');
-  });
-  /** Both sides for the live panel: frags, or a race's times. */
-  protected readonly miniSides = computed<MiniSide[]>(() => {
+  /** Both sides for the live bar: frags, or a race's times. */
+  protected readonly barSides = computed<BarSide[]>(() => {
     const cm = this.current();
     if (!cm) return [];
-    return cm.entrants.map((id) =>
-      this.race()
-        ? {
-            id,
-            name: this.name(id),
-            score: this.raceScore(id),
-            detail: this.raceDetail(id),
-            running: this.runnerNow() === id,
-          }
-        : { id, name: this.name(id), score: this.liveScore(id) },
-    );
+    return cm.entrants.map((id) => ({
+      id,
+      name: this.name(id),
+      score: this.race() ? this.raceScore(id) : this.liveScore(id),
+    }));
   });
-  /** Phase, map, the run and the countdown – or the call before the game. */
-  protected readonly liveStatus = computed(() => {
+  /** The live bar names the match by its round (decision 432); a league game by its teams. */
+  protected readonly barLabel = computed(() => {
+    const b = this.t()?.projection?.bracket;
     const cm = this.current();
-    if (!cm) return '';
-    const l = this.liveNow();
-    if (!l) return this.i18n.t(cm.map ? 'tp.mapSelected' : 'tp.called', { map: cm.map ?? '' });
-    const parts = [this.i18n.t(`live.${l.phase}`)];
-    if (l.map || cm.map) parts.push(l.map || cm.map || '');
-    const r = this.runnerNow();
-    if (this.race() && r)
-      parts.push(this.i18n.t('race.runOf', { n: (cm.runs?.length ?? 0) + 1, team: this.name(r) }));
-    const left = this.secondsLeft();
-    if (left !== null) parts.push(this.i18n.t('tp.secondsLeft', { s: left }));
-    return parts.join(' · ');
-  });
-  protected readonly bestOfCurrent = computed(() => {
-    const cm = this.current();
-    return cm ? (this.t()?.projection?.bracket?.byId[cm.matchId]?.bestOf ?? 1) : 1;
+    return (b && cm && matchLabel(b, cm.matchId, (k, x) => this.i18n.t(k, x))) ?? '';
   });
   protected readonly teamMode = computed(() => (this.t()?.settings.teamSize ?? 1) > 1);
   /** Dream Team: managers enter their teams, the lineups play. */
   protected readonly udtMode = computed(() => this.t()?.kind === 'udt');
   /** A game of the Dream Team league: no sign-up, no draw, no start by hand (decision 234). */
-  /** The crossed swords of the challenges area (decision 340). */
-  protected readonly swords = UDT_AREAS.find((a) => a.id === 'chall')!.icon;
-  /** "3v3 Deathmatch · Bo3", "Monster Hunt 5v5 · Hard". */
-  protected chFormat(c: ChallengeTag): string {
-    const tr = (k: string) => this.i18n.t(k);
-    return c.mode === 'mh'
-      ? `${tr('udt.ch.mode.mh')} 5v5 · ${tr(`udt.ch.hard.${c.hardness ?? 'normal'}`)}`
-      : `${c.teamSize}v${c.teamSize} ${tr('udt.ch.mode.dm')} · Bo${c.bestOf}`;
-  }
   protected readonly leagueMode = computed(
     () => !!this.t()?.league || this.t()?.settings.format === 'fixtures',
   );
   protected readonly botRoute = botRoute;
-  /** A league game (one match of two teams): its result for the result card (decision 308). */
-  protected readonly fixture = computed(() => {
+  /**
+   * A league game or a challenge: one match of two teams (decision 308), before its draw none
+   * yet. Its page is the match as a tile, the lineups and the bets - no bracket, no table.
+   */
+  protected readonly isFixture = computed(() => {
+    const t = this.t();
+    if (!t || t.brawl || !this.leagueMode()) return false;
+    const b = t.projection?.bracket;
+    return !b || Object.keys(b.byId).length === 1;
+  });
+
+  /**
+   * The tiles of what is played (decision 436). A tournament: its matches being played, with
+   * the newest telemetry and the pot of their closed bets. A league game or challenge: its one
+   * match in every phase - to come ("vs"), being played, or over with its score.
+   */
+  protected readonly tiles = computed(() => {
+    const t = this.t();
+    type Tile = {
+      now: NowMatch;
+      mine: boolean;
+      pot: { amount: number; bets: number } | null;
+      soon: boolean;
+      result: { score: [string, string]; winner: 0 | 1 | null } | null;
+    };
+    if (!t || t.brawl) return [] as Tile[];
+    const me = this.myEntrant();
+    const live: Tile[] = this.liveLayout()
+      ? (t.playing ?? []).map((n) => {
+          const l = this.liveOf(n.matchId) ?? n.live;
+          const bets = this.betsOf(n.matchId);
+          return {
+            now: l ? { ...n, live: l } : n,
+            mine: !!me && n.entrants.includes(me),
+            pot: bets ? { amount: this.pot(bets), bets: bets.bets.length } : null,
+            soon: false,
+            result: null,
+          };
+        })
+      : [];
+    if (!this.isFixture()) return live;
+    if (live.length) return live.slice(0, 1);
+    const pair = t.league ?? t.challenge;
+    const p = t.projection;
+    const m = p?.bracket ? Object.values(p.bracket.byId)[0] : undefined;
+    const [a, z] = m?.entrants ?? [null, null];
+    if (!(a && z) && !pair) return live;
+    const pool = (t.settings.game.rules as { mapPool?: string[] }).mapPool ?? [];
+    const map = m?.result?.games?.at(-1)?.map ?? (pool.length === 1 ? pool[0] : undefined);
+    const over = m?.winnerId && a && z ? m : null;
+    const tile: Tile = {
+      now: {
+        matchId: a && z ? m!.id : '',
+        game: 1,
+        ...(map ? { map } : {}),
+        status: 'called' as const,
+        entrants: [a ?? '', z ?? ''] as [string, string],
+        names: (a && z ? [this.name(a), this.name(z)] : [pair!.home, pair!.away]) as [
+          string,
+          string,
+        ],
+        wins: [0, 0] as [number, number],
+        bestOf: m?.bestOf ?? t.settings.bestOf.default,
+      },
+      mine: !!pair?.mine,
+      pot: null,
+      soon: !over,
+      result: over
+        ? {
+            score: matchScore(over, p!.games[over.id] ?? [], null, this.race()),
+            winner: over.winnerId === a ? 0 : 1,
+          }
+        : null,
+    };
+    return [tile];
+  });
+
+  /** A drawn league game or challenge that is not played yet: its match takes bets here. */
+  protected readonly fxBets = computed(() => {
     const t = this.t();
     const b = t?.projection?.bracket;
-    if (!t || !b || !this.leagueMode()) return null;
-    const ms = Object.values(b.byId);
-    if (ms.length !== 1) return null;
-    const m = ms[0]!;
-    const [a, z] = m.entrants;
-    const last = m.result?.games?.at(-1);
-    // Frags of the (last) game; without game scores (simulated, forfeit) the match result 1 : 0.
-    const score: [number, number] | null =
-      last && a && z
-        ? [last.scores[a] ?? 0, last.scores[z] ?? 0]
-        : m.winnerId
-          ? m.winnerId === a
-            ? [1, 0]
-            : [0, 1]
-          : null;
+    if (!t || !b || !this.isFixture() || (t.phase !== 'seeded' && t.phase !== 'checkIn'))
+      return null;
+    return Object.keys(b.byId)[0] ?? null;
+  });
+
+  /** What the tiles need of the tournament; the viewer's side also once the game is over. */
+  protected readonly tileT = computed<TileTournament>(() => {
+    const t = this.t()!;
+    const me = this.myEntrant();
+    const m = t.projection?.bracket ? Object.values(t.projection.bracket.byId)[0] : undefined;
+    const other = this.isFixture() && me && m ? m.entrants.find((id) => id && id !== me) : null;
     return {
-      matchId: m.id,
-      names: [this.name(a), this.name(z)] as const,
-      winner: m.winnerId ? (m.winnerId === a ? 0 : 1) : null,
-      score,
-      map: last?.map ?? null,
-      ready: !!a && !!z,
+      id: t.id,
+      name: t.name,
+      format: t.settings.format,
+      game: this.race() ? 'mh' : 'dm',
+      server: t.serverName,
+      ...(t.kind ? { kind: t.kind } : {}),
+      ...(t.league ? { league: t.league } : {}),
+      ...(t.challenge ? { challenge: t.challenge } : {}),
+      ...(t.myMatch
+        ? { myMatch: t.myMatch }
+        : other && m
+          ? {
+              myMatch: {
+                matchId: m.id,
+                state: 'next' as const,
+                opponent: this.name(other),
+                round: null,
+                bestOf: m.bestOf,
+              },
+            }
+          : {}),
     };
+  });
+
+  /** The lineups of a league game or challenge once drawn: both teams and their bots. */
+  protected readonly fxSides = computed<FixtureSide[]>(() => {
+    const p = this.t()?.projection;
+    const m = p?.bracket && this.isFixture() ? Object.values(p.bracket.byId)[0] : undefined;
+    if (!p || !m) return [];
+    const me = this.myEntrant();
+    return m.entrants.flatMap((id) => {
+      const e = id ? p.entrants[id] : undefined;
+      if (!e || e.kind === 'human') return [];
+      const tag = e.kind === 'team' ? (e.tag ?? '') : '';
+      // "NXNova" is the bot's name in the game: here the team is named above it.
+      const plain = (n: string) => (tag && n.startsWith(tag) ? n.slice(tag.length).trim() || n : n);
+      const bots = e.kind === 'team' ? e.bots : [e.bot];
+      return [
+        {
+          id: e.id,
+          name: e.displayName,
+          mine: e.id === me,
+          bots: bots.map((x) => ({
+            ...(x.id ? { id: x.id } : {}),
+            name: plain(x.name),
+            skill: x.skill,
+          })),
+        },
+      ];
+    });
+  });
+
+  private readonly mine = computed(() => {
+    const t = this.t();
+    return t ? pageForYou(t, this.myEntrant(), (k, x) => this.i18n.t(k, x)) : null;
+  });
+  /**
+   * "For you" (decision 436): the viewer's part in this tournament right now. The own match
+   * being played is the tile right below - the strip is there only for the connect command.
+   */
+  protected readonly forYou = computed(() => {
+    const fy = this.mine();
+    return fy?.kind === 'live' && !this.fyCommand() ? null : fy;
+  });
+  /** The console command for who plays: the server of the own match, else the tournament's. */
+  protected readonly fyCommand = computed(() => {
+    const t = this.t();
+    const fy = this.mine();
+    if (!t || !fy?.connect || !t.me.hasAccess) return null;
+    const own = fy.matchId ? this.playing().find((m) => m.matchId === fy.matchId) : undefined;
+    const addr = own ? this.addressOf(own) : t.connectAddress;
+    return addr ? this.laneCommand(addr) : null;
   });
 
   protected humanTeams(t: TournamentDetail): number {
@@ -1890,8 +1840,16 @@ export class TournamentPage {
   protected readonly raceRows = computed(() => {
     const p = this.t()?.projection;
     if (!p) return [];
+    const b = p.bracket;
+    const tr = (k: string, x?: Record<string, string | number>) => this.i18n.t(k, x);
+    const label = (matchId: string, game: number) => {
+      const m = b?.byId[matchId];
+      const round = (b && matchLabel(b, matchId, tr)) ?? '';
+      const g = (m?.bestOf ?? 1) > 1 ? tr('list.game', { n: game }) : '';
+      return [round, g].filter(Boolean).join(', ');
+    };
     type Row = {
-      matchId: string;
+      label: string;
       game: number;
       map: string;
       run: RunView;
@@ -1904,7 +1862,7 @@ export class TournamentPage {
         if (!g.runs?.length) continue;
         groups.push(
           g.runs.map((run, i) => ({
-            matchId,
+            label: label(matchId, g.game),
             game: g.game,
             map: g.map,
             run,
@@ -1919,7 +1877,7 @@ export class TournamentPage {
       if (!cm.runs?.length) continue;
       groups.push(
         cm.runs.map((run, i) => ({
-          matchId: cm.matchId,
+          label: label(cm.matchId, cm.game),
           game: cm.game,
           map: cm.map ?? run.map,
           run,
@@ -1930,12 +1888,6 @@ export class TournamentPage {
     }
     return groups.reverse().flat();
   });
-  /** Entrants with people: players in 1v1, teams with members in team tournaments. */
-  protected readonly humans = computed(() =>
-    Object.values(this.t()?.projection?.entrants ?? {}).filter(
-      (e) => e.kind === 'human' || (e.kind === 'team' && e.members.length > 0),
-    ),
-  );
   /** The winner; `fanfare` when they bought the victory fanfare in the Neuro shop. */
   protected readonly champion = computed(() => {
     const p = this.t()?.projection;
@@ -2072,6 +2024,19 @@ export class TournamentPage {
     });
     out.push({ label: 'tp.f.limits', value: this.rulesText(t), opt: true });
     if (start) out.push({ label: 'tp.f.start', value: start });
+    if (t.challenge) {
+      // What is at stake (decision 340), as facts instead of a strip of its own (436).
+      const ch = t.challenge;
+      const n = (x: number) => formatNeuro(x, this.i18n.lang());
+      if (ch.mode === 'mh' && ch.hardness)
+        out.push({ label: 'tp.f.hard', value: tr(`udt.ch.hard.${ch.hardness}`) });
+      out.push({ label: 'tp.ch.map', value: ch.map ?? tr('tp.ch.vote'), opt: true });
+      out.push({
+        label: 'tp.ch.stake',
+        value: ch.stake > 0 ? n(ch.stake) : tr('udt.ch.friendly'),
+      });
+      if (ch.stake > 0) out.push({ label: 'tp.ch.prize', value: n(ch.prize) });
+    }
     const places = team || this.udtMode() ? 'tp.f.teams' : 'tp.f.places';
     const b = t.projection?.bracket;
     const ladder = b?.definition.format === 'single' || b?.definition.format === 'double';
@@ -2370,19 +2335,6 @@ export class TournamentPage {
     return '–';
   }
 
-  protected raceDetail(id: string): string {
-    const cm = this.current();
-    const done = cm?.runs?.find((r) => r.entrantId === id);
-    const r = this.liveNow()?.race;
-    const run = done ?? (r && r.runner === id ? r : undefined);
-    if (!run) return '';
-    return this.i18n.t('race.detail', {
-      raw: raceTime(run.timeMs),
-      d: run.deaths,
-      pen: raceTime(run.penaltyMs),
-    });
-  }
-
   protected rulesText(t: TournamentDetail): string {
     const r = t.settings.game.rules as {
       fragLimit?: number;
@@ -2421,13 +2373,6 @@ export class TournamentPage {
 
   protected isLocal(address: string): boolean {
     return isLocalAddress(address);
-  }
-
-  /** Whether the server of a match is online (the tournament's own or an extra one). */
-  protected serverOnline(m: { server?: string }): boolean {
-    const t = this.t();
-    if (!m.server) return !!t?.agent.online;
-    return !!t?.lanes?.find((l) => l.agentId === m.server)?.online;
   }
 
   /** Tokens from before the short join codes are hard to type in the UT console. */

@@ -36,8 +36,7 @@ import { TraitLog } from '../components/trait-log';
 import { playTime } from '../core/stats-format';
 import { BetColumns } from '../components/bet-columns';
 import { BetPanel } from '../components/bet-panel';
-import { LiveBar } from '../components/live-bar';
-import type { MiniSide } from '../components/live-mini';
+import { LiveBar, type BarSide } from '../components/live-bar';
 import { type BoardMiddle, MatchBoard } from '../components/match-board';
 import { MatchFacts } from '../components/match-facts';
 import { MatchPath } from '../components/match-path';
@@ -994,7 +993,7 @@ export class MatchPage {
   /** The bar names the round (or the best of) instead of the match id. */
   protected readonly barLabel = computed(() => this.kicker().at(-2) ?? this.kicker().at(-1) ?? '');
   /** The slim bar under the header (na-live-bar) once the scoreboard scrolled away. */
-  protected readonly barSides = computed<MiniSide[]>(() => {
+  protected readonly barSides = computed<BarSide[]>(() => {
     const m = this.middle();
     const d = this.d();
     if (!d || !m.score) return [];

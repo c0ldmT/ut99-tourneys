@@ -758,6 +758,12 @@ export interface TournamentDetail {
     captain: boolean;
   };
   projection: (TournamentProjection & { bracket?: BracketState }) | null;
+  /** Running: the matches being played, as the start page's tiles have them (decision 436). */
+  playing?: NowMatch[];
+  /** The viewer's match: the first one once drawn, then the one being played or next. */
+  myMatch?: MyMatch;
+  /** The check-in that is on: its end, whether the viewer plays (bots do not) and is in. */
+  checkIn?: { until: string; plays: boolean; done: boolean };
   live: LiveInfo | null;
   /** Telemetry of every match being played (parallel matches). */
   lives?: LiveInfo[];

@@ -211,6 +211,11 @@ export const GUIDES = {
         ],
       },
       { id: 'watch', title: 'tp.watch', paras: [p('guide.tournament.mWatchd')] },
+      {
+        id: 'league',
+        title: 'guide.tournament.mLeague',
+        paras: [p('tp.league.text'), p('tp.ch.text')],
+      },
     ],
   },
   match: {
