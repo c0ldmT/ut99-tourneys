@@ -18,6 +18,8 @@ export interface RoundTag {
   round: number;
   stage: 'semifinal' | 'final' | 'lbFinal' | 'grandFinal' | 'grandFinalReset' | null;
   double: boolean;
+  /** Matches of the round on its side: the web names the round by it (quarter final …). */
+  of: number;
 }
 
 /** The viewer's match in a tournament not over yet. */
@@ -44,7 +46,13 @@ export function roundTag(b: BracketState | undefined, matchId: string): RoundTag
   if (!b || !m) return null;
   const f = b.definition.format;
   if (f === 'fixtures' || f === 'ffa') return null;
-  return { side: m.side, round: m.round, stage: m.stage, double: f === 'double' };
+  return {
+    side: m.side,
+    round: m.round,
+    stage: m.stage,
+    double: f === 'double',
+    of: b.matches.filter((x) => x.side === m.side && x.round === m.round).length,
+  };
 }
 
 /** The viewer's entrant ids: the player, a team they are in, their Dream Team lineup. */

@@ -18,7 +18,13 @@ interface Row {
     matchId: string;
     state: string;
     opponent: string | null;
-    round: { side: string; round: number; stage: string | null; double: boolean } | null;
+    round: {
+      side: string;
+      round: number;
+      stage: string | null;
+      double: boolean;
+      of: number;
+    } | null;
     bestOf: number;
   };
   now?: { matchId: string; round?: { stage: string | null } };
@@ -85,7 +91,7 @@ describe('the start page (decision 426)', () => {
       matchId: first.id,
       state: 'next',
       opponent: p.entrants[opp]!.displayName,
-      round: { side: 'W', round: 1, stage: 'semifinal', double: false },
+      round: { side: 'W', round: 1, stage: 'semifinal', double: false, of: 2 },
     });
 
     // Every match: the first entrant wins 20 : 7, Mario's first match is live for a moment.
