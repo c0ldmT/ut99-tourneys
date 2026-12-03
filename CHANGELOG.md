@@ -332,6 +332,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Tab rows and chip strips that scroll sideways can be dragged with the mouse (the bot's tabs on My team, every `na-tabs` row, the Dream Team sub-tabs, live bar, bet strip, calendar filter and more); a tab row scrolls the chosen tab into view (decision 443).
 - My team: the boarding school's 8th roster place shows - the head reads Roster n of max, a free 8th place is a tile under Not in the lineup with who may take it; `places` in `GET /udt` (decision 442).
 - Challenges: results showed no score anywhere; the strength in the challenge dialog was pink like a warning; the evenings listed teams by tag only and had no way to the bets (decision 440).
 - League: the table money is labelled per band of four places with the amounts Monday pays (it read as one amount per place 1 to 4); the final day no longer runs under the title of its first game (decision 439).

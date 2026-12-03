@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 443,
+    date: '2026-12-03',
+    en: {
+      title: 'Tabs can be dragged with the mouse',
+      items: [
+        'Where a row of tabs is wider than its place - the tabs of a bot on My team, for one - you can now drag it sideways with the mouse, like with a finger on a phone. A plain click still picks the tab, and the row moves the chosen tab into view by itself.',
+      ],
+    },
+    de: {
+      title: 'Reiter lassen sich mit der Maus ziehen',
+      items: [
+        'Wo eine Reiterzeile breiter ist als ihr Platz - etwa die Reiter eines Bots auf Mein Team -, kannst du sie jetzt mit der Maus seitlich ziehen, wie mit dem Finger am Handy. Ein einfacher Klick wählt weiter den Reiter, und die Zeile schiebt den gewählten Reiter von selbst ins Bild.',
+      ],
+    },
+  },
+  {
     id: 442,
     date: '2026-12-03',
     en: {
