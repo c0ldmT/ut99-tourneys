@@ -120,7 +120,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             {{ heading() }}
             <span class="badge" [class]="t.phase">{{ 'phase.' + t.phase | t }}</span>
           </h1>
-          <dl class="tp-facts">
+          <dl class="udt-facts tp-facts">
             @for (f of facts(); track f.label) {
               <div [class.opt]="f.opt">
                 <dt>{{ f.label | t }}</dt>
@@ -461,7 +461,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                 @if (t.challenge) {
                   <a routerLink="/udt/challenges/evenings">{{ 'tp.ch.toEvening' | t }} →</a>
                 } @else {
-                  <a routerLink="/udt/league/day">{{ 'tp.league.toDay' | t }} →</a>
+                  <a routerLink="/udt/league/games">{{ 'tp.league.toDay' | t }} →</a>
                   <a routerLink="/udt/league">{{ 'tp.fx.table' | t }} →</a>
                 }
               </p>
@@ -1142,29 +1142,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     .tp-head h1 .badge {
       font-style: normal;
     }
-    .tp-facts {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px 28px;
-      margin: 14px 0 0;
-    }
-    .tp-facts > div {
-      display: grid;
-      gap: 1px;
-    }
-    .tp-facts dt {
-      font-family: var(--font-display);
-      font-size: var(--fs-2xs);
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .tp-facts dd {
-      margin: 0;
-      font-size: var(--fs-md);
-      font-weight: 600;
-    }
     .meter {
       display: block;
       min-width: 96px;
@@ -1313,11 +1290,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       .tp-kick,
       .tp-head h1 {
         padding-right: 48px;
-      }
-      .tp-facts {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px 16px;
       }
       .tp-facts .opt {
         display: none;
@@ -1971,7 +1943,7 @@ export class TournamentPage {
       if (t.challenge.main) out.push({ text: tr('udt.ch.ev.main') });
       else if (t.challenge.mode === 'mh') out.push({ text: tr('udt.ch.showcase') });
     } else if (this.leagueMode()) {
-      out.push({ text: tr('league.title'), link: '/udt/league/day' });
+      out.push({ text: tr('league.title'), link: '/udt/league/games' });
       if (t.league?.matchday) out.push({ text: tr('league.matchday', { n: t.league.matchday }) });
       if (t.league) out.push({ text: tr(`league.kind.${t.league.kind}`) });
     } else if (t.brawl) {

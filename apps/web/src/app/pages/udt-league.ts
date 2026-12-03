@@ -1,6 +1,3 @@
-import { Guide, Guides } from '../components/guide';
-import { UdtClubMark } from '../components/udt-club-mark';
-import { type Choice, Segment } from '../components/choice';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,34 +6,49 @@ import {
   signal,
   type OnDestroy,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { relegationPairs } from '@tourney/udt';
 import { map } from 'rxjs';
+import { type Choice, Segment } from '../components/choice';
+import { EmptyState } from '../components/empty-state';
+import { Guide, Guides } from '../components/guide';
+import { LeagueFinal, type LeagueChampion } from '../components/league-final';
+import { LeagueGames, leagueTile } from '../components/league-games';
+import { MatchTile, type TileTournament } from '../components/match-tile';
+import { TournamentForYou } from '../components/tournament-for-you';
+import { UdtClub } from '../components/udt-club';
+import { UdtClubMark } from '../components/udt-club-mark';
+import { UdtCrestMark } from '../components/udt-crest';
 import { Api } from '../core/api';
 import { I18n, TPipe } from '../core/i18n';
+import {
+  gameState,
+  isMine,
+  leagueFinale,
+  leagueForYou,
+  leagueZone,
+  moneyBands,
+  playedMatchday,
+  type LeagueZone,
+} from '../core/league-page';
 import { Loading } from '../core/loading';
-import type { LeagueGame, LeagueHistorySeason, LeagueRow, LeagueView } from '../core/types';
+import { NeuroPipe } from '../core/neuro';
+import type { LeagueGame, LeagueRow, LeagueView } from '../core/types';
 import { UdtNav } from '../core/udt';
-import { UdtCrestMark } from '../components/udt-crest';
-import { UdtClub } from '../components/udt-club';
-import { LiveList, type LiveListItem } from '../components/live-list';
-import { leagueItem } from '../core/live-items';
 
-/** A played league game with the pause before the next (as GAME_MINUTES of the API). */
-const GAME_MS = 4 * 60_000;
-
-const VIEWS = ['table', 'day', 'plan', 'final', 'history'] as const;
+const VIEWS = ['table', 'games', 'final'] as const;
 type LeagueTab = (typeof VIEWS)[number];
 
-/** Zones of a table: final four, promotion, relegation ties, relegation. */
-type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
+/** Tiles of the evening on the table page; the rest is one click away. */
+const TILES_MAX = 3;
 
 /**
- * Dream Team league (design "Dream Team Liga"): the table of every tier with its zones and
- * form, the matchday as a conference (games on the servers at the same time, AI games ticking
- * in), the fixture list, the season's finale (final four, relegation, moves) and the history.
+ * The Dream Team league (decision 439): three pages with one head - the table, the matchdays
+ * and the season finale. The head has the season as a choice (an earlier season opens the same
+ * three pages with how it ended; that was the history page) and the dates as facts. Below it
+ * what concerns the viewer as one strip, then on the table page the games on the server now as
+ * the tiles of the start page and the table of every tier over the whole width: zones, form,
+ * who runs each club, and during the evening who climbs and who plays.
  */
 @Component({
   selector: 'app-udt-league',
@@ -44,575 +56,282 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
     Guide,
     Segment,
     TPipe,
+    NeuroPipe,
     RouterLink,
     UdtNav,
-    NgTemplateOutlet,
     UdtCrestMark,
-    LiveList,
     UdtClub,
     UdtClubMark,
+    EmptyState,
+    TournamentForYou,
+    MatchTile,
+    LeagueGames,
+    LeagueFinal,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'lg-page' },
   template: `
     <udt-nav (changed)="load()" />
     @if (view(); as v) {
-      @if (!v.run) {
-        <div class="card">
-          <h1 class="disp">{{ 'league.title' | t }}</h1>
-          <p class="muted">{{ (v.enabled ? 'league.none.on' : 'league.none.off') | t }}</p>
-        </div>
-        <!-- Former seasons stay readable without a league this season. -->
-        @for (h of history(); track h.season) {
-          <section class="lg-card">
-            <div class="lg-sechead">
-              <h3>Season {{ h.season }}{{ h.test ? ' · ' + ('league.test' | t) : '' }}</h3>
-              @if (h.champion; as c) {
-                <span class="small"
-                  >{{ 'league.champion' | t }}: <b>{{ c.name }}</b></span
-                >
-              }
-            </div>
-          </section>
-        }
-      } @else {
-        <div class="lg-top">
-          <na-guide page="league" />
-          <div>
-            <div class="kpi lg-kick">
-              {{
-                'league.kicker' | t: { s: v.season, md: playedMatchday(), n: v.run.matchdays ?? 0 }
-              }}
-              @if (v.run.test) {
-                · {{ 'league.test' | t }}
-              }
-            </div>
-            <h1 class="disp lg-h1">{{ 'league.title' | t }}</h1>
+      <div class="udt-head lg-head">
+        <div>
+          <div class="kpi udt-kick lg-kick">
+            {{ 'udt.nav.league' | t }}
+            <span class="sep" aria-hidden="true">›</span>
+            @if (seasonOptions().length > 1) {
+              <select
+                [attr.aria-label]="'season.scope' | t"
+                (change)="pickSeason(+$any($event.target).value)"
+              >
+                @for (s of seasonOptions(); track s) {
+                  <option [value]="s" [selected]="s === v.season">
+                    {{ 'season.label' | t: { n: s } }}
+                    @if (s === current()) {
+                      ({{ 'season.running' | t }})
+                    }
+                  </option>
+                }
+              </select>
+            } @else {
+              {{ 'season.label' | t: { n: v.season } }}
+            }
           </div>
-          <!-- The views are the tabs of the league area in the Dream Team navigation (228). -->
+          <h1 class="disp">
+            {{ title() | t }}
+            @if (v.run; as run) {
+              @if (liveNow()) {
+                <span class="badge running">{{ 'league.st.evening' | t }}</span>
+              } @else if (run.status === 'done') {
+                <span class="badge finished">{{ 'league.st.over' | t }}</span>
+              }
+              @if (run.test) {
+                <span class="badge">{{ 'league.test' | t }}</span>
+              }
+            }
+          </h1>
+          @if (v.run) {
+            <dl class="udt-facts">
+              @for (f of facts(); track f.k) {
+                <div [class.opt]="f.opt">
+                  <dt>{{ f.k | t }}</dt>
+                  <dd>{{ f.v }}</dd>
+                </div>
+              }
+            </dl>
+          }
         </div>
+        <na-guide page="league" />
+      </div>
+
+      @if (!v.run) {
+        <na-empty [text]="(v.enabled ? 'league.none.on' : 'league.none.off') | t" />
+      } @else {
+        @if (forYou(); as fy) {
+          <na-tournament-for-you [view]="fy.strip">
+            @if (fy.row; as r) {
+              <dl class="lg-fy">
+                <div>
+                  <dt>{{ 'league.fy.place' | t }}</dt>
+                  <dd>{{ 'league.fy.placeOf' | t: { p: r.place, n: v.run.size } }}</dd>
+                </div>
+                @if (fy.zone) {
+                  <div>
+                    <dt>{{ 'league.fy.zone' | t }}</dt>
+                    <dd>
+                      <i [class]="'lg-zdot lg-z-' + fy.zone"></i
+                      >{{ 'league.zoneShort.' + fy.zone | t }}
+                    </dd>
+                  </div>
+                }
+                @if (r.form.length) {
+                  <div>
+                    <dt>{{ 'league.col.form' | t }}</dt>
+                    <dd>
+                      <span class="lg-form">
+                        @for (m of r.form; track $index) {
+                          <span [class]="'f-' + m">{{ 'league.formShort.' + m | t }}</span>
+                        }
+                      </span>
+                    </dd>
+                  </div>
+                }
+              </dl>
+            }
+          </na-tournament-for-you>
+        }
 
         @switch (tab()) {
-          @case ('table') {
-            @if (runningItems().length) {
-              <!-- The games on the server now, like everywhere (decision 294). -->
-              <section class="lg-card lg-livebox">
-                <na-live-list
-                  [items]="runningItems()"
-                  [title]="'league.liveNow' | t: { n: runningItems().length }"
-                  [label]="'league.server' | t"
-                />
-              </section>
-            }
-            <div class="lg-cols">
-              <section class="lg-card lg-main" [attr.aria-label]="'league.view.table' | t">
-                <div class="lg-bar">
-                  <na-segment [options]="tierOptions()" [(value)]="tier" label="league.tiers" />
-                </div>
-                <div class="lg-scroll">
-                  <table class="lg-table">
-                    <thead>
-                      <tr>
-                        <th scope="col" class="l">#</th>
-                        <th scope="col" class="l">{{ 'league.col.team' | t }}</th>
-                        <th scope="col">{{ 'league.col.played' | t }}</th>
-                        <th scope="col" class="opt" [title]="'league.col.wonT' | t">
-                          {{ 'league.col.won' | t }}
-                        </th>
-                        <th scope="col" class="opt" [title]="'league.col.wonOtT' | t">
-                          {{ 'league.col.wonOt' | t }}
-                        </th>
-                        <th scope="col" class="opt" [title]="'league.col.lostOtT' | t">
-                          {{ 'league.col.lostOt' | t }}
-                        </th>
-                        <th scope="col" class="opt">{{ 'league.col.lost' | t }}</th>
-                        <th scope="col" class="opt">{{ 'league.col.frags' | t }}</th>
-                        <th scope="col">{{ 'league.col.diff' | t }}</th>
-                        <th scope="col">{{ 'league.col.points' | t }}</th>
-                        <th scope="col" class="l opt">{{ 'league.col.form' | t }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (r of rows(); track r.club) {
-                        @let z = zone(r.place);
-                        <tr [class]="'lg-z-' + (z || 'none')" [class.me]="r.me">
-                          <td class="l pl">{{ r.place }}</td>
-                          <td class="l">
-                            <span class="lg-team">
-                              @if (r.crest; as c) {
-                                <udt-crest class="opt" [crest]="c" [tag]="r.tag" [size]="22" />
-                              } @else {
-                                <span class="lg-tag opt" [class.me]="r.me">{{
-                                  shortTag(r.tag)
-                                }}</span>
-                              }
-                              <span class="nm"><udt-club [club]="r" /></span>
-                              <udt-club-mark [club]="r" />
-                            </span>
-                          </td>
-                          <td class="lg-dim">{{ r.played }}</td>
-                          <td class="opt">{{ r.won }}</td>
-                          <td class="lg-dim opt">{{ r.wonOt }}</td>
-                          <td class="lg-dim opt">{{ r.lostOt }}</td>
-                          <td class="opt">{{ r.lost }}</td>
-                          <td class="mono lg-dim opt">{{ r.fragsFor }}:{{ r.fragsAgainst }}</td>
-                          <td
-                            class="mono"
-                            [class.lg-up]="diff(r) >= 0"
-                            [class.lg-down]="diff(r) < 0"
-                          >
-                            {{ diff(r) > 0 ? '+' : '' }}{{ diff(r) }}
-                          </td>
-                          <td class="pts">{{ r.points }}</td>
-                          <td class="l opt">
-                            <span class="lg-form">
-                              @for (f of r.form; track $index) {
-                                <span [class]="'f-' + f" [title]="'league.form.' + f | t">{{
-                                  'league.formShort.' + f | t
-                                }}</span>
-                              }
-                            </span>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-                <div class="lg-legend small">
-                  @for (z of legend(); track z.zone) {
-                    <span><i [class]="'lg-z-' + z.zone"></i>{{ z.text }}</span>
-                  }
-                </div>
-                <!-- Who runs a club: the answer to "AI manager" against "AI" (decision 438). -->
-                <div class="lg-who">
-                  <div>
-                    <span class="lg-chip who">{{ 'league.manager' | t }}</span>
-                    <span>{{ 'league.who.human' | t }}</span>
-                  </div>
-                  <div>
-                    <span class="lg-chip ai">{{ 'league.aiManager' | t }}</span>
-                    <span>{{ 'league.who.ai' | t }}</span>
-                  </div>
-                  <div>
-                    <span class="lg-chip fill">{{ 'league.fill' | t }}</span>
-                    <span
-                      >{{ 'league.who.fill' | t }}
-                      @if (v.rules?.joinUntil; as n) {
-                        {{ 'league.who.fillJoin' | t: { n } }}
-                      }
-                    </span>
-                  </div>
-                  <button type="button" class="link small" (click)="guides.open('league', 'who')">
-                    {{ 'league.who.more' | t }} →
-                  </button>
-                </div>
-              </section>
-              <aside class="lg-side">
-                @if (v.next; as n) {
-                  <section class="lg-card lg-next">
-                    <div class="kpi">{{ 'league.next' | t }}</div>
-                    <div class="lg-when">{{ gameTitle(n) }} · {{ when(n.scheduledAt) }}</div>
-                    <div class="lg-vs">
-                      <div>
-                        <b><udt-club [club]="n.home" /></b>
-                        <span class="muted small">{{
-                          'league.placeHome' | t: { p: n.place ?? '–' }
-                        }}</span>
-                      </div>
-                      <span class="mono muted">vs</span>
-                      <div>
-                        <b><udt-club [club]="n.away" /></b>
-                        <span class="muted small">{{
-                          'league.place' | t: { p: n.awayPlace ?? '–' }
-                        }}</span>
-                      </div>
-                    </div>
-                    <p class="muted small">
-                      {{ n.map ? n.map + ' · ' : ''
-                      }}{{
-                        (n.home.me ? 'league.nextHome' : 'league.nextAway')
-                          | t: { home: n.home.name }
-                      }}
-                    </p>
-                    <a class="btn primary lg-wide" routerLink="/udt/team">{{
-                      'league.checkLineup' | t
-                    }}</a>
-                  </section>
-                }
-                <section class="lg-card">
-                  <div class="kpi">{{ 'league.seasonTitle' | t }}</div>
-                  <ol class="lg-steps">
-                    @for (st of steps(); track st.key) {
-                      <li [class.now]="st.now" [class.done]="st.done"><i></i>{{ st.text }}</li>
-                    }
-                  </ol>
-                </section>
-                <section class="lg-card small muted">
-                  <div class="kpi">{{ 'league.scoring' | t }}</div>
-                  <p>{{ 'league.scoringText' | t }}</p>
-                  <p>
-                    {{ 'league.moneyText' | t }}
-                    <span class="neuro mono">{{ moneyText() }}</span>
-                  </p>
-                </section>
-              </aside>
-            </div>
-          }
-          @case ('day') {
-            <div class="lg-dayhead">
-              <div>
-                <div class="kpi lg-kick">{{ dayKicker() }}</div>
-                <h2 class="disp lg-h2">
-                  {{ dayTitle() }}
-                  @if (liveNow()) {
-                    <span class="lg-live-b">LIVE</span>
-                  }
-                </h2>
-              </div>
-              <na-segment
-                variant="chips"
-                [options]="filterOptions"
-                [(value)]="filter"
-                label="league.filter"
-              />
-            </div>
-            <div class="lg-cols">
-              <div class="lg-main lg-stack">
-                @if (filter() !== 'sim') {
-                  <section class="lg-card">
-                    <div class="lg-sechead">
-                      <h3>{{ 'league.server' | t }}</h3>
-                      <span class="muted small">{{ 'league.serverHint' | t }}</span>
-                    </div>
-                    @if (runningItems().length) {
-                      <div class="lg-runlist">
-                        <na-live-list [items]="runningItems()" [label]="'league.server' | t" />
-                        <p class="muted small">{{ 'league.runHint' | t }}</p>
-                      </div>
-                    }
-                    @for (g of queue(); track g.id) {
-                      <div class="lg-q">
-                        <span class="lg-badge" [class]="'b-' + badge(g)">{{
-                          'league.badge.' + badge(g) | t
-                        }}</span>
-                        <span class="lg-qteams">
-                          <span [class.lg-win]="g.winner === g.home.id">
-                            @if (g.home.crest; as c) {
-                              <udt-crest [crest]="c" [tag]="g.home.tag" [size]="18" />
-                            }
-                            <udt-club [club]="g.home"
-                          /></span>
-                          <span class="muted">vs</span>
-                          <span [class.lg-win]="g.winner === g.away.id">
-                            @if (g.away.crest; as c) {
-                              <udt-crest [crest]="c" [tag]="g.away.tag" [size]="18" />
-                            }
-                            <udt-club [club]="g.away"
-                          /></span>
-                        </span>
-                        <span class="mono small muted">{{ info(g) }}</span>
-                        @if (g.tournament; as t) {
-                          <a class="lg-bet" [class.done]="!!g.winner" [routerLink]="['/t', t.id]">{{
-                            (g.winner ? 'league.toGame' : 'league.bet') | t
-                          }}</a>
-                        }
-                      </div>
-                    }
-                    @if (!realGames().length) {
-                      <p class="muted small lg-pad">{{ 'league.noReal' | t }}</p>
-                    }
-                  </section>
-                }
-                @if (filter() !== 'real') {
-                  <section class="lg-card">
-                    <div class="lg-sechead">
-                      <h3>{{ 'league.conference' | t }}</h3>
-                      <span class="muted small">{{ 'league.conferenceHint' | t }}</span>
-                    </div>
-                    <div class="lg-sims">
-                      @for (g of simGames(); track g.id) {
-                        <div class="lg-sim">
-                          <div [class.lg-win]="g.winner === g.home.id">
-                            <span><udt-club [club]="g.home" /></span
-                            ><b class="mono">{{ g.homeFrags ?? '·' }}</b>
-                          </div>
-                          <div [class.lg-win]="g.winner === g.away.id">
-                            <span><udt-club [club]="g.away" /></span
-                            ><b class="mono">{{ g.awayFrags ?? '·' }}</b>
-                          </div>
-                          <div class="muted small">
-                            {{
-                              g.winner
-                                ? ('league.simulated' | t) + (g.overtime ? ' · OT' : '')
-                                : ('league.simPending' | t)
-                            }}
-                          </div>
-                        </div>
-                      } @empty {
-                        <p class="muted small">{{ 'league.noSim' | t }}</p>
-                      }
-                    </div>
-                  </section>
-                }
-              </div>
-              <aside class="lg-side">
-                <section class="lg-card">
-                  <h3>{{ 'league.liveTable' | t }}</h3>
-                  <ol class="lg-live">
-                    @for (r of liveRows(); track r.club) {
-                      <li
-                        [class.me]="r.me"
-                        [class.lg-gap]="$index > 0 && r.place > liveRows()[$index - 1]!.place + 1"
-                      >
-                        <span class="pl">{{ r.place }}</span>
-                        <span
-                          class="mv"
-                          role="img"
-                          [class.lg-up]="r.move > 0"
-                          [class.lg-down]="r.move < 0"
-                          [attr.aria-label]="
-                            (r.move > 0
-                              ? 'league.moveUp'
-                              : r.move < 0
-                                ? 'league.moveDown'
-                                : 'league.moveSame'
-                            ) | t
-                          "
-                          >{{ r.move > 0 ? '▲' : r.move < 0 ? '▼' : '–' }}</span
-                        >
-                        <span class="nm"><udt-club [club]="r" /></span>
-                        <b>{{ r.points }}</b>
-                      </li>
-                    }
-                  </ol>
-                </section>
-                @if (v.evening; as e) {
-                  <section class="lg-card">
-                    <h3>{{ 'league.serverToday' | t }}</h3>
-                    <div class="lg-tl">
-                      <div>
-                        <span class="mono">{{ time(e.slot) }}</span
-                        ><span>{{
-                          'league.slotLine' | t: { n: e.games, min: minutes(e.slot, e.until) }
-                        }}</span>
-                      </div>
-                      @for (c of e.cups; track c.name) {
-                        <div class="muted">
-                          <span class="mono">{{ time(c.scheduledAt) }}</span
-                          ><span>{{ c.name }}</span>
-                        </div>
-                      }
-                    </div>
-                    <p class="muted small">{{ 'league.slotHint' | t }}</p>
-                  </section>
-                }
-              </aside>
-            </div>
-          }
-          @case ('plan') {
-            <section class="lg-card">
-              <div class="lg-bar">
-                <na-segment [options]="tierOptions()" [(value)]="tier" label="league.tiers" />
-                @if (v.myClub?.tier === tier()) {
-                  <label class="switch small lg-note"
-                    ><input
-                      type="checkbox"
-                      [checked]="mineOnly()"
-                      (change)="mineOnly.set(!mineOnly())"
-                    /><span class="tr"></span>{{ 'league.mineOnly' | t }}</label
-                  >
-                }
-              </div>
-              @for (d of planDays(); track d.day) {
-                <h3 class="lg-pday">
-                  {{ dayName(d.day) }} · {{ 'league.mdList' | t: { md: d.mds } }}
-                </h3>
-                <div class="lg-plist">
-                  @for (g of d.games; track g.id) {
-                    <div class="lg-prow" [class.me]="g.home.me || g.away.me">
-                      <span class="small muted">{{ g.matchday }}</span>
-                      <span class="r" [class.lg-win]="g.winner === g.home.id"
-                        ><udt-club [club]="g.home"
-                      /></span>
-                      <span class="mono">{{ score(g) }}</span>
-                      <span [class.lg-win]="g.winner === g.away.id"
-                        ><udt-club [club]="g.away"
-                      /></span>
-                      <span class="small muted">{{ g.real ? ('league.real' | t) : '' }}</span>
-                    </div>
-                  }
-                </div>
-              }
-            </section>
+          @case ('games') {
+            <lg-games [view]="v" (changed)="view.set($event)" />
           }
           @case ('final') {
-            <section class="lg-card lg-ff" aria-labelledby="lg-ff">
-              <div class="lg-sechead">
-                <h3 id="lg-ff">{{ 'league.ff' | t }}</h3>
-                <span class="muted small">{{
-                  'league.ffHint' | t: { day: dayName(v.run.plan.final) }
-                }}</span>
-              </div>
-              <div class="lg-ffgrid">
-                <div class="lg-stack">
-                  <div class="kpi">{{ 'league.semis' | t }}</div>
-                  @for (g of byKind('semi'); track g.id) {
-                    <ng-container *ngTemplateOutlet="tie; context: { $implicit: g, seeds: true }" />
-                  } @empty {
-                    <p class="muted small">{{ 'league.ffOpen' | t }}</p>
-                  }
+            <lg-final [view]="v" [history]="champions()" (season)="pickSeason($event)" />
+          }
+          @default {
+            @if (liveGames().length) {
+              <!-- The evening as on the start page: one tile per game on the server. -->
+              <section class="lg-evening" aria-labelledby="lg-ev">
+                <div class="lg-sech">
+                  <span class="badge running">{{ 'list.liveNow' | t }}</span>
+                  <h3 id="lg-ev">{{ 'league.sec.evening' | t }}</h3>
+                  <a class="go" routerLink="/udt/league/games">{{ 'league.sec.all' | t }} →</a>
                 </div>
-                <div class="lg-stack">
-                  <div class="kpi">{{ 'league.finalGame' | t }}</div>
-                  @for (g of byKind('final'); track g.id) {
-                    <ng-container *ngTemplateOutlet="tie; context: { $implicit: g, gold: true }" />
-                  } @empty {
-                    <p class="muted small">{{ 'league.ffOpen' | t }}</p>
-                  }
-                  <div class="kpi">{{ 'league.third' | t }}</div>
-                  @for (g of byKind('third'); track g.id) {
-                    <ng-container *ngTemplateOutlet="tie; context: { $implicit: g }" />
-                  } @empty {
-                    <p class="muted small">{{ 'league.ffOpen' | t }}</p>
-                  }
-                </div>
-                <div class="lg-champ">
-                  <svg
-                    width="56"
-                    height="56"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"
-                    ></path>
-                  </svg>
-                  <div class="lg-ctitle">{{ 'league.champion' | t }}</div>
-                  <div class="disp lg-cname">{{ champion() ?? '–' }}</div>
-                  <div class="muted small">{{ 'league.championHint' | t }}</div>
-                </div>
-              </div>
-            </section>
-            @for (tier of relegationTiers(); track tier) {
-              <section class="lg-card" [attr.aria-labelledby]="'lg-rel' + tier">
-                <div class="lg-sechead">
-                  <h3 [id]="'lg-rel' + tier">
-                    {{ 'league.relegation' | t: { a: tierName(tier - 1), b: tierName(tier) } }}
-                  </h3>
-                  <span class="muted small">{{
-                    'league.relHint'
-                      | t: { day: dayName(v.run.plan.relegation), a: tierName(tier - 1) }
-                  }}</span>
-                </div>
-                <div class="lg-rels">
-                  @for (g of relegation(tier); track g.id) {
-                    <div class="lg-tie">
-                      <div [class.lg-win]="g.winner === g.away.id">
-                        <span
-                          ><span class="lg-from up2"
-                            >{{ tierShort(tier) }} · {{ placeIn(tier, g.away.id) }}</span
-                          ><br /><udt-club [club]="g.away" /></span
-                        ><b class="mono">{{ g.awayWins ?? '' }}</b>
-                      </div>
-                      <div [class.lg-win]="g.winner === g.home.id">
-                        <span
-                          ><span class="lg-from rel"
-                            >{{ tierShort(tier - 1) }} · {{ placeIn(tier - 1, g.home.id) }}</span
-                          ><br /><udt-club [club]="g.home" /></span
-                        ><b class="mono">{{ g.homeWins ?? '' }}</b>
-                      </div>
-                      <div class="lg-res small muted">{{ relResult(g, tier) }}</div>
-                    </div>
-                  } @empty {
-                    <p class="muted small">{{ 'league.relOpen' | t }}</p>
+                <div class="lg-tiles top">
+                  @for (g of liveTiles(); track g.id) {
+                    <na-match-tile
+                      [t]="tileOf(g)"
+                      [now]="g.live!"
+                      [mine]="isMine(g)"
+                      [lead]="tierName(g.tier)"
+                    />
                   }
                 </div>
               </section>
             }
-            @if (moves().length) {
-              <div class="lg-moves">
-                @for (m of moves(); track m.key) {
-                  <section class="lg-card">
-                    <h3 class="lg-mh" [class.lg-up]="m.up" [class.lg-down]="!m.up">
-                      {{ 'league.into' | t: { tier: tierName(m.tier), s: v.season + 1 } }}
-                    </h3>
-                    <ul>
-                      @for (c of m.clubs; track c.id) {
-                        <li>
-                          <b><udt-club [club]="c" /></b>
-                          <udt-club-mark [club]="c" />
-                          · {{ c.how }}
-                        </li>
-                      }
-                    </ul>
-                  </section>
+            <section class="lg-card lg-main" [attr.aria-label]="'league.view.table' | t">
+              <div class="lg-bar">
+                <na-segment [options]="tierOptions()" [(value)]="tier" label="league.tiers" />
+                @if (liveNow()) {
+                  <span class="badge running lg-note">{{ 'league.liveTable' | t }}</span>
+                } @else if (v.run.status === 'done') {
+                  <span class="muted small lg-note">{{ 'league.st.final' | t }}</span>
                 }
               </div>
-            }
-            <p class="muted small">{{ 'league.fallback' | t }}</p>
-            <ng-template #tie let-g let-seeds="seeds" let-gold="gold">
-              <div class="lg-tie" [class.gold]="gold">
-                <div [class.lg-win]="g.winner === g.home.id">
-                  <span>
-                    @if (seeds) {
-                      <span class="muted">{{ proPlace(g.home.id) }}</span>
-                    }
-                    <udt-club [club]="g.home" />
-                    <udt-club-mark [club]="g.home" /></span
-                  ><b class="mono">{{ g.homeWins ?? '' }}</b>
-                </div>
-                <div [class.lg-win]="g.winner === g.away.id">
-                  <span>
-                    @if (seeds) {
-                      <span class="muted">{{ proPlace(g.away.id) }}</span>
-                    }
-                    <udt-club [club]="g.away" />
-                    <udt-club-mark [club]="g.away" /></span
-                  ><b class="mono">{{ g.awayWins ?? '' }}</b>
-                </div>
-              </div>
-            </ng-template>
-          }
-          @case ('history') {
-            @for (h of history(); track h.season) {
-              <section class="lg-card">
-                <div class="lg-sechead">
-                  <h3>Season {{ h.season }}{{ h.test ? ' · ' + ('league.test' | t) : '' }}</h3>
-                  @if (h.champion; as c) {
-                    <span class="small"
-                      >{{ 'league.champion' | t }}: <b>{{ c.name }}</b></span
-                    >
-                  }
-                </div>
-                <div class="lg-hist">
-                  @for (tb of h.tiers; track $index) {
-                    <div>
-                      <div class="kpi">{{ tierName($index) }}</div>
-                      <ol class="lg-live">
-                        @for (r of tb; track r.name) {
-                          <li>
-                            <span class="pl">{{ r.place }}</span>
-                            <span class="nm"
-                              >{{ r.name }}
-                              <udt-club-mark [club]="r" />
+              <div class="lg-scroll">
+                <table class="lg-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="l">#</th>
+                      <th scope="col" class="l">{{ 'league.col.team' | t }}</th>
+                      <th scope="col">{{ 'league.col.played' | t }}</th>
+                      <th scope="col" class="opt" [title]="'league.col.wonT' | t">
+                        {{ 'league.col.won' | t }}
+                      </th>
+                      <th scope="col" class="opt" [title]="'league.col.wonOtT' | t">
+                        {{ 'league.col.wonOt' | t }}
+                      </th>
+                      <th scope="col" class="opt" [title]="'league.col.lostOtT' | t">
+                        {{ 'league.col.lostOt' | t }}
+                      </th>
+                      <th scope="col" class="opt">{{ 'league.col.lost' | t }}</th>
+                      <th scope="col" class="ph" [title]="'league.col.recordT' | t">
+                        {{ 'league.col.record' | t }}
+                      </th>
+                      <th scope="col" class="opt">{{ 'league.col.frags' | t }}</th>
+                      <th scope="col">{{ 'league.col.diff' | t }}</th>
+                      <th scope="col">{{ 'league.col.points' | t }}</th>
+                      <th scope="col" class="l opt">{{ 'league.col.form' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of rows(); track r.club) {
+                      @let z = zone(r.place);
+                      <tr [class]="'lg-z-' + (z || 'none')" [class.me]="r.me">
+                        <td class="l pl">
+                          {{ r.place
+                          }}<span
+                            class="lg-mv"
+                            role="img"
+                            [class.up]="r.move > 0"
+                            [class.down]="r.move < 0"
+                            [attr.aria-label]="
+                              r.move
+                                ? ((r.move > 0 ? 'league.moveUp' : 'league.moveDown') | t)
+                                : null
+                            "
+                            >{{ r.move > 0 ? '▲' : r.move < 0 ? '▼' : '' }}</span
+                          >
+                        </td>
+                        <td class="l">
+                          <span class="lg-team">
+                            @if (r.crest; as c) {
+                              <udt-crest class="opt" [crest]="c" [tag]="r.tag" [size]="22" />
+                            } @else {
+                              <span class="lg-tag opt" [class.me]="r.me">{{
+                                shortTag(r.tag)
+                              }}</span>
+                            }
+                            <span class="nm"><udt-club [club]="r" /></span>
+                            <udt-club-mark [club]="r" />
+                            @if (playing().has(r.club)) {
+                              <span class="lg-play">{{ 'league.st.plays' | t }}</span>
+                            }
+                            <span class="lg-sub">
+                              <span class="lg-form">
+                                @for (f of r.form; track $index) {
+                                  <span [class]="'f-' + f">{{ 'league.formShort.' + f | t }}</span>
+                                }
+                              </span>
                             </span>
-                            <b>{{ r.points }}</b>
-                          </li>
-                        }
-                      </ol>
-                    </div>
-                  }
-                </div>
-              </section>
-            } @empty {
-              <div class="card">
-                <p class="muted">{{ 'league.noHistory' | t }}</p>
+                          </span>
+                        </td>
+                        <td class="lg-dim">{{ r.played }}</td>
+                        <td class="opt">{{ r.won }}</td>
+                        <td class="lg-dim opt">{{ r.wonOt }}</td>
+                        <td class="lg-dim opt">{{ r.lostOt }}</td>
+                        <td class="opt">{{ r.lost }}</td>
+                        <td class="ph mono lg-dim">
+                          {{ r.won + r.wonOt }}–{{ r.lost + r.lostOt }}
+                        </td>
+                        <td class="mono lg-dim opt">{{ r.fragsFor }}:{{ r.fragsAgainst }}</td>
+                        <td class="mono" [class.lg-up]="diff(r) >= 0" [class.lg-down]="diff(r) < 0">
+                          {{ diff(r) > 0 ? '+' : '' }}{{ diff(r) }}
+                        </td>
+                        <td class="pts">{{ r.points }}</td>
+                        <td class="l opt">
+                          <span class="lg-form">
+                            @for (f of r.form; track $index) {
+                              <span [class]="'f-' + f" [title]="'league.form.' + f | t">{{
+                                'league.formShort.' + f | t
+                              }}</span>
+                            }
+                          </span>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
-            }
+              <div class="lg-legend small">
+                @for (z of legend(); track z.zone) {
+                  <span><i [class]="'lg-z-' + z.zone"></i>{{ z.text }}</span>
+                }
+              </div>
+              <!-- Who runs a club: the answer to "AI manager" against "AI" (decision 438). -->
+              <div class="lg-who">
+                <div>
+                  <span class="lg-chip who">{{ 'league.manager' | t }}</span>
+                  <span>{{ 'league.who.human' | t }}</span>
+                </div>
+                <div>
+                  <span class="lg-chip ai">{{ 'league.aiManager' | t }}</span>
+                  <span>{{ 'league.who.ai' | t }}</span>
+                </div>
+                <div>
+                  <span class="lg-chip fill">{{ 'league.fill' | t }}</span>
+                  <span
+                    >{{ 'league.who.fill' | t }}
+                    @if (joinUntil(); as n) {
+                      {{ 'league.who.fillJoin' | t: { n } }}
+                    }
+                  </span>
+                </div>
+                <button type="button" class="link small" (click)="guides.open('league', 'who')">
+                  {{ 'league.who.more' | t }} →
+                </button>
+              </div>
+              @if (money().length) {
+                <dl class="lg-money">
+                  <dt>{{ 'league.money' | t }}</dt>
+                  @for (b of money(); track b.from) {
+                    <dd>
+                      {{ 'league.moneyBand' | t: { from: b.from, to: b.to } }}
+                      <b>{{ b.amount | neuro }}</b>
+                    </dd>
+                  }
+                </dl>
+              }
+            </section>
           }
         }
       }
@@ -625,18 +344,17 @@ export class UdtLeaguePage implements OnDestroy {
   private readonly loading = inject(Loading);
   private readonly route = inject(ActivatedRoute);
   protected readonly guides = inject(Guides);
-  protected readonly filters = ['all', 'real', 'sim'] as const;
+  protected readonly isMine = isMine;
   protected readonly view = signal<LeagueView | null>(null);
-  protected readonly history = signal<LeagueHistorySeason[]>([]);
+  protected readonly champions = signal<LeagueChampion[]>([]);
   protected readonly tier = signal(0);
-  protected readonly filter = signal<'all' | 'real' | 'sim'>('all');
+  /** The season picked in the head (null: the running one). */
+  private readonly season = signal<number | null>(null);
+  /** The running season (the first answer, without a choice). */
+  protected readonly current = signal<number | null>(null);
   protected readonly tierOptions = computed<Choice<number>[]>(() =>
     (this.view()?.tables ?? []).map((tb) => ({ value: tb.tier, text: this.tierName(tb.tier) })),
   );
-  protected readonly filterOptions: Choice<'all' | 'real' | 'sim'>[] = this.filters.map((f) => ({
-    value: f,
-    label: 'league.filter.' + f,
-  }));
   private readonly param = toSignal(this.route.paramMap.pipe(map((p) => p.get('view'))), {
     initialValue: this.route.snapshot.paramMap.get('view'),
   });
@@ -644,6 +362,12 @@ export class UdtLeaguePage implements OnDestroy {
     const v = this.param();
     return (VIEWS as readonly string[]).includes(v ?? '') ? (v as LeagueTab) : 'table';
   });
+  protected readonly title = computed(
+    () =>
+      ({ table: 'league.title', games: 'league.view.games', final: 'league.view.final' })[
+        this.tab()
+      ],
+  );
   private timer?: ReturnType<typeof setInterval>;
   /** The website's clock minus the browser's (test mode shifts it). */
   private offset = 0;
@@ -652,7 +376,7 @@ export class UdtLeaguePage implements OnDestroy {
 
   constructor() {
     void this.load(true);
-    // During the league evening the conference and the tables follow (quiet, in the background).
+    // During the league evening the tiles and the tables follow (quiet, in the background).
     this.timer = setInterval(() => {
       this.now.set(Date.now() + this.offset);
       if (this.evening()) this.loading.background(() => void this.load(false, true));
@@ -665,17 +389,37 @@ export class UdtLeaguePage implements OnDestroy {
 
   async load(first = false, quiet = false) {
     try {
-      const v = await this.api.udtLeague(undefined, quiet);
+      const v = await this.api.udtLeague(this.season() ?? undefined, quiet);
       if (v.now) this.offset = Date.parse(v.now) - Date.now();
       this.now.set(Date.now() + this.offset);
+      if (this.season() === null) this.current.set(v.season);
       this.view.set(v);
       if (first && v.myClub?.tier !== null && v.myClub?.tier !== undefined)
         this.tier.set(v.myClub.tier);
-      if (this.tab() === 'history' || first) this.history.set(await this.api.udtLeagueHistory());
+      if (first)
+        this.champions.set(
+          (await this.api.udtLeagueHistory()).flatMap((h) =>
+            h.champion ? [{ season: h.season, name: h.champion.name }] : [],
+          ),
+        );
     } catch {
       // the toast shows the error
     }
   }
+
+  /** Another season: the same pages with its tables, games and finale. */
+  protected pickSeason(s: number): void {
+    this.season.set(s === this.current() ? null : s);
+    void this.load().then(() => this.tier.set(this.view()?.myClub?.tier ?? 0));
+  }
+
+  /** The seasons with a league, and the running one (it may have none yet). */
+  protected readonly seasonOptions = computed(() => {
+    const all = new Set(this.view()?.seasons ?? []);
+    const cur = this.current();
+    if (cur !== null) all.add(cur);
+    return [...all].sort((a, b) => b - a);
+  });
 
   protected readonly rows = computed<LeagueRow[]>(
     () => this.view()?.tables?.find((t) => t.tier === this.tier())?.rows ?? [],
@@ -683,43 +427,29 @@ export class UdtLeaguePage implements OnDestroy {
   private readonly size = computed(() => this.view()?.run?.size ?? 16);
   private readonly tiers = computed(() => this.view()?.run?.tiers ?? 1);
 
-  /** The zone of a place in the shown tier (as in promotion / finalFour of packages/udt). */
-  protected zone(place: number): Zone {
-    const n = this.size();
-    const t = this.tier();
-    const last = this.tiers() - 1;
-    if (t === 0 && place <= 4) return 'final';
-    if (t > 0 && place <= 2) return 'up';
-    const pairs = this.relPairs();
-    if (t > 0 && place <= 2 + (pairs[t] ?? 0)) return 'relup';
-    if (t < last && place > n - 2) return 'down';
-    if (t < last && place > n - 2 - (pairs[t + 1] ?? 0)) return 'rel';
-    return '';
+  protected zone(place: number): LeagueZone {
+    return leagueZone(this.tier(), place, this.tiers(), this.size());
   }
 
-  /** Relegation ties per boundary. */
-  private readonly relPairs = computed(() => relegationPairs(this.tiers(), this.size()));
-
-  /** The legend under the table: its zones with the places of the other tier. */
+  /** The legend under the table: its zones, a relegation zone with the places it meets. */
   protected readonly legend = computed(() => {
     const t = this.tier();
-    const n = this.size();
-    const last = this.tiers() - 1;
-    const pairs = this.relPairs();
-    const out: { zone: Zone; text: string }[] = [];
-    const tx = (zone: Zone, p: Record<string, string | number> = {}) =>
-      out.push({ zone, text: this.i18n.t(`league.zone.${zone}`, p) });
-    if (t === 0) tx('final');
-    else {
-      tx('up');
-      if (pairs[t])
-        tx('relup', { tier: this.tierShort(t - 1), from: n - 1 - pairs[t]!, to: n - 2 });
-    }
-    if (t < last) {
-      if (pairs[t + 1]) tx('rel', { tier: this.tierShort(t + 1), from: 3, to: 2 + pairs[t + 1]! });
-      tx('down');
-    }
-    return out;
+    const zones = [...new Set(this.rows().map((r) => this.zone(r.place)))].filter((z) => z);
+    const meets = (z: LeagueZone) => {
+      const tier = z === 'relup' ? t - 1 : t + 1;
+      const want = z === 'relup' ? 'rel' : 'relup';
+      const hit = (this.view()?.tables?.find((x) => x.tier === tier)?.rows ?? [])
+        .filter((r) => leagueZone(tier, r.place, this.tiers(), this.size()) === want)
+        .map((r) => r.place);
+      return { tier: this.tierShort(tier), from: Math.min(...hit), to: Math.max(...hit) };
+    };
+    return zones.map((zone) => ({
+      zone,
+      text: this.i18n.t(
+        `league.zone.${zone}`,
+        zone === 'rel' || zone === 'relup' ? meets(zone) : {},
+      ),
+    }));
   });
 
   protected tierName(t: number): string {
@@ -738,99 +468,57 @@ export class UdtLeaguePage implements OnDestroy {
     return r.fragsFor - r.fragsAgainst;
   }
 
-  protected readonly playedMatchday = computed(() =>
-    Math.max(
-      0,
-      ...(this.view()?.fixtures ?? [])
-        .filter((f) => f.kind === 'league' && f.winner)
-        .map((f) => f.matchday),
-    ),
-  );
-
-  protected readonly moneyText = computed(() =>
-    (this.view()?.rules?.tableMoney ?? [])
-      .map((x) => x.toLocaleString(this.i18n.locale()))
-      .join(' / '),
-  );
-
-  protected when(iso: string): string {
-    return this.i18n.when(iso, 'relShort');
-  }
-
-  protected time(iso: string): string {
-    return this.i18n.when(iso, 'time');
-  }
-
-  protected minutes(a: string, b: string): number {
-    return Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
-  }
-
-  protected dayName(day: string): string {
-    return this.i18n.whenDay(day, 'day');
-  }
-
-  protected gameTitle(g: LeagueGame): string {
-    return g.kind === 'league'
-      ? this.i18n.t('league.matchday', { n: g.matchday })
-      : this.i18n.t(`league.kind.${g.kind}`);
-  }
-
-  /** The season's steps (design: preparation, matchdays, relegation, final four, keepers). */
-  protected readonly steps = computed(() => {
+  /**
+   * The matchday until which a new team takes the place of a placeholder - never later than the
+   * last matchday of this season, so a small league does not name a matchday it does not have.
+   */
+  protected readonly joinUntil = computed(() => {
     const v = this.view();
-    const plan = v?.run?.plan;
-    if (!plan) return [];
-    const today = v?.today ?? new Date().toISOString().slice(0, 10);
-    const first = plan.evenings[0]?.day ?? today;
-    const last = plan.evenings.at(-1)?.day ?? today;
-    const done = v?.run?.status === 'done';
-    return [
-      {
-        key: 'prep',
-        text: this.i18n.t('league.step.prep'),
-        done: today >= first,
-        now: today < first,
-      },
-      {
-        key: 'days',
-        text: this.i18n.t('league.step.days', {
-          n: v?.run?.matchdays ?? 0,
-          from: this.dayName(first),
-          to: this.dayName(last),
-        }),
-        done: today > last,
-        now: today >= first && today <= last,
-      },
-      // One tier: no relegation.
-      ...(this.tiers() > 1
-        ? [
-            {
-              key: 'rel',
-              text: this.i18n.t('league.step.rel', { day: this.dayName(plan.relegation) }),
-              done: today > plan.relegation || done,
-              now: today === plan.relegation,
-            },
-          ]
-        : []),
-      {
-        key: 'ff',
-        text: this.i18n.t('league.step.ff', { day: this.dayName(plan.final) }),
-        done,
-        now: today === plan.final && !done,
-      },
-      { key: 'end', text: this.i18n.t('league.step.end'), done: false, now: done },
-    ];
+    const n = v?.rules?.joinUntil ?? 0;
+    const total = v?.run?.matchdays ?? 0;
+    return total > 0 ? Math.min(n, total) : n;
   });
 
-  /** A game of the evening runs (a tournament on the server, an AI game kicked off). */
-  protected readonly liveNow = computed(() => {
-    const now = this.now();
-    return (this.view()?.conference ?? []).some(
-      (g) =>
-        (g.tournament && ['checkIn', 'running', 'paused'].includes(g.tournament.phase)) ||
-        (!g.real && !g.winner && Date.parse(g.scheduledAt) <= now),
-    );
+  /** The dates of the season as facts of the head. */
+  protected readonly facts = computed(() => {
+    const v = this.view();
+    const run = v?.run;
+    if (!v || !run) return [];
+    const day = (d: string) => this.i18n.whenDay(d, 'day');
+    const out: { k: string; v: string; opt?: boolean }[] = [];
+    const total = run.matchdays ?? 0;
+    if (run.status === 'done') {
+      out.push({ k: 'league.f.matchdays', v: String(total) });
+      const champion = leagueFinale(v).champion;
+      if (champion) out.push({ k: 'league.champion', v: champion.name });
+    } else {
+      out.push({
+        k: 'league.f.played',
+        v: this.i18n.t('league.f.of', { a: playedMatchday(v), n: total }),
+      });
+      // The evening that is on, else the kick-off of the next game still to play.
+      const e = v.evening;
+      const next = (v.fixtures ?? [])
+        .filter((f) => !f.winner && f.status === 'scheduled')
+        .map((f) => f.scheduledAt)
+        .sort()[0];
+      if (this.liveNow() && e)
+        out.push({
+          k: 'league.f.evening',
+          v: this.i18n.t('league.f.since', { t: this.i18n.when(e.slot, 'time') }),
+        });
+      else if (next) out.push({ k: 'league.f.next', v: this.i18n.when(next, 'relShort') });
+    }
+    if (run.tiers > 1)
+      out.push({ k: 'league.kind.relegation', v: day(run.plan.relegation), opt: true });
+    out.push({ k: 'league.ff.title', v: day(run.plan.final), opt: true });
+    return out;
   });
+
+  /** A game of the evening is on the server. */
+  protected readonly liveNow = computed(() =>
+    (this.view()?.conference ?? []).some((g) => gameState(g) === 'live'),
+  );
 
   /** The league evening is on: from a few minutes before its slot until an hour after it. */
   private readonly evening = computed(() => {
@@ -842,189 +530,38 @@ export class UdtLeaguePage implements OnDestroy {
     );
   });
 
-  protected readonly dayKicker = computed(() => {
-    const e = this.view()?.evening;
-    return e ? `${this.dayName(e.day)}, ${this.time(e.slot)}` : '';
-  });
-
-  protected readonly dayTitle = computed(() => {
-    const md = this.view()?.matchdays ?? [];
-    const conf = this.view()?.conference ?? [];
-    if (md.length)
-      return md.length === 1
-        ? this.i18n.t('league.matchday', { n: md[0]! })
-        : this.i18n.t('league.matchdays', { a: md[0]!, b: md.at(-1)! });
-    const kind = conf[0]?.kind;
-    return kind ? this.i18n.t(`league.kind.${kind}`) : this.i18n.t('league.view.day');
-  });
-
-  protected readonly realGames = computed(() =>
-    (this.view()?.conference ?? []).filter((g) => g.real),
+  /** On the server with a score, the viewer's game first. */
+  protected readonly liveGames = computed(() =>
+    (this.view()?.conference ?? [])
+      .filter((g) => gameState(g) === 'live' && !!g.live)
+      .sort((a, b) => Number(isMine(b)) - Number(isMine(a))),
   );
-  protected readonly simGames = computed(() =>
-    (this.view()?.conference ?? []).filter((g) => !g.real),
+  protected readonly liveTiles = computed(() => this.liveGames().slice(0, TILES_MAX));
+
+  /** The clubs on the server now. */
+  protected readonly playing = computed(
+    () => new Set(this.liveGames().flatMap((g) => [g.home.id, g.away.id])),
   );
 
-  protected readonly runningGames = computed(() =>
-    this.realGames().filter((g) => this.isRunning(g)),
-  );
-  protected readonly queue = computed(() => this.realGames().filter((g) => !this.isRunning(g)));
-  /** The games on the server now as rows of the live list (decision 294). */
-  protected readonly runningItems = computed<LiveListItem[]>(() =>
-    this.runningGames().map((g) =>
-      leagueItem(
-        {
-          id: g.tournament!.id,
-          phase: g.tournament!.phase,
-          league: {
-            kind: g.kind,
-            matchday: g.matchday,
-            home: g.home.name,
-            away: g.away.name,
-            mine: g.home.me || g.away.me,
-          },
-          now: g.live ?? null,
-        },
-        (k, p) => this.i18n.t(k, p),
-      ),
-    ),
-  );
-
-  protected isRunning(g: LeagueGame): boolean {
-    return !!g.tournament && ['checkIn', 'running', 'paused'].includes(g.tournament.phase);
-  }
-
-  /** The badge of a played game: over, over after overtime, running, next, later. */
-  protected badge(g: LeagueGame): 'done' | 'doneOt' | 'next' | 'later' {
-    if (g.winner) return g.overtime ? 'doneOt' : 'done';
-    const open = this.queue().filter((x) => !x.winner);
-    return open[0]?.id === g.id ? 'next' : 'later';
-  }
-
-  protected info(g: LeagueGame): string {
-    if (g.winner) return this.score(g) + (g.overtime ? ' OT' : '');
-    // The games run one after another: about a game's time (4 min) per game before it.
-    const e = this.view()?.evening;
-    const i = this.realGames().indexOf(g);
-    const at = e
-      ? new Date(Date.parse(e.slot) + Math.max(0, i) * GAME_MS).toISOString()
-      : g.scheduledAt;
-    return `${this.i18n.t('league.approx')} ${this.time(at)}${g.map ? ' · ' + g.map : ''}`;
-  }
-
-  protected score(g: LeagueGame): string {
-    if (!g.winner) return '–';
-    if (g.kind !== 'league') return `${g.homeWins ?? 0}:${g.awayWins ?? 0}`;
-    return `${g.homeFrags ?? 0}:${g.awayFrags ?? 0}`;
-  }
-
-  /** The live table of the evening: the viewer's tier (else the Pro Series). */
-  protected readonly liveRows = computed(() => {
+  protected readonly money = computed(() => {
     const v = this.view();
-    const t = v?.myClub?.tier ?? 0;
-    const rows = v?.tables?.find((x) => x.tier === t)?.rows ?? [];
-    // The top six and the viewer's club with its neighbours.
-    const me = rows.findIndex((r) => r.me);
-    return rows.filter((_, i) => i < 6 || (me >= 6 && Math.abs(i - me) <= 1));
+    return v ? moneyBands(v, this.tier()) : [];
   });
 
-  /** The fixture list: only the viewer's games (when the shown tier is theirs). */
-  protected readonly mineOnly = signal(true);
-
-  protected readonly planDays = computed(() => {
-    const mine = this.mineOnly() && this.view()?.myClub?.tier === this.tier();
-    const games = (this.view()?.fixtures ?? []).filter(
-      (f) => f.kind === 'league' && f.tier === this.tier() && (!mine || f.home.me || f.away.me),
+  protected readonly forYou = computed(() => {
+    const v = this.view();
+    if (!v) return null;
+    // The finale tells the viewer's part itself while it is open.
+    if (this.tab() === 'final' && v.run?.status !== 'done') return null;
+    return leagueForYou(
+      v,
+      (k, p) => this.i18n.t(k, p),
+      (iso) => this.i18n.when(iso, 'relShort'),
+      this.tab(),
     );
-    const days = [...new Set(games.map((g) => g.day))].sort();
-    return days.map((day) => {
-      const list = games.filter((g) => g.day === day);
-      const mds = [...new Set(list.map((g) => g.matchday))].sort((a, b) => a - b);
-      return { day, games: list, mds: mds.join(', ') };
-    });
   });
 
-  protected byKind(kind: LeagueGame['kind']): LeagueGame[] {
-    return (this.view()?.fixtures ?? []).filter((f) => f.kind === kind);
-  }
-
-  protected readonly champion = computed(() => {
-    const f = this.byKind('final')[0];
-    if (!f?.winner) return null;
-    return f.winner === f.home.id ? f.home.name : f.away.name;
-  });
-
-  protected readonly relegationTiers = computed(() =>
-    Array.from({ length: Math.max(0, this.tiers() - 1) }, (_, i) => i + 1),
-  );
-
-  protected relegation(tier: number): LeagueGame[] {
-    return this.byKind('relegation').filter((g) => g.tier === tier);
-  }
-
-  protected placeIn(tier: number, club: string): string {
-    const p = this.view()
-      ?.tables?.find((t) => t.tier === tier)
-      ?.rows.find((r) => r.club === club)?.place;
-    return p ? this.i18n.t('league.place', { p }) : '';
-  }
-
-  protected proPlace(club: string): number | string {
-    return this.view()?.tables?.[0]?.rows.find((r) => r.club === club)?.place ?? '';
-  }
-
-  /**
-   * The moves into the next season (once the season is over): per boundary who goes up
-   * (places 1-2 and the relegation winners of the lower tier) and down (the last two and the
-   * relegation losers of the upper tier).
-   */
-  protected readonly moves = computed(() => {
-    const v = this.view();
-    if (v?.run?.status !== 'done') return [];
-    const tables = v.tables ?? [];
-    const out: {
-      key: string;
-      tier: number;
-      up: boolean;
-      clubs: (LeagueRow & { how: string })[];
-    }[] = [];
-    for (let t = 1; t < tables.length; t++) {
-      const upper = tables[t - 1]!.rows;
-      const lower = tables[t]!.rows;
-      const ties = this.relegation(t).filter((g) => g.winner);
-      const direct = this.i18n.t('league.direct');
-      const up = [
-        ...lower
-          .slice(0, 2)
-          .map((r) => ({ ...r, how: this.i18n.t('league.place', { p: r.place }) + ', ' + direct })),
-        ...ties
-          .filter((g) => g.winner === g.away.id)
-          .map((g) => ({
-            ...lower.find((r) => r.club === g.away.id)!,
-            how: this.i18n.t('league.viaRel'),
-          })),
-      ];
-      const down = [
-        ...upper
-          .slice(-2)
-          .map((r) => ({ ...r, how: this.i18n.t('league.place', { p: r.place }) + ', ' + direct })),
-        ...ties
-          .filter((g) => g.winner === g.away.id)
-          .map((g) => ({
-            ...upper.find((r) => r.club === g.home.id)!,
-            how: this.i18n.t('league.relLost'),
-          })),
-      ];
-      out.push({ key: `u${t}`, tier: t - 1, up: true, clubs: up.filter((c) => c.club) });
-      out.push({ key: `d${t}`, tier: t, up: false, clubs: down.filter((c) => c.club) });
-    }
-    return out;
-  });
-
-  protected relResult(g: LeagueGame, tier: number): string {
-    if (!g.winner) return this.i18n.t('league.relPending');
-    return g.winner === g.away.id
-      ? this.i18n.t('league.relUp', { a: g.away.name, b: g.home.name })
-      : this.i18n.t('league.relStay', { b: g.home.name, tier: this.tierName(tier - 1) });
+  protected tileOf(g: LeagueGame): TileTournament {
+    return leagueTile(g, this.view()!.season);
   }
 }

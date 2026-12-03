@@ -55,10 +55,10 @@ export const UDT_AREAS: readonly UdtArea[] = [
     icon: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
     items: [
       { label: 'league.view.table', link: '/udt/league' },
-      { label: 'league.view.day', link: '/udt/league/day' },
-      { label: 'league.view.plan', link: '/udt/league/plan' },
+      // Three pages (decision 439): matchday and fixtures are one, the history is the season
+      // choice in the head.
+      { label: 'league.view.games', link: '/udt/league/games' },
       { label: 'league.view.final', link: '/udt/league/final' },
-      { label: 'league.view.history', link: '/udt/league/history' },
     ],
     // The Dream Team statistics (decision 423) live under "Statistics", the hub links there.
     hub: [

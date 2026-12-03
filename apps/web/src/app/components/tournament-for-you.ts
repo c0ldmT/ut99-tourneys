@@ -63,6 +63,8 @@ import type { PageForYou } from '../core/tournament-for-you';
           </div>
         </div>
       }
+      <!-- More of the page in the middle (the league: place, zone and form, decision 439). -->
+      <ng-content />
       @if (v.action; as a) {
         <a
           class="btn fy-a"

@@ -2796,7 +2796,8 @@ export interface LeagueView {
   /** The website's time (test mode: the shifted clock). */
   now?: string;
   run: LeagueRunInfo | null;
-  myClub?: (LeagueClubRef & { tier: number | null }) | null;
+  /** `lineup`: the bots in the lineup the league plays with (the running season only). */
+  myClub?: (LeagueClubRef & { tier: number | null; lineup?: number }) | null;
   tables?: { tier: number; rows: LeagueRow[]; final: boolean }[];
   matchdays?: number[];
   conference?: LeagueGame[];
@@ -2818,6 +2819,8 @@ export interface LeagueView {
     tierMult: number[];
     /** A team founded until this matchday takes a placeholder's place (0: never). */
     joinUntil?: number;
+    /** The factor of the table money now (the reward index). */
+    rewardIndex?: number;
   };
   final?: (LeagueClubRef & { place: number })[];
 }

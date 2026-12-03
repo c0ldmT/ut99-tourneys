@@ -130,6 +130,8 @@ export class MatchTile {
   readonly mine = input(false);
   /** On the tournament's own page: the kicker is the round alone. */
   readonly here = input(false);
+  /** A league game on the league's pages: the tier instead of "League" (decision 439). */
+  readonly lead = input('');
   /** Neuro bet on the match and how many bets, once they are closed. */
   readonly pot = input<{ amount: number; bets: number } | null>(null);
   /** Not played yet (a league game or challenge before its start): "vs" and its phase. */
@@ -169,7 +171,7 @@ export class MatchTile {
     const tr = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
     if (t.league)
       return [
-        tr('list.kind.league'),
+        this.lead() || tr('list.kind.league'),
         t.league.matchday
           ? tr('list.ev.matchday', { n: t.league.matchday })
           : tr(`league.kind.${t.league.kind}`),

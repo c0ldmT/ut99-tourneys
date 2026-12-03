@@ -125,10 +125,10 @@ describe('translations', () => {
         expect(DICT[lang][`league.kind.${k}`]).toBeDefined();
       for (const z of ['final', 'up', 'relup', 'rel', 'down'])
         expect(DICT[lang][`league.zone.${z}`]).toBeDefined();
-      for (const v of ['table', 'day', 'plan', 'final', 'history'])
+      for (const v of ['table', 'games', 'final', 'day'])
         expect(DICT[lang][`league.view.${v}`]).toBeDefined();
-      for (const b of ['done', 'doneOt', 'live', 'next', 'later'])
-        expect(DICT[lang][`league.badge.${b}`]).toBeDefined();
+      for (const z of ['final', 'up', 'relup', 'rel', 'down'])
+        expect(DICT[lang][`league.zoneShort.${z}`]).toBeDefined();
       for (const f of ['W', 'OW', 'OL', 'L']) {
         expect(DICT[lang][`league.form.${f}`]).toBeDefined();
         expect(DICT[lang][`league.formShort.${f}`]).toBeDefined();

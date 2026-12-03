@@ -349,7 +349,7 @@ const AGENDA = 4;
               @if (e.type === 'challenge') {
                 <a class="all" routerLink="/udt/challenges/evenings">{{ 'list.ev.chAll' | t }} →</a>
               } @else {
-                <a class="all" routerLink="/udt/league/day">{{ 'list.ev.conference' | t }} →</a>
+                <a class="all" routerLink="/udt/league/games">{{ 'list.ev.conference' | t }} →</a>
               }
             }
           </div>
@@ -483,7 +483,7 @@ const AGENDA = 4;
                     <div class="ev-top">
                       <a
                         [routerLink]="
-                          e.type === 'challenge' ? '/udt/challenges/evenings' : '/udt/league/day'
+                          e.type === 'challenge' ? '/udt/challenges/evenings' : '/udt/league/games'
                         "
                         >{{ (e.type === 'challenge' ? 'list.ev.chTitle' : 'list.ev.title') | t }}</a
                       >

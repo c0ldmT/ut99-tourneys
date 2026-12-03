@@ -101,6 +101,10 @@ export const routes: Routes = [
         title: 'udt.nav.league',
         loadComponent: () => import('./pages/udt-league').then((m) => m.UdtLeaguePage),
       },
+      // The league has three pages (decision 439): links to the former ones still arrive.
+      { path: 'udt/league/day', redirectTo: 'udt/league/games' },
+      { path: 'udt/league/plan', redirectTo: 'udt/league/games' },
+      { path: 'udt/league/history', redirectTo: 'udt/league' },
       {
         path: 'udt/league/:view',
         title: 'udt.nav.league',
