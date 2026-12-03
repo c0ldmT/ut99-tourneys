@@ -22,6 +22,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 434,
+    date: '2026-12-03',
+    en: {
+      title: 'Tournament page: head, result and standings',
+      items: [
+        'The head of a tournament is tidy: above the name what it is and the way back, beside it the phase, below it the facts with their labels - mode, format, start, places or the progress in matches.',
+        'A tournament that is over shows its result: the winner, the final with its score, the places two to four and your own place with wins and losses.',
+        'The standings say more: before the start the entrants, while it runs who is still in (winners or losers bracket) and who is out, at the end the places. On a phone nothing wraps any more.',
+      ],
+    },
+    de: {
+      title: 'Turnierseite: Kopf, Ergebnis und Stand',
+      items: [
+        'Der Kopf eines Turniers ist aufgeräumt: über dem Namen, was es ist, und der Weg zurück, daneben die Phase, darunter die Fakten mit Beschriftung – Modus, Format, Start, Plätze oder der Fortschritt in Matches.',
+        'Ein beendetes Turnier zeigt sein Ergebnis: den Sieger, das Finale mit Stand, die Plätze zwei bis vier und deinen eigenen Platz mit Siegen und Niederlagen.',
+        'Der Stand sagt mehr: vor dem Start die Teilnehmer, im laufenden Turnier, wer noch dabei ist (Winners oder Losers Bracket) und wer raus ist, am Ende die Plätze. Am Handy bricht nichts mehr um.',
+      ],
+    },
+  },
+  {
     id: 433,
     date: '2026-12-03',
     en: {
