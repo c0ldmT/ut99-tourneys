@@ -13,13 +13,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { Looks, NameTag } from '../core/looks';
-import { Icon, UdtMark } from '../core/brand';
+import { Coin, Icon, UdtMark } from '../core/brand';
 import { PageTitle } from '../core/page-title';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BetPanel } from '../components/bet-panel';
 import { BrawlOverview } from '../components/brawl-overview';
-import { BetColumns } from '../components/bet-columns';
 import { LiveMini, type MiniSide } from '../components/live-mini';
 import { LiveList, type LiveListItem } from '../components/live-list';
 import { LiveBar } from '../components/live-bar';
@@ -72,7 +71,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     TeamRoster,
     BetPanel,
     BrawlOverview,
-    BetColumns,
+    Coin,
     LiveMini,
     LiveList,
     LiveBar,
@@ -558,12 +557,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
         @if (current(); as cm) {
           <!-- Live: the matches being played (a list with parallel matches, decision 291) and
                the chosen one with its bets and its server. -->
-          <section
-            #lhub
-            class="lhub"
-            [class.multi]="listItems().length > 1"
-            [class.bets]="!!betsOf(cm.matchId)"
-          >
+          <section #lhub class="lhub" [class.multi]="listItems().length > 1">
             @if (listItems().length > 1) {
               <!-- Parallel matches, or the games of the league evening (decision 294). -->
               <div class="card lh-list">
@@ -592,48 +586,35 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                 [live]="liveNow()?.phase === 'live' || liveNow()?.phase === 'overtime'"
                 [delayed]="liveDelay()"
               />
-              <!-- The server of the match shown: one box, single server or parallel (378). -->
-              <div class="card lh-join">
-                <div class="jhead">
+              @if (betsOf(cm.matchId); as m) {
+                <!-- The bets of the match being played are closed: the pot here, who bet what
+                     on the match page (decision 433). -->
+                <div class="lh-pot">
+                  <span class="lh-tag neuro"
+                    ><na-coin [size]="13" />{{ 'tp.pot' | t: { amount: (pot(m) | neuro) } }}</span
+                  >
+                  <span class="lh-tag">{{ 'tp.potBets' | t: { n: m.bets.length } }}</span>
+                  <a class="small" [routerLink]="['/t', t.id, 'm', m.matchId]"
+                    >{{ 'tp.potMore' | t }} →</a
+                  >
+                </div>
+              }
+              <!-- The server of the match shown (378): open for who plays, a fold for who
+                   watches - the bracket follows right below (decision 433). -->
+              <details class="card lh-join" [open]="!!t.me.entrantId">
+                <summary class="jhead">
                   <h3>{{ 'tp.join' | t }}</h3>
                   @if (serverOf(cm); as sv) {
                     <span class="jsrv small"
                       ><span class="dot" [class.on]="serverOnline(cm)"></span>{{ sv }}</span
                     >
                   }
-                </div>
+                </summary>
                 <ng-container
                   *ngTemplateOutlet="joinBody; context: { addr: addressOf(cm), lanes: false }"
                 />
-              </div>
+              </details>
             </div>
-            @if (betsOf(cm.matchId); as m) {
-              <!-- Below the live match, as wide as the hub: names in full, no inner scrolling;
-                   the biggest bets first, all of them on demand (decision 378). -->
-              <div class="card lh-bets">
-                <div class="jhead">
-                  <h3>{{ 'bets.title' | t }}</h3>
-                  <span class="muted small">{{ 'tp.betsClosed' | t: { n: m.bets.length } }}</span>
-                  <a class="small jmore" [routerLink]="['/t', t.id, 'm', m.matchId]">{{
-                    'tp.toMatch' | t
-                  }}</a>
-                </div>
-                <app-bet-columns
-                  [match]="m"
-                  [names]="entrantNames()"
-                  [cap]="allBets() ? 0 : BETS_SHOWN"
-                />
-                @if (!allBets() && hiddenBets(m)) {
-                  <button class="link small lh-more" (click)="allBets.set(true)">
-                    {{ 'tp.allBets' | t: { n: m.bets.length } }}
-                  </button>
-                } @else if (allBets() && hiddenBets(m)) {
-                  <button class="link small lh-more" (click)="allBets.set(false)">
-                    {{ 'tp.fewerBets' | t }}
-                  </button>
-                }
-              </div>
-            }
           </section>
           <na-live-bar
             [target]="lhub"
@@ -649,7 +630,13 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             (pick)="selected.set($event)"
           />
         }
-      } @else if (!t.brawl) {
+      } @else if (!t.brawl && t.phase !== 'seeded') {
+        <ng-container *ngTemplateOutlet="preCards" />
+      }
+
+      <!-- Taking part and the check-in before the start. Once drawn the bracket comes first and
+           these follow it (decision 433). -->
+      <ng-template #preCards>
         <div class="grid two">
           @if (
             t.phase !== 'finished' &&
@@ -689,27 +676,12 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             </div>
           }
         </div>
-      }
+      </ng-template>
 
       @if (t.brawl ? null : t.projection?.bracket; as b) {
-        <!-- One column (decision 432): the bets and the next matches, then the bracket as wide
-             as the page, then the table. -->
+        <!-- One column (decisions 432, 433): the bracket as wide as the page right below what is
+             live, then the next matches with their bets, then the table. -->
         <div class="tp-body">
-          <aside class="tp-bets" [class.off]="!sideActive()">
-            <app-bet-panel
-              [tournament]="t"
-              (openIds)="betOpen.set($event)"
-              (running)="runningBets.set($event)"
-              (active)="sideActive.set($event)"
-            />
-          </aside>
-          @if (cupAnalysis()) {
-            <!-- The analysis room (decision 385): the next opponent's lineup. -->
-            <udt-cup-analysis
-              [tournamentId]="t.id"
-              [version]="t.projection?.results?.length ?? 0"
-            />
-          }
           @if (fixture(); as f) {
             <!-- A league game: one result card instead of a bracket of two (decision 308). -->
             <button
@@ -762,6 +734,25 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               />
             </div>
           }
+          @if (cupAnalysis()) {
+            <!-- The analysis room (decision 385): the next opponent's lineup. -->
+            <udt-cup-analysis
+              [tournamentId]="t.id"
+              [version]="t.projection?.results?.length ?? 0"
+            />
+          }
+          @if (t.phase === 'seeded') {
+            <ng-container *ngTemplateOutlet="preCards" />
+          }
+          <!-- The next matches and their bets, below the bracket (decision 433). -->
+          <aside class="tp-bets" [class.off]="!sideActive()">
+            <app-bet-panel
+              [tournament]="t"
+              (openIds)="betOpen.set($event)"
+              (running)="runningBets.set($event)"
+              (active)="sideActive.set($event)"
+            />
+          </aside>
           @if (race() && raceRows().length) {
             <div class="card">
               <h2>{{ 'race.results' | t }}</h2>
@@ -1284,18 +1275,36 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     .jfoot p {
       margin: 0;
     }
-    .lh-bets {
-      min-width: 0;
+    .lh-pot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
     }
-    .lh-more {
-      margin-top: 8px;
+    .lh-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 24px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      background: var(--panel-2);
+      font-size: var(--fs-xs);
+      color: var(--text-2);
+    }
+    .lh-tag.neuro {
+      color: var(--neuro-text);
+    }
+    summary.jhead {
+      cursor: pointer;
+      margin: 0;
+    }
+    details[open] > summary.jhead {
+      margin-bottom: 6px;
     }
     @media (min-width: 1100px) {
       .lhub.multi {
         grid-template-columns: 230px minmax(0, 1fr);
-      }
-      .lhub.multi .lh-bets {
-        grid-column: 1 / -1;
       }
     }
     .plays {
@@ -1360,13 +1369,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     .tp-body {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-    }
-    /* The bets and the next matches side by side above the bracket. */
-    .tp-bets app-bet-panel {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-      gap: 0 18px;
-      align-items: start;
     }
     .tp-bets.off {
       display: none;
@@ -1568,20 +1570,12 @@ export class TournamentPage {
   protected readonly betOpen = signal<string[]>([]);
   /** Bets of the match being played (closed, from the bet panel). */
   protected readonly runningBets = signal<BetMatchView[]>([]);
-  /** Bets shown per side until "All n bets" (decisions 322, 378). */
-  protected readonly BETS_SHOWN = 5;
-  protected readonly allBets = signal(false);
-  /** A side has more bets than shown. */
-  protected hiddenBets(m: BetMatchView): boolean {
-    return m.entrants.some((e) => m.bets.filter((b) => b.pick === e).length > this.BETS_SHOWN);
+  /** Neuro staked on a match whose bets are closed. */
+  protected pot(m: BetMatchView): number {
+    return m.bets.reduce((n, b) => n + b.amount, 0);
   }
   /** The side column has something to show (bets, next matches). */
   protected readonly sideActive = signal(false);
-  protected readonly entrantNames = computed(() =>
-    Object.fromEntries(
-      Object.entries(this.t()?.projection?.entrants ?? {}).map(([k, e]) => [k, e.displayName]),
-    ),
-  );
   protected readonly router = inject(Router);
   private readonly neuroStore = inject(NeuroStore);
   /** The guide's numbers: the rescue floor while a season runs (decision 328). */

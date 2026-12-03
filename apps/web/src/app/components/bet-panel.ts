@@ -8,6 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
@@ -16,6 +17,8 @@ import { I18n, TPipe } from '../core/i18n';
 import { formatNeuro, NeuroPipe, NeuroStore } from '../core/neuro';
 import { Guides } from './guide';
 import { Coin } from '../core/brand';
+import { initials, slotSource } from '../bracket/grid';
+import { matchLabel } from '../core/match-path';
 import type { BetMatchView, Entrant, TournamentBets, TournamentDetail } from '../core/types';
 
 interface Draft {
@@ -30,170 +33,213 @@ interface Draft {
  */
 @Component({
   selector: 'app-bet-panel',
-  imports: [TPipe, FormsModule, NeuroPipe, RouterLink, Coin],
+  imports: [NgTemplateOutlet, TPipe, FormsModule, NeuroPipe, RouterLink, Coin],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (view(); as v) {
-      @if (v.open || mineAny()) {
-        <div class="card bets">
-          <div class="spread top">
-            <h2>{{ 'bets.title' | t }}</h2>
-            @if (wallet(); as w) {
-              <b class="neuro bal" [title]="'bets.balance' | t"
-                ><na-coin [size]="18" /> {{ w.balance | neuro: false }}</b
-              >
-            }
-          </div>
-          @if (wallet()?.staked) {
-            <p class="muted small">
-              {{ 'bets.staked' | t }} {{ wallet()!.staked | neuro }} · {{ 'bets.free' | t }}
-              {{ wallet()!.free | neuro }}
-            </p>
-          }
-          @if (!v.open) {
-            <p class="muted small">{{ 'bets.closed.' + (v.reason ?? 'phase') | t }}</p>
-          } @else if (!openMatches().length) {
-            <p class="muted small">{{ 'bets.noneOpen' | t }}</p>
-          } @else if (selected(); as m) {
-            @if (!matchId()) {
-              <div class="switch">
-                <button
-                  type="button"
-                  class="nav"
-                  [attr.aria-label]="'bets.prev' | t"
-                  [disabled]="openMatches().length < 2"
-                  (click)="step(-1)"
-                >
-                  ‹
-                </button>
-                <div class="which">
-                  <a class="mono" [routerLink]="['/t', tournament().id, 'm', m.matchId]">{{
-                    m.matchId
-                  }}</a>
-                  <span class="muted small">{{
-                    'bets.ofN' | t: { i: selectedIndex() + 1, n: openMatches().length }
-                  }}</span>
-                </div>
-                <button
-                  type="button"
-                  class="nav"
-                  [attr.aria-label]="'bets.next' | t"
-                  [disabled]="openMatches().length < 2"
-                  (click)="step(1)"
-                >
-                  ›
-                </button>
-              </div>
-            }
-            @if (m.playing) {
-              <div class="pair">
-                <span>{{ name(m.entrants[0]) }}</span>
-                <span class="vs">vs</span>
-                <span>{{ name(m.entrants[1]) }}</span>
-              </div>
-              <p class="muted small">{{ 'bets.ownMatch' | t }}</p>
-            } @else {
-              <div class="sides">
-                @for (e of m.entrants; track e; let i = $index) {
-                  <button
-                    type="button"
-                    class="side"
-                    [class.b]="i === 1"
-                    [class.picked]="draft(m).pick === e"
-                    [attr.aria-pressed]="draft(m).pick === e"
-                    (click)="setPick(m, e)"
-                  >
-                    <span class="nm">{{ name(e) }}</span>
-                    @if (rating(e); as r) {
-                      <span class="muted small mono">{{ r }}</span>
-                    }
-                  </button>
-                }
-              </div>
-              <div class="stake">
-                <label class="amt"
-                  ><span class="sr">{{ 'bets.amount' | t }}</span>
-                  <input
-                    type="number"
-                    min="1"
-                    class="mono"
-                    [max]="maxFor(m)"
-                    [name]="'amt' + m.matchId"
-                    [ngModel]="draft(m).amount"
-                    (ngModelChange)="setAmount(m, $event)" />
-                  <na-coin class="sym" [size]="15"
-                /></label>
-                <button
-                  type="button"
-                  class="primary"
-                  [disabled]="busy() || !draft(m).pick || !(draft(m).amount >= 1)"
-                  (click)="place(m)"
-                >
-                  {{ (m.mine ? 'bets.change' : 'bets.place') | t }}
-                </button>
-              </div>
-              <div class="quick">
-                <button type="button" (click)="setAmount(m, part(m, 0.1))">10 %</button>
-                <button type="button" (click)="setAmount(m, part(m, 0.25))">25 %</button>
-                <button type="button" (click)="setAmount(m, maxFor(m))">
-                  {{ 'bets.allIn' | t }}
-                </button>
-                @if (m.mine) {
-                  <button type="button" class="wd" (click)="withdraw(m)" [disabled]="busy()">
-                    {{ 'bets.withdraw' | t }}
-                  </button>
-                }
-              </div>
-              @if (m.mine; as b) {
-                <p class="small ok">
-                  {{ 'bets.yourBet' | t: { amount: neuro(b.amount), name: name(b.pick) } }}
-                </p>
+    <!-- The stake form of one open match: sides, amount, quick stakes, the own bet, the tip. -->
+    <ng-template #form let-m>
+      @if (m.playing) {
+        <div class="pair">
+          <span>{{ name(m.entrants[0]) }}</span>
+          <span class="vs">vs</span>
+          <span>{{ name(m.entrants[1]) }}</span>
+        </div>
+        <p class="muted small">{{ 'bets.ownMatch' | t }}</p>
+      } @else {
+        <div class="sides">
+          @for (e of m.entrants; track e; let i = $index) {
+            <button
+              type="button"
+              class="side"
+              [class.b]="i === 1"
+              [class.picked]="draft(m).pick === e"
+              [attr.aria-pressed]="draft(m).pick === e"
+              (click)="setPick(m, e)"
+            >
+              <span class="nm">{{ name(e) }}</span>
+              @if (rating(e); as r) {
+                <span class="muted small mono">{{ r }}</span>
               }
-            }
-            @if (m.expert; as x) {
-              <div class="expert small">
-                <span class="kpi">{{ 'bets.expertTitle' | t }}</span>
-                {{ 'bets.expert' | t: { bot: x.name, name: x.pickName ?? name(x.pick) } }}
-              </div>
-            }
-          }
-          @if (myNet(); as n) {
-            <p class="small net">
-              {{ 'bets.myNet' | t }}
-              <b class="mono" [class.gain]="n > 0" [class.loss]="n < 0">{{ signed(n) }}</b>
-            </p>
-          }
-          @if (v.open) {
-            <p class="how">
-              <button type="button" class="link small" (click)="guides.open('tournament', 'bets')">
-                {{ 'bets.howTo' | t }}
-              </button>
-            </p>
+            </button>
           }
         </div>
+        <div class="stake">
+          <label class="amt"
+            ><span class="sr">{{ 'bets.amount' | t }}</span>
+            <input
+              type="number"
+              min="1"
+              class="mono"
+              [max]="maxFor(m)"
+              [name]="'amt' + m.matchId"
+              [ngModel]="draft(m).amount"
+              (ngModelChange)="setAmount(m, $event)" />
+            <na-coin class="sym" [size]="15"
+          /></label>
+          <button
+            type="button"
+            class="primary"
+            [disabled]="busy() || !draft(m).pick || !(draft(m).amount >= 1)"
+            (click)="place(m)"
+          >
+            {{ (m.mine ? 'bets.change' : 'bets.place') | t }}
+          </button>
+        </div>
+        <div class="quick">
+          <button type="button" (click)="setAmount(m, part(m, 0.1))">10 %</button>
+          <button type="button" (click)="setAmount(m, part(m, 0.25))">25 %</button>
+          <button type="button" (click)="setAmount(m, maxFor(m))">
+            {{ 'bets.allIn' | t }}
+          </button>
+          @if (m.mine) {
+            <button type="button" class="wd" (click)="withdraw(m)" [disabled]="busy()">
+              {{ 'bets.withdraw' | t }}
+            </button>
+          }
+        </div>
+        @if (m.mine; as b) {
+          <p class="small ok">
+            {{ 'bets.yourBet' | t: { amount: neuro(b.amount), name: name(b.pick) } }}
+          </p>
+        }
       }
-    }
-    @if (nextMatches().length && !matchId()) {
-      <div class="card next">
-        <h2>{{ 'bets.nextMatches' | t }}</h2>
-        @for (n of nextMatches(); track n.id) {
-          <div class="nrow" [class.sel]="n.id === selectedId()">
-            <span class="mono muted id">{{ n.id }}</span>
-            @if (n.open) {
-              <button type="button" class="link vsl" (click)="select(n.id)">
-                {{ n.a }} <span class="muted">vs</span> {{ n.b }}
-              </button>
-              <span class="badge eur"><na-coin [size]="12" /></span>
-            } @else if (n.ready) {
-              <a class="vsl" [routerLink]="['/t', tournament().id, 'm', n.id]"
-                >{{ n.a }} <span class="muted">vs</span> {{ n.b }}</a
-              >
-            } @else {
-              <span class="vsl muted">{{ n.a }} vs {{ n.b }}</span>
+      @if (m.expert; as x) {
+        <div class="expert small">
+          <span class="kpi">{{ 'bets.expertTitle' | t }}</span>
+          {{ 'bets.expert' | t: { bot: x.name, name: x.pickName ?? name(x.pick) } }}
+        </div>
+      }
+    </ng-template>
+
+    @if (matchId()) {
+      <!-- The match page (decision 424): the card of this match only. -->
+      @if (view(); as v) {
+        @if (v.open || mineAny()) {
+          <div class="card bets">
+            <div class="spread top">
+              <h2>{{ 'bets.title' | t }}</h2>
+              @if (wallet(); as w) {
+                <b class="neuro bal" [title]="'bets.balance' | t"
+                  ><na-coin [size]="18" /> {{ w.balance | neuro: false }}</b
+                >
+              }
+            </div>
+            @if (wallet()?.staked) {
+              <p class="muted small">
+                {{ 'bets.staked' | t }} {{ wallet()!.staked | neuro }} · {{ 'bets.free' | t }}
+                {{ wallet()!.free | neuro }}
+              </p>
+            }
+            @if (!v.open) {
+              <p class="muted small">{{ 'bets.closed.' + (v.reason ?? 'phase') | t }}</p>
+            } @else if (!openMatches().length) {
+              <p class="muted small">{{ 'bets.noneOpen' | t }}</p>
+            } @else if (selected(); as m) {
+              <ng-container *ngTemplateOutlet="form; context: { $implicit: m }" />
+            }
+            @if (myNet(); as n) {
+              <p class="small net">
+                {{ 'bets.myNet' | t }}
+                <b class="mono" [class.gain]="n > 0" [class.loss]="n < 0">{{ signed(n) }}</b>
+              </p>
+            }
+            @if (v.open) {
+              <p class="how">
+                <button
+                  type="button"
+                  class="link small"
+                  (click)="guides.open('tournament', 'bets')"
+                >
+                  {{ 'bets.howTo' | t }}
+                </button>
+              </p>
             }
           </div>
         }
-      </div>
+      }
+    } @else if (cards().length) {
+      <!-- The tournament page (decision 433): the next matches as a strip of cards, each with
+           its bets; "Bet" opens the form of that match below the strip. -->
+      <section class="bp">
+        <div class="bp-h">
+          <h2>{{ 'bets.upNext' | t }}</h2>
+          @if (openCount(); as n) {
+            <span class="bp-n">{{ 'bets.openCount' | t: { n } }}</span>
+          }
+          @if (view()?.open && wallet(); as w) {
+            <b class="neuro bal" [title]="'bets.balance' | t"
+              ><na-coin [size]="18" /> {{ w.balance | neuro: false }}</b
+            >
+          }
+        </div>
+        <div class="bp-strip">
+          @for (c of cards(); track c.id) {
+            <div class="card bp-c" [class.sel]="formId() === c.id" [class.own]="c.own">
+              <span class="bp-k">{{ c.label }}</span>
+              <a class="bp-p" [routerLink]="['/t', tournament().id, 'm', c.id]">
+                @for (l of c.lines; track $index) {
+                  <span class="bp-l" [class.ph]="!l.id">
+                    <i class="bp-f" aria-hidden="true">{{ l.face }}</i>
+                    <span>{{ l.name }}</span>
+                  </span>
+                }
+              </a>
+              <span class="bp-ft">
+                @if (c.bet; as b) {
+                  <span class="bp-i">
+                    @if (b.mine; as mine) {
+                      <b class="ok">{{
+                        'bets.yourBet' | t: { amount: neuro(mine.amount), name: name(mine.pick) }
+                      }}</b>
+                    } @else {
+                      {{ 'bets.count' | t: { n: b.bettors } }}
+                    }
+                  </span>
+                  @if (b.playing) {
+                    <span class="bp-own">{{ 'bets.own' | t }}</span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="bp-a"
+                      [attr.aria-expanded]="formId() === c.id"
+                      (click)="toggle(c.id)"
+                    >
+                      {{
+                        (formId() === c.id ? 'bets.close' : b.mine ? 'bets.change' : 'bets.bet') | t
+                      }}
+                    </button>
+                  }
+                }
+              </span>
+            </div>
+          }
+        </div>
+        @if (formMatch(); as m) {
+          <div class="card bets bp-form">
+            <div class="bp-fh">
+              <h3>{{ 'bets.formTitle' | t }}</h3>
+              <span class="muted small">{{ labelOf(m.matchId) }}</span>
+              <button type="button" class="link small" (click)="guides.open('tournament', 'bets')">
+                {{ 'bets.howTo' | t }}
+              </button>
+            </div>
+            <div class="bp-fb">
+              <ng-container *ngTemplateOutlet="form; context: { $implicit: m }" />
+            </div>
+          </div>
+        }
+        @if (view(); as v) {
+          @if (!v.open && v.reason && v.reason !== 'phase') {
+            <p class="muted small">{{ 'bets.closed.' + v.reason | t }}</p>
+          }
+        }
+        @if (myNet(); as n) {
+          <p class="small net">
+            {{ 'bets.myNet' | t }}
+            <b class="mono" [class.gain]="n > 0" [class.loss]="n < 0">{{ signed(n) }}</b>
+          </p>
+        }
+      </section>
     }
   `,
   styles: `
@@ -211,28 +257,6 @@ interface Draft {
       align-items: center;
       gap: 6px;
       font-size: var(--fs-lg);
-    }
-    .switch {
-      display: grid;
-      grid-template-columns: 40px 1fr 40px;
-      align-items: center;
-      gap: 8px;
-      margin: 12px 0 10px;
-    }
-    .nav {
-      min-height: 36px;
-      padding: 0;
-      font-size: var(--fs-xl);
-      line-height: 1;
-    }
-    .which {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      line-height: 1.2;
-    }
-    .which a {
-      font-weight: 700;
     }
     .sides {
       display: grid;
@@ -264,9 +288,7 @@ interface Draft {
     }
     .nm {
       max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     .stake {
       display: flex;
@@ -329,52 +351,152 @@ interface Draft {
       border-top: 1px solid var(--border);
       padding-top: 8px;
     }
-    .next h2 {
-      margin-bottom: 8px;
-    }
-    .nrow {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 6px;
-      border-top: 1px solid var(--border);
-      font-size: var(--fs-md);
-    }
-    .nrow:first-of-type {
-      border-top: 0;
-    }
-    .nrow.sel {
-      background: var(--me-bg);
-      border-radius: var(--radius-sm);
-    }
-    .id {
-      width: 44px;
-      flex: none;
-    }
-    .vsl {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      text-align: left;
-      color: var(--text);
-    }
-    button.vsl {
-      display: block;
-      font-weight: 500;
-    }
-    button.vsl:hover {
-      color: var(--accent);
-    }
-    .eur {
-      color: var(--neuro-text);
-      border-color: color-mix(in srgb, var(--neuro) 40%, transparent);
-      background: color-mix(in srgb, var(--neuro) 8%, transparent);
-      height: 20px;
-    }
     p {
       margin: 6px 0 0;
+    }
+    /* The strip of the next matches (tournament page). */
+    .bp {
+      margin: 0 0 18px;
+    }
+    .bp-h,
+    .bp-fh {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px 12px;
+      margin-bottom: 10px;
+    }
+    .bp-h h2,
+    .bp-fh h3 {
+      margin: 0;
+    }
+    .bp-fh h3 {
+      font-family: var(--font-display);
+      font-size: var(--fs-lg);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .bp-n {
+      font-family: var(--font-mono);
+      font-size: var(--fs-xs);
+      color: var(--faint);
+    }
+    .bp-h .bal,
+    .bp-fh button {
+      margin-left: auto;
+    }
+    .bp-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+      gap: 12px;
+    }
+    .bp-c {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 420px;
+      margin: 0;
+      padding: 12px 14px;
+    }
+    .bp-c.own {
+      border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    .bp-c.sel {
+      border-color: color-mix(in srgb, var(--neuro) 60%, transparent);
+    }
+    .bp-k {
+      font-family: var(--font-display);
+      font-size: var(--fs-2xs);
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      line-height: 1.3;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .bp-p {
+      display: grid;
+      gap: 2px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--panel-2);
+      color: var(--text);
+    }
+    .bp-l {
+      display: grid;
+      grid-template-columns: 22px minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
+      min-height: 28px;
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .bp-l.ph {
+      font-size: var(--fs-xs);
+      font-weight: 500;
+      color: var(--faint);
+    }
+    .bp-f {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--panel-3);
+      font-family: var(--font-mono);
+      font-size: var(--fs-2xs);
+      font-style: normal;
+      font-weight: 700;
+      color: var(--text-2);
+    }
+    .ph .bp-f {
+      border: 1px dashed var(--line);
+      background: none;
+    }
+    .bp-ft {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      margin-top: auto;
+    }
+    .bp-i {
+      flex: 1;
+      font-size: var(--fs-xs);
+      color: var(--muted);
+    }
+    .bp-own {
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--text-2);
+    }
+    button.bp-a {
+      min-height: 34px;
+      min-width: 96px;
+      padding: 0 12px;
+      border-color: color-mix(in srgb, var(--neuro) 50%, transparent);
+      background: color-mix(in srgb, var(--neuro) 8%, transparent);
+      color: var(--neuro-text);
+      font-size: var(--fs-sm);
+    }
+    .bp-form {
+      margin: 12px 0 0;
+    }
+    .bp-fb {
+      max-width: 520px;
+    }
+    @media (max-width: 700px) {
+      .bp-strip {
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+      }
+      .bp-c {
+        flex: 0 0 76%;
+        max-width: none;
+        scroll-snap-align: start;
+      }
     }
   `,
 })
@@ -385,22 +507,12 @@ export class BetPanel {
   readonly tournament = input.required<TournamentDetail>();
   /** Only this match (match page, decision 424): no switching, no list of the next matches. */
   readonly matchId = input<string | null>(null);
-  /** Entrant names for the bet lists. */
-  protected readonly entrantNames = computed(() =>
-    Object.fromEntries(
-      Object.entries(this.tournament().projection?.entrants ?? {}).map(([k, e]) => [
-        k,
-        e.displayName,
-      ]),
-    ),
-  );
   /** Matches that take bets now (the bracket marks them). */
   readonly openIds = output<string[]>();
   /** Matches whose bets are closed and that are being played (shown by the page). */
   readonly running = output<BetMatchView[]>();
   /** The panel shows something (the page keeps its side column). */
   readonly active = output<boolean>();
-  private readonly chosen = signal<string | null>(null);
   protected readonly view = signal<TournamentBets | null>(null);
   protected readonly busy = signal(false);
   private readonly store = inject(NeuroStore);
@@ -421,18 +533,8 @@ export class BetPanel {
       (m) => m.state === 'open' && (!this.matchId() || m.matchId === this.matchId()),
     ),
   );
-  /** The open match shown in the form (chosen, else the first). */
-  protected readonly selected = computed(() => {
-    const l = this.openMatches();
-    return l.find((m) => m.matchId === this.chosen()) ?? l[0] ?? null;
-  });
-  protected readonly selectedId = computed(() => this.selected()?.matchId ?? null);
-  protected readonly selectedIndex = computed(() =>
-    Math.max(
-      0,
-      this.openMatches().findIndex((m) => m.matchId === this.selected()?.matchId),
-    ),
-  );
+  /** The match page: its open match. */
+  protected readonly selected = computed(() => this.openMatches()[0] ?? null);
   /** Net result of the user's decided bets in this tournament (null: none). */
   protected readonly myNet = computed(() => {
     const mine = (this.view()?.matches ?? [])
@@ -441,16 +543,24 @@ export class BetPanel {
     if (!mine.length) return null;
     return mine.reduce((s, b) => s + (b!.status === 'won' ? b!.payout - b!.amount : -b!.amount), 0);
   });
-  /** The next five matches of the bracket (not those being played), ready ones first. */
-  protected readonly nextMatches = computed(() => {
+  /**
+   * The next four matches of the bracket (not those being played), ready ones first, as cards:
+   * the round instead of the technical id, an open place says who takes it, and the bets of a
+   * match that takes them (decision 433).
+   */
+  protected readonly cards = computed(() => {
     const p = this.tournament().projection;
     const b = p?.bracket;
     if (!b || ['finished', 'aborted'].includes(this.tournament().phase)) return [];
-    const open = new Set(this.view()?.open ? this.openMatches().map((m) => m.matchId) : []);
+    if (b.definition.format === 'fixtures' || b.definition.format === 'ffa') return [];
+    const bets = new Map(
+      this.view()?.open ? this.openMatches().map((m) => [m.matchId, m] as const) : [],
+    );
     // Parallel matches (decision 291): every match being played is out.
     const playing = new Set(Object.keys(p.liveMatches ?? {}));
     if (p.currentMatch) playing.add(p.currentMatch.matchId);
-    const tbd = this.i18n.t('bracket.tbd');
+    const tr = (k: string, x?: Record<string, string | number>) => this.i18n.t(k, x);
+    const me = this.myEntrant();
     return b.matches
       .filter((m) => (m.status === 'ready' || m.status === 'waiting') && !playing.has(m.id))
       .sort(
@@ -460,14 +570,37 @@ export class BetPanel {
           x.side.localeCompare(y.side) ||
           x.index - y.index,
       )
-      .slice(0, 5)
+      .slice(0, 4)
       .map((m) => ({
         id: m.id,
-        a: m.entrants[0] ? this.name(m.entrants[0]) : tbd,
-        b: m.entrants[1] ? this.name(m.entrants[1]) : tbd,
-        ready: m.status === 'ready',
-        open: open.has(m.id),
+        label: matchLabel(b, m.id, tr) ?? m.id,
+        own: !!me && m.entrants.includes(me),
+        bet: bets.get(m.id) ?? null,
+        lines: ([0, 1] as const).map((slot) => {
+          const id = m.entrants[slot];
+          if (id) return { id, name: this.name(id), face: initials(this.name(id)) };
+          const s = slotSource(b, m, slot);
+          const name = s
+            ? tr(s.role === 'winner' ? 'bracket.winnerOf' : 'bracket.loserOf', {
+                match: matchLabel(b, s.match.id, tr) ?? s.match.id,
+              })
+            : tr('bracket.open');
+          return { id: null, name, face: '' };
+        }),
       }));
+  });
+  /** Matches among the cards that take bets (the count beside the heading). */
+  protected readonly openCount = computed(() => this.cards().filter((c) => c.bet).length);
+  /** The card whose stake form is open. */
+  protected readonly formId = signal<string | null>(null);
+  protected readonly formMatch = computed(
+    () => this.openMatches().find((m) => m.matchId === this.formId() && !m.playing) ?? null,
+  );
+  /** The viewer's entrant: the player, their team, in the Dream Team the manager's lineup. */
+  private readonly myEntrant = computed(() => {
+    const t = this.tournament();
+    const own = `udt-${this.auth.me()?.id ?? ''}`;
+    return t.me.entrantId ?? (t.kind === 'udt' && t.projection?.entrants[own] ? own : null);
   });
   protected readonly mineAny = computed(() => (this.view()?.matches ?? []).some((m) => m.mine));
 
@@ -481,18 +614,17 @@ export class BetPanel {
     effect(() => {
       const v = this.view();
       this.running.emit((v?.matches ?? []).filter((m) => m.state === 'closed'));
-      this.active.emit(!!v && (v.open || this.mineAny() || this.nextMatches().length > 0));
+      this.active.emit(!!v && this.cards().length > 0);
     });
   }
 
-  protected select(matchId: string) {
-    this.chosen.set(matchId);
+  protected toggle(matchId: string) {
+    this.formId.update((id) => (id === matchId ? null : matchId));
   }
 
-  protected step(d: number) {
-    const l = this.openMatches();
-    if (!l.length) return;
-    this.chosen.set(l[(this.selectedIndex() + d + l.length) % l.length]!.matchId);
+  protected labelOf(matchId: string): string {
+    const b = this.tournament().projection?.bracket;
+    return (b && matchLabel(b, matchId, (k, x) => this.i18n.t(k, x))) || matchId;
   }
 
   /** A share of what can be staked, in tens. */
