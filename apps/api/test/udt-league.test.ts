@@ -355,6 +355,17 @@ describe('Dream Team league', () => {
     expect(squad.status).toBe(200);
     const aiClubs = new Set(rows.filter((r) => r.ai).map((r) => r.club));
     expect(aiClubs.size).toBe(2);
+    // A human's club carries the manager's name, an AI manager's and a placeholder none (438).
+    const named = rows as unknown as {
+      manager: boolean;
+      ai?: boolean;
+      me: boolean;
+      managerName?: string;
+    }[];
+    expect(named.find((r) => r.me)?.managerName).toBe('Mario');
+    expect(named.filter((r) => r.managerName)).toHaveLength(2);
+    expect(named.every((r) => !r.managerName || (r.manager && !r.ai))).toBe(true);
+    expect(v.rules.joinUntil).toBeGreaterThanOrEqual(0);
     const humans = new Set(rows.filter((r) => r.manager && !r.ai).map((r) => r.club));
     const fixtures = db.select().from(leagueFixtures).all();
     for (const f of fixtures.filter((x) => x.kind === 'league')) {

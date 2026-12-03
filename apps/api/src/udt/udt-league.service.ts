@@ -2701,15 +2701,24 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
       if (!squads.has(userId)) squads.set(userId, !!this.udt.team(userId, nowSeason));
       return squads.get(userId) ? userId : null;
     };
+    // A human manager's name is the club's mark (decision 438); an AI manager has none.
+    const names = new Map<string, string | null>();
+    const nameOf = (userId: string) => {
+      if (!names.has(userId))
+        names.set(userId, ai.has(userId) ? null : (this.users.byId(userId)?.displayName ?? null));
+      return names.get(userId) ?? null;
+    };
     const club = (id: string) => {
       const c = clubs.get(id);
       const crest = c?.userId ? crestOf(c.userId) : null;
       const squad = c?.userId ? squadOf(c.userId) : null;
+      const managerName = c?.userId ? nameOf(c.userId) : null;
       return {
         id,
         name: c?.name ?? '?',
         tag: c?.tag ?? '',
         manager: !!c?.userId,
+        ...(managerName ? { managerName } : {}),
         ...(squad ? { userId: squad } : {}),
         /** An AI manager's club (decision 250). */
         ai: !!c?.userId && ai.has(c.userId),
@@ -2828,6 +2837,8 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
         timeLimitMin: cfg.timeLimitMin,
         tableMoney: cfg.tableMoney,
         tierMult: cfg.tierMult,
+        /** A team founded until this matchday takes a placeholder's place (0: never). */
+        joinUntil: cfg.joinUntil,
       },
       final:
         run.status === 'done'
