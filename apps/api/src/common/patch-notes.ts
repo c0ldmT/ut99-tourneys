@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 430,
+    date: '2026-12-03',
+    en: {
+      title: 'Dream Team: skill steps after the tournament',
+      items: [
+        'A bot that plays a drawn or running tournament gets its next skill step only after it - a cup with a skill limit is played out with the bots as they were drawn. Values can still be developed.',
+      ],
+    },
+    de: {
+      title: 'Dream Team: Skill-Stufen nach dem Turnier',
+      items: [
+        'Ein Bot, der in einem ausgelosten oder laufenden Turnier spielt, bekommt seine nächste Skill-Stufe erst danach – ein Cup mit Skill-Limit wird mit den Bots zu Ende gespielt, wie sie ausgelost wurden. Werte lassen sich weiter entwickeln.',
+      ],
+    },
+  },
+  {
     id: 429,
     date: '2026-12-03',
     en: {
