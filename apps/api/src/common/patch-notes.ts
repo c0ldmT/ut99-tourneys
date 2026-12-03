@@ -22,6 +22,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 439,
+    date: '2026-12-03',
+    en: {
+      title: 'League: table, matchdays and a season finale worth the name',
+      items: [
+        'The league has three pages now. "Table" shows what concerns you first - your next league game, your place, zone and form - then the table over the whole width. During a league evening the games on the server are tiles with the score, arrows show who climbs, and on a phone you finally see form and wins-losses.',
+        '"Matchdays" replaces Matchday and Fixtures: tap any matchday, every played game opens its match, open games take you to the bets. While the evening runs you see what is on, what is next and the results, with the table beside it. "My games" is your season at a glance - home games let you pick the map right there.',
+        '"Season finale" is the stage for the final four of the Pro Series: semi finals left and right, the final under the cup, a countdown to the day - and at the end the champion. All season long it shows how things stand: who would play the final four, who would have to play a relegation tie, who would go up or down - and what that means for you.',
+        'Earlier seasons: pick the season in the small line above the title and the same three pages show how it ended. That replaces the History page.',
+        'The table money now says what Monday really pays: one amount for places 1-4, one for 5-8 and so on.',
+      ],
+    },
+    de: {
+      title: 'Liga: Tabelle, Spieltage und ein Saisonfinale, das den Namen verdient',
+      items: [
+        'Die Liga hat jetzt drei Seiten. „Tabelle“ zeigt zuerst, was dich betrifft – dein nächstes Ligaspiel, deinen Platz, deine Zone und Form –, dann die Tabelle über die ganze Breite. Am Liga-Abend stehen die laufenden Spiele als Kacheln mit Spielstand da, Pfeile zeigen, wer steigt, und am Handy siehst du endlich Form und Siege–Niederlagen.',
+        '„Spieltage“ ersetzt Spieltag und Spielplan: Tipp einen Spieltag an, jedes gespielte Spiel führt zu seinem Match, offene Spiele zu den Wetten. Läuft der Abend, siehst du, was läuft, was als Nächstes kommt und die Ergebnisse, daneben die Tabelle. „Meine Spiele“ ist deine Season auf einen Blick – bei Heimspielen wählst du dort direkt die Map.',
+        '„Saisonfinale“ ist die Bühne für das Final Four der Pro Series: Halbfinale links und rechts, das Finale unter dem Pokal, ein Countdown bis zum Tag – und am Ende der Champion. Die ganze Season über zeigt die Seite den Stand jetzt: wer im Final Four stünde, wer in die Relegation müsste, wer auf- oder absteigt – und was das für dich heißt.',
+        'Frühere Seasons: Wähl die Season in der kleinen Zeile über dem Titel, und dieselben drei Seiten zeigen, wie sie ausging. Das ersetzt die Seite „Historie“.',
+        'Das Tabellengeld sagt jetzt, was der Montag wirklich zahlt: ein Betrag für die Plätze 1–4, einer für 5–8 und so weiter.',
+      ],
+    },
+  },
+  {
     id: 438,
     date: '2026-12-03',
     en: {

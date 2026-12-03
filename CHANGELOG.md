@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- League: three pages - the table over the whole width with For you, live tiles, arrows and the form on phones; Matchdays with every matchday, every played game a link, the evening as On now, Up next and Results, and My games with the map choice; the Season finale as a stage for the final four that shows all season how it stands, with relegation, promotion and the champions; the season as a choice in the head instead of the history page; `myClub.lineup` and `rules.rewardIndex` in `GET /udt/league` (decision 439).
 - League: every club says who runs it - you, the manager by name, AI manager or placeholder (the league's own teams, before: AI); a legend Who plays below the table and a section in the league guide; AI means AI managers only on every page (statistics, match board, teams, cups, challenges, brawl, trades, settings); `managerName` per club and `rules.joinUntil` in `GET /udt/league` (decision 438).
 - Tournament page: once drawn the connect command is in the fold below the bracket and For you is one row; the sign-up of tournaments and team tournaments in the pattern of the Dream Team sign-up; the round instead of the match id in the betting records (`round` in `GET /bets/records`); names in the live list of an evening wrap (decision 437).
 - Tournament page: the matches being played as the tiles of the start page, a slim For you strip (check-in, your match, the connect command, out, your league game), the check-in as one card with who is on the server, league games and challenges as a slim page with the match tile, the lineups as bot faces and the bet card; `playing`, `myMatch` and `checkIn` in the tournament detail (decision 436).
@@ -329,6 +330,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- League: the table money is labelled per band of four places with the amounts Monday pays (it read as one amount per place 1 to 4); the final day no longer runs under the title of its first game (decision 439).
 - Users page: no sideways scrolling on a phone any more (the hidden inputs of the switches left the scrolled table, decision 437).
 - Dream Team: a bot that plays a seeded or running tournament cannot get a skill step until it is over (values stay open); the start page shows a drawn bot with its drawn skill (decision 430).
 - Dream Team: a bot that plays a seeded or running tournament takes no upgrade at all until it is over (development points, breakthrough, prestige, ascension, stars, training camp, traits, apprentice); only rest stays open (decision 431).
