@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 424,
+    date: '2026-12-03',
+    en: {
+      title: 'The match page as a match centre',
+      items: [
+        'One scoreboard on top: round and stage (semi final, final …), the live score with clock, the result with the winner. In a best of, a tile per game with map and score.',
+        'Before the match: a head to head of both sides in the season (rating, matches won, frags, head to head; Dream Team: team value, cup points, lineups) - and you bet right on the match page.',
+        'During and after the match the page has two columns: the live map, momentum and statistics on the left, players, feed and bets on the right. On the phone everything follows in one column.',
+        'After the match: the player of the match with three facts (first blood, best spree, longest kill), both sides compared, and where the winner and the loser go next.',
+      ],
+    },
+    de: {
+      title: 'Die Matchseite als Match-Center',
+      items: [
+        'Oben ein Scoreboard: Runde und Stufe (Halbfinale, Finale …), der Live-Stand mit Uhr, das Ergebnis mit dem Sieger. Bei Best of eine Kachel je Spiel mit Map und Stand.',
+        'Vor dem Match: ein Duell-Check beider Seiten in der Season (Rating, gewonnene Matches, Frags, direkter Vergleich; Dream Team: Teamwert, Cup-Punkte, Aufstellungen) – und du wettest direkt auf der Matchseite.',
+        'Während und nach dem Match zwei Spalten: links Live-Karte, Momentum und Statistik, rechts Spieler, Feed und Wetten. Am Handy folgt alles in einer Spalte.',
+        'Nach dem Match: Spieler des Matches mit drei Fakten (First Blood, beste Serie, längster Kill), beide Seiten im Vergleich und wohin Sieger und Verlierer weiterziehen.',
+      ],
+    },
+  },
+  {
     id: 423,
     date: '2026-12-02',
     en: {
