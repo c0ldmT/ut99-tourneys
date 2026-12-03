@@ -3656,6 +3656,8 @@ const en = {
   'udt.pot.left1': '+{a} skill possible',
   'udt.points.skillMax': 'Potential reached',
   'udt.points.why.max': 'At its maximum (100)',
+  'udt.points.why.playing': 'Plays in a running tournament: the skill can rise after it',
+  'udt.points.playingShort': 'After the tournament',
   'udt.points.bought':
     'Bought bots do not get development points: they get stronger with traits (more places from level 5 and 10).',
   'udt.points.noTraits': 'No trait yet – drag one from the trait tray onto the bot.',
@@ -8715,6 +8717,8 @@ const de: Record<TKey, string> = {
   'udt.pot.left1': 'Noch +{a} Skill möglich',
   'udt.points.skillMax': 'Potenzial erreicht',
   'udt.points.why.max': 'Schon am Maximum (100)',
+  'udt.points.why.playing': 'Spielt gerade ein Turnier: Skill erst danach',
+  'udt.points.playingShort': 'Nach dem Turnier',
   'udt.points.bought':
     'Gekaufte Bots bekommen keine Entwicklungspunkte: Sie werden mit Traits stärker (mehr Plätze ab Level 5 und 10).',
   'udt.points.noTraits': 'Noch kein Trait – zieh einen aus der Trait-Leiste auf den Bot.',

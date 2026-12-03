@@ -1948,6 +1948,8 @@ export interface UdtRosterBot {
   slots: number;
   udtTraits: UdtTraitOnBot[];
   effective: { skill: number; traits: BotTraitsView; overflow: boolean };
+  /** In a seeded or running Dream Team tournament: no skill step until it ends (decision 430). */
+  playing?: boolean;
   striking: boolean;
   games: number;
   /** Monster Hunt focus: -2 hunter … 0 standard … 2 sprinter (decision 239). */

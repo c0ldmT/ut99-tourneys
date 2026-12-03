@@ -311,7 +311,13 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                                 "
                                 (click)="develop(b, s)"
                               >
-                                {{ why === 'potential' ? ('udt.points.skillMax' | t) : st.add }}
+                                {{
+                                  why === 'potential'
+                                    ? ('udt.points.skillMax' | t)
+                                    : why === 'playing'
+                                      ? ('udt.points.playingShort' | t)
+                                      : st.add
+                                }}
                               </button>
                             </div>
                           }
@@ -1165,9 +1171,11 @@ export class UdtBotPanel {
    * Why a step is not possible; the exact potential shows from level 5 (until then the top). A
    * reached potential comes first (also without points), so the skill step says why it is closed.
    */
-  protected whyNot(b: UdtRosterBot, s: Stat): 'points' | 'potential' | 'max' | null {
+  protected whyNot(b: UdtRosterBot, s: Stat): 'points' | 'potential' | 'max' | 'playing' | null {
     if (!b.own) return 'points';
     if (s === 'skill' && Math.round(b.skill) >= b.own.potential[1]) return 'potential';
+    // Decision 430: the skill stays as drawn until the tournament the bot plays is over.
+    if (s === 'skill' && b.playing) return 'playing';
     return cannotDevelop(
       s,
       { skill: b.skill, potential: b.own.potential[1], values: b.traits },

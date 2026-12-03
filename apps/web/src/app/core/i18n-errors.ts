@@ -449,6 +449,8 @@ export const ERRORS_DE: Record<string, string> = {
     'Unausgeglichen: Eine Seite ist {giveValue}, die andere {takeValue} Neuro wert (die kleinere muss mindestens {tradeBalancePct} % erreichen).',
   '{name} plays in a running Dream Team tournament':
     '{name} spielt gerade in einem laufenden Dream-Team-Turnier.',
+  '{name} plays in a running Dream Team tournament: raise the skill after it':
+    '{name} spielt gerade in einem laufenden Dream-Team-Turnier: den Skill erst danach erhöhen.',
   '{name} was bought or traded less than {tradeLockDays} days ago':
     '{name} wurde vor weniger als {tradeLockDays} Tagen gekauft oder getauscht.',
   '{name} is nominated for the graduation: withdraw the nomination first':
