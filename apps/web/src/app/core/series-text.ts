@@ -16,7 +16,10 @@ export function weekdayNames(i18n: I18n, style: 'short' | 'long' = 'short'): str
   );
 }
 
-/** "Mon, Wed, Fri · 18:00" / "daily · every 4 h (00:00–23:59)" / "every 2 weeks: Mon · 20:00". */
+/**
+ * "Mon, Wed, Fri, 18:00" / "daily, every 4 h (00:00–23:59)" / "every 2 weeks: Mon, 20:00" (no dotted
+ * lines since 426).
+ */
 export function scheduleText(i18n: I18n, s: ScheduleLike): string {
   const names = weekdayNames(i18n);
   const days =
@@ -29,7 +32,7 @@ export function scheduleText(i18n: I18n, s: ScheduleLike): string {
   const when = s.everyWeeks > 1 ? i18n.t('series.everyNWeeks', { n: s.everyWeeks, days }) : days;
   const times = [...s.times].sort();
   if (s.every) times.push(i18n.t('series.everyHours', { n: s.every.hours, ...s.every }));
-  return `${when} · ${times.join(', ')}`;
+  return `${when}, ${times.join(', ')}`;
 }
 
 /** A lead time in the largest unit that fits: "30 min", "3 h", "7 days". */

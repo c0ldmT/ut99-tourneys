@@ -544,6 +544,39 @@ export interface TournamentSummary {
   now?: NowMatch;
   /** Parallel matches (decision 291): the other matches being played at the same time. */
   alsoNow?: NowMatch[];
+  /** The viewer's own match (decision 426, start page "for you"). */
+  myMatch?: MyMatch;
+  /** Check-in on now and the viewer plays: until when, and whether they are in. */
+  checkIn?: { until: string; done: boolean };
+  /** Finished: the final (fixtures: the match) and the viewer's side in it. */
+  final?: {
+    matchId: string;
+    names: [string, string];
+    /** Series wins (best of n), else the game's score; null for a forfeit or simulation. */
+    score: [number, number] | null;
+    /** 0 or 1: the viewer's side. */
+    mine?: number;
+  };
+  /** Finished: the viewer's place. */
+  myPlace?: number;
+}
+
+/** A match's place in its bracket (the kicker of a live tile, decision 426). */
+export interface RoundTag {
+  side: 'W' | 'L' | 'GF';
+  round: number;
+  stage: 'semifinal' | 'final' | 'lbFinal' | 'grandFinal' | 'grandFinalReset' | null;
+  double: boolean;
+}
+
+/** The viewer's match in a tournament on now (decision 426). */
+export interface MyMatch {
+  matchId: string;
+  /** live: being played; next: both known; waiting: the opponent is not known yet. */
+  state: 'live' | 'next' | 'waiting';
+  opponent: string | null;
+  round: RoundTag | null;
+  bestOf: number;
 }
 
 /** A match being played (overview tiles). */
@@ -556,6 +589,8 @@ export interface NowMatch {
   names: [string, string];
   wins: [number, number];
   bestOf: number;
+  /** Its round (decision 426); none for fixtures and free for alls. */
+  round?: RoundTag;
   runs?: {
     entrantId: string;
     timeMs: number;
@@ -590,7 +625,8 @@ export interface TournamentArchive {
 /** Filters of the archive (and of the overview, in the browser). */
 export interface TournamentFilter {
   q?: string;
-  kind?: 'classic' | 'udt' | 'league' | 'event';
+  /** The world (decision 426): classic tournaments, or everything of the Dream Team. */
+  kind?: 'classic' | 'dt';
   mode?: '1v1' | 'team' | 'mh';
   status?: 'finished' | 'aborted';
   series?: string;

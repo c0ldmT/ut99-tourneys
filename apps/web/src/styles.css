@@ -3192,8 +3192,388 @@ details.help ul {
   }
 }
 
-/* Row lists (tournament overview and archive): a time column, the title with badges and a
-   line below, an optional fill meter and a state on the right; grouped by day (.gttl). */
+/*
+ * The start page "Matches" (decision 426): the head row of filters, "for you", the live tiles
+ * (the match page's scoreboard in small), the rows of what comes up and of the archive (label
+ * over value, no dotted lines – guideline 9), the result cards and the series strip.
+ */
+.sp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: -6px 0 4px;
+}
+.sp-bar .grow {
+  flex: 1;
+}
+.sp-bar .search {
+  flex: 1 1 240px;
+  min-width: 0;
+  width: auto;
+}
+.sp-bar .sp-more {
+  display: contents;
+}
+.sp-bar .sp-morebtn {
+  display: none;
+}
+.sp-sec {
+  margin-top: 28px;
+}
+.sp-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.sp-h h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  color: var(--text-2);
+}
+.sp-h .n {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--faint);
+}
+.sp-h .go {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.sp-h .chip-x {
+  min-height: 0;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+}
+
+/* "For you": the cards of the Dream Team hub (decision 311), shared since 426. */
+.fy-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.fy-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 14px 14px 18px;
+  overflow: hidden;
+}
+.fy-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--ac);
+}
+.fy-card.urgent {
+  border-color: color-mix(in srgb, var(--hot) 45%, transparent);
+  background: color-mix(in srgb, var(--hot) 7%, var(--panel));
+}
+.fy-what {
+  color: var(--ac);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+.fy-t {
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fy-s {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.fy-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+}
+.fy-facts div {
+  display: grid;
+}
+.fy-facts dt {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.fy-facts dd {
+  margin: 0;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.sp-sec .fy-more {
+  margin-top: 8px;
+}
+.fy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+@media (max-width: 900px) {
+  .fy-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Live: one tile per match (na-match-tile), an evening or a brawl as one tile. */
+.sp-live {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+.mt-host {
+  display: block;
+  min-width: 0;
+}
+.card.mt {
+  display: grid;
+  gap: 12px;
+  height: 100%;
+  padding: 14px 16px;
+  color: var(--text);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--side-a) 11%, transparent),
+      transparent 34%,
+      transparent 66%,
+      color-mix(in srgb, var(--side-b) 11%, transparent)
+    ),
+    var(--panel);
+}
+.card.mt:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.card.mt.mine {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.mt-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mt-k {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.mt.dt .mt-k {
+  color: var(--udt);
+}
+.mt.ch .mt-k {
+  color: var(--chall);
+}
+.mt-k .sep {
+  color: var(--muted);
+  margin: 0 2px;
+}
+.mt-vs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.mt-nm {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-style: italic;
+  font-size: var(--fs-xl);
+  line-height: 1.05;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  padding-right: 3px;
+}
+.mt-nm.b {
+  text-align: right;
+}
+.mt-nm .lg-chip {
+  font-style: normal;
+  vertical-align: middle;
+}
+.mt-sc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--fs-3xl);
+  line-height: 1;
+}
+.mt-sc.race {
+  font-size: var(--fs-lg);
+}
+.mt-sc .a {
+  color: var(--side-a);
+}
+.mt-sc .b {
+  color: var(--side-b);
+}
+.mt-sc i {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 0.7em;
+}
+.mt-ft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mt-go {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent);
+}
+.mt-pips {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 2px;
+}
+.mt-pips i {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-xs);
+  background: var(--line);
+}
+.mt-pips i.a {
+  background: var(--side-a);
+}
+.mt-pips i.b {
+  background: var(--side-b);
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  background: var(--panel-2);
+  white-space: nowrap;
+}
+/* An evening of league games or challenges (294, 340): one tile with its games. */
+.card.ev-tile {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px 16px;
+  border-color: color-mix(in srgb, var(--udt) 45%, transparent);
+  background:
+    radial-gradient(
+      120% 120% at 0% 0%,
+      color-mix(in srgb, var(--udt) 14%, transparent),
+      transparent 60%
+    ),
+    var(--panel);
+}
+.card.ev-tile.chall {
+  border-color: color-mix(in srgb, var(--chall) 50%, transparent);
+  background:
+    radial-gradient(
+      120% 120% at 0% 0%,
+      color-mix(in srgb, var(--chall) 14%, transparent),
+      transparent 60%
+    ),
+    var(--panel);
+}
+.ev-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ev-top a {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-style: italic;
+  font-size: var(--fs-xl);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.ev-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.ev-row:hover {
+  color: var(--text);
+  background: var(--panel-3);
+}
+.ev-row.me {
+  background: var(--me-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.ev-row .h,
+.ev-row .w {
+  overflow-wrap: anywhere;
+}
+.ev-row .w {
+  text-align: right;
+}
+.ev-row .s {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ev-row .a {
+  color: var(--side-a);
+}
+.ev-row .b {
+  color: var(--side-b);
+}
+/* A Neuro Brawl being played (407): its standing. */
+.card.ffa-tile {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px 16px;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--brawl) 55%, transparent);
+  background:
+    radial-gradient(
+      120% 120% at 0% 0%,
+      color-mix(in srgb, var(--brawl) 12%, transparent),
+      transparent 60%
+    ),
+    var(--panel);
+}
+.card.ffa-tile:hover {
+  color: var(--text);
+}
+
+/* Rows (coming up and archive): time, title, facts (label over value), action. */
 .tlist {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -3214,11 +3594,12 @@ details.help ul {
   border-top: 0;
 }
 .trow {
+  position: relative;
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto auto;
+  grid-template-columns: 64px minmax(0, 1.3fr) minmax(0, 1.5fr) auto;
   align-items: center;
-  gap: 14px;
-  padding: 11px 16px;
+  gap: 6px 16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
   color: var(--text);
   transition: background 0.15s;
@@ -3237,18 +3618,9 @@ details.help ul {
 .trow.udt.chall {
   box-shadow: inset 3px 0 0 var(--chall);
 }
-/* A challenge evening's live tile (decision 340): orange instead of violet. */
-.hero.udt.ev.chall {
-  border-color: color-mix(in srgb, var(--chall) 55%, transparent);
-}
-.hero.udt.ev.chall .hero-l {
-  background:
-    radial-gradient(
-      120% 120% at 0% 0%,
-      color-mix(in srgb, var(--chall) 16%, transparent),
-      transparent 60%
-    ),
-    var(--panel);
+.trow.plan .nm {
+  font-style: italic;
+  color: var(--text-2);
 }
 .trow .when {
   font-family: var(--font-mono);
@@ -3260,22 +3632,29 @@ details.help ul {
   font-size: var(--fs-2xs);
   color: var(--faint);
 }
-.trow .what {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
 .trow .ttl {
-  font-weight: 700;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
+  font-weight: 700;
 }
-.trow .ttl .nm {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.trow .nm {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+/* The title's link covers the row; buttons in the row stay on top. */
+.trow a.nm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.trow .act,
+.trow .tbots,
+.trow .res a {
+  position: relative;
+  z-index: 1;
 }
 .trow .ttl .badge {
   flex: none;
@@ -3283,30 +3662,33 @@ details.help ul {
   padding: 0 7px;
   font-size: var(--fs-2xs);
 }
-.trow .meta {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trow .was {
-  color: var(--accent);
-}
-.trow .fill {
+.trow .facts {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  min-width: 70px;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
 }
-.trow .fill .mono {
+.trow .facts div {
+  display: grid;
+}
+.trow .facts dt {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.trow .facts dd {
+  margin: 0;
   font-size: var(--fs-sm);
-  color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 .trow .meter {
-  width: 70px;
+  display: block;
+  width: 64px;
   height: 4px;
+  margin-top: 4px;
   border-radius: var(--radius-xs);
   background: var(--panel-3);
   overflow: hidden;
@@ -3316,35 +3698,100 @@ details.help ul {
   height: 100%;
   background: var(--accent);
 }
-.trow .st {
-  font-size: var(--fs-sm);
-  font-weight: 600;
+.trow .act {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.trow .act .lg-chip {
   white-space: nowrap;
-  text-align: right;
-  min-width: 118px;
-  color: var(--text-2);
 }
-.trow .st.me {
-  color: var(--accent);
+.trow .act .lg-chip.ok {
+  color: var(--live);
+  border-color: color-mix(in srgb, var(--live) 45%, transparent);
 }
-.trow .st.ci {
+.trow .act .lg-chip.ci {
   color: var(--neuro-text);
+  border-color: color-mix(in srgb, var(--neuro) 45%, transparent);
 }
-.trow .st.closed {
+.trow .act button {
+  min-height: 34px;
+  padding: 4px 14px;
+}
+/* A cup's bots under its row (decision 383): the lineup, picked or not. */
+.trow .tbots {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: var(--fs-sm);
+}
+.tbots .lbl {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--muted);
 }
-.trow.done .st {
-  min-width: 0;
+.tbots .src {
+  color: var(--muted);
 }
-.trow.done .ttl {
+.tbots .pick {
+  margin-left: auto;
+}
+.trow .res {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+.trow .champ,
+.tl-evlist .champ,
+.rc .champ {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.trow .champ svg,
+.rc .champ svg {
+  flex: none;
+}
+.fin {
+  color: var(--text-2);
+}
+.fin b {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.mep {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
 }
 .trow.aborted .nm {
   color: var(--text-2);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--danger) 50%, transparent);
 }
-/* Match list (tournament-list): a league evening as one row, its games below. */
+.tlist .foot {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+/* An evening of league games or challenges as one row, its games below (307, 340). */
 .tl-ev {
   border-top: 1px solid var(--border);
 }
@@ -3361,10 +3808,10 @@ details.help ul {
   text-align: left;
   cursor: pointer;
 }
-.tl-evhead .tl-evn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
+.tl-evhead .act {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
   gap: 6px;
 }
 .tl-evhead svg {
@@ -3398,6 +3845,192 @@ details.help ul {
 .tl-evlist .h:hover {
   background: var(--panel-2);
 }
+.tl-evlist .h.me {
+  background: var(--me-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.tl-evlist .d {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+.tl-evlist .tl-evvs {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tl-evlist .all {
+  display: block;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* Results: a card per tournament with the final and the viewer's place. */
+.sp-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+.card.rc {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 14px 16px;
+  color: var(--text);
+}
+.card.rc:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+.card.rc.udt {
+  border-color: color-mix(in srgb, var(--udt) 40%, transparent);
+}
+.card.rc.aborted .rc-nm {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--danger) 50%, transparent);
+}
+.rc-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rc-top .d {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.rc-nm {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  overflow-wrap: anywhere;
+}
+.rc .fin {
+  font-size: var(--fs-sm);
+}
+
+/* Series: one strip of tiles; a tile opens the archive of the series. */
+.sp-series {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.sst {
+  flex: 1 0 230px;
+  scroll-snap-align: start;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  justify-content: stretch;
+  justify-items: start;
+  min-height: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+}
+.sst:hover {
+  border-color: var(--line);
+  background: var(--panel-2);
+}
+.sst.udt {
+  border-color: color-mix(in srgb, var(--udt) 40%, transparent);
+}
+.sst b {
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.sst .l {
+  display: flex;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.sst .l em {
+  flex: none;
+  min-width: 64px;
+  font-style: normal;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .sp-bar > na-segment {
+    flex: 1 1 100%;
+  }
+  .sp-bar .sp-more {
+    display: none;
+  }
+  .sp-bar .sp-more.open {
+    display: contents;
+  }
+  .sp-bar .sp-morebtn {
+    display: inline-flex;
+  }
+  .trow {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 12px;
+  }
+  .trow .ttl,
+  .trow .tbots {
+    grid-column: 2 / -1;
+  }
+  .trow .facts,
+  .trow .res {
+    grid-column: 2;
+  }
+  .trow .act {
+    grid-column: 3;
+    align-self: end;
+  }
+  .trow .when {
+    align-self: start;
+    padding-top: 2px;
+  }
+  .trow .facts .opt {
+    display: none;
+  }
+  .trow .res {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .tl-evlist .h {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    padding: 7px 12px;
+  }
+  .mt-nm {
+    font-size: var(--fs-lg);
+  }
+  .sp-results {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .sp-results .rc {
+    flex: 0 0 78%;
+    scroll-snap-align: start;
+  }
+  .sst {
+    flex-basis: 78%;
+  }
+}
+
 /* A league game's result card (decision 308): team · score · team. */
 .card.fx {
   display: grid;
@@ -3452,69 +4085,6 @@ details.help ul {
 .fx-mid b {
   font-size: var(--fs-3xl);
   line-height: 1;
-}
-/* The user's own game of the evening (decision 307). */
-.tl-evlist .h.me {
-  background: var(--me-bg);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-.tl-evhead .meta .me {
-  color: var(--accent);
-}
-.tl-evlist .d {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-}
-.tl-evlist .tl-evvs {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tl-evlist .all {
-  display: block;
-  padding: 8px 16px 12px;
-  border-top: 1px solid var(--border);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-.trow .champ,
-.scard .champ,
-.tl-evlist .champ {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-@media (max-width: 900px) {
-  .trow .fill {
-    display: none;
-  }
-}
-@media (max-width: 640px) {
-  .trow {
-    grid-template-columns: 50px minmax(0, 1fr);
-    gap: 2px 10px;
-    padding: 10px 12px;
-  }
-  .trow .when {
-    grid-row: span 2;
-    align-self: start;
-    padding-top: 2px;
-  }
-  .trow .st {
-    grid-column: 2;
-    min-width: 0;
-    text-align: left;
-  }
-  .trow .st:empty {
-    display: none;
-  }
-  .trow .meta {
-    white-space: normal;
-  }
 }
 
 /* --- Motion (decisions 167-169; shown also when the system asks for reduced motion, owner's

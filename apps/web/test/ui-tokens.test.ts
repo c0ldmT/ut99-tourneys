@@ -56,7 +56,7 @@ describe('UI tokens (ratchet)', () => {
         code.map((f) => f.text),
         hex,
       ),
-    ).toBeLessThanOrEqual(91);
+    ).toBeLessThanOrEqual(86);
   });
 
   it('tints the colours of the tokens with color-mix, not rgba', () => {
@@ -79,7 +79,7 @@ describe('UI tokens (ratchet)', () => {
     // The one left is an SVG fill attribute (pack stage), where var() does not work.
     expect(tinted).toBeLessThanOrEqual(1);
     // Other rgba (shadows, white and black veils, colours without a token) may only get fewer.
-    expect(count(all, rgba)).toBeLessThanOrEqual(59);
+    expect(count(all, rgba)).toBeLessThanOrEqual(58);
   });
 
   it('builds tab rows and segments with na-tabs / na-segment', () => {
