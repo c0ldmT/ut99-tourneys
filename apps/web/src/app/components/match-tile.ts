@@ -8,7 +8,8 @@ import type { NowMatch, TournamentSummary } from '../core/types';
 /**
  * A match being played as a tile of the start page (decision 426): the match page's scoreboard
  * in small (424) – a kicker with the tournament and the round, side A, the score, side B, then
- * the series, the map and the server as tags. The whole tile opens the match page.
+ * the series, the map and the server as tags. The tile opens the match page; the tournament's
+ * name and "Bracket" open the tournament page (decision 429).
  */
 @Component({
   selector: 'na-match-tile',
@@ -17,12 +18,11 @@ import type { NowMatch, TournamentSummary } from '../core/types';
   host: { class: 'mt-host' },
   template: `
     @let n = now();
-    <a
+    <div
       class="card mt"
       [class.dt]="t().kind === 'udt' && !t().challenge"
       [class.ch]="!!t().challenge"
       [class.mine]="mine()"
-      [routerLink]="['/t', t().id, 'm', n.matchId]"
     >
       <span class="mt-top">
         <span class="mt-k">
@@ -30,7 +30,12 @@ import type { NowMatch, TournamentSummary } from '../core/types';
             @if ($index) {
               <span class="sep" aria-hidden="true">›</span>
             }
-            {{ k }}
+            @if ($first) {
+              <!-- The tournament (bracket) - users came here with one click before 426. -->
+              <a class="mt-tk" [routerLink]="['/t', t().id]">{{ k }}</a>
+            } @else {
+              {{ k }}
+            }
           }
         </span>
         @if (playing()) {
@@ -73,9 +78,17 @@ import type { NowMatch, TournamentSummary } from '../core/types';
         @if (n.server ?? t().server; as s) {
           <span class="tag">{{ s }}</span>
         }
-        <span class="mt-go">{{ 'list.toMatch' | t }} →</span>
+        <span class="mt-links">
+          <a class="mt-tl" [routerLink]="['/t', t().id]">{{
+            (bracket() ? 'list.toBracket' : 'list.toTournament') | t
+          }}</a>
+          <!-- The match: its link covers the whole tile. -->
+          <a class="mt-go" [routerLink]="['/t', t().id, 'm', n.matchId]"
+            >{{ 'list.toMatch' | t }} →</a
+          >
+        </span>
       </span>
-    </a>
+    </div>
   `,
 })
 export class MatchTile {
@@ -84,6 +97,11 @@ export class MatchTile {
   readonly now = input.required<NowMatch>();
   /** The viewer plays it (their side gets the "you" chip). */
   readonly mine = input(false);
+
+  /** A tournament with a bracket (not a league game, challenge or free for all). */
+  protected readonly bracket = computed(
+    () => !this.t().league && !this.t().challenge && this.t().format !== 'fixtures',
+  );
 
   protected readonly playing = computed(() => {
     const p = this.now().live?.phase;

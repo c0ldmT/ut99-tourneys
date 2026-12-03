@@ -3487,9 +3487,14 @@ details.help ul {
   color: var(--text-2);
   max-width: 52ch;
 }
-.sp-page .fyh-tt span {
+.sp-page .fyh-tt span,
+.sp-page .fyh-tt a {
   font-size: var(--fs-sm);
   color: var(--text-2);
+}
+.sp-page .fyh-tt a:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 .sp-page .fyh-score {
   display: grid;
@@ -3661,7 +3666,7 @@ details.help ul {
 }
 .sp-page .mt-k .sep {
   color: var(--muted);
-  margin: 0 2px;
+  margin: 0 4px;
 }
 .sp-page .mt-vs {
   display: grid;
@@ -3715,11 +3720,41 @@ details.help ul {
   align-items: center;
   gap: 6px;
 }
-.sp-page .mt-go {
+.sp-page .card.mt {
+  position: relative;
+}
+.sp-page .mt-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
   margin-left: auto;
   font-size: var(--fs-sm);
   font-weight: 600;
+}
+.sp-page .mt-go {
   color: var(--accent);
+}
+/* The match link covers the tile; the tournament's links lie above it. */
+.sp-page .mt-go::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.sp-page .mt-tl,
+.sp-page .mt-tk {
+  position: relative;
+  z-index: 1;
+}
+.sp-page .mt-tl {
+  color: var(--text-2);
+}
+.sp-page .mt-tl:hover,
+.sp-page .mt-tk:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.sp-page .mt-tk {
+  color: inherit;
 }
 .sp-page .mt-pips {
   display: inline-flex;

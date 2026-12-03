@@ -385,7 +385,7 @@ const AGENDA = 4;
                 <span class="fyh-tt">
                   <b>{{ h.title }}</b>
                   @if (h.context) {
-                    <span>{{ h.context }}</span>
+                    <a [routerLink]="['/t', h.tid]">{{ h.context }}</a>
                   }
                 </span>
               </span>
