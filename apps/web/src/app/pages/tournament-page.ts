@@ -34,6 +34,8 @@ import { SeedingEditor } from '../components/seeding-editor';
 import { TeamPanel } from '../components/team-panel';
 import { TeamRoster } from '../components/team-roster';
 import { UdtPickDialog } from '../components/udt-pick-dialog';
+import { BotFaces } from '../components/bot-faces';
+import { SignupList } from '../components/signup-list';
 import { UdtDrawHelp } from '../components/udt-draw-help';
 import { UdtCupAnalysisCard } from '../components/udt-cup-analysis';
 import { Api } from '../core/api';
@@ -85,11 +87,15 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     UdtMark,
     NeuroPipe,
     UdtPickDialog,
+    BotFaces,
+    SignupList,
     UdtDrawHelp,
     UdtCupAnalysisCard,
   ],
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Shared pieces of the start page (bot faces) apply under this class too (decision 435).
+  host: { class: 'tp-page' },
   template: `
     @if (t(); as t) {
       <!-- The head as on the start page and the statistics (decision 434): a kicker in the
@@ -242,30 +248,33 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               <a class="btn" routerLink="/udt/league/day">{{ 'tp.league.toDay' | t }}</a>
             </div>
           } @else if (t.phase === 'draft' && udtMode()) {
-            <h2><na-udt-mark [size]="24" /> {{ 'tp.udtSignup' | t }}</h2>
-            <p class="muted small">{{ 'tp.udtHint' | t }}</p>
+            <!-- The sign-up of a Dream Team cup (decision 435): where the team stands, its bots
+                 as faces and one next step; the rules are in the guide and the draw help. -->
+            <div class="su-top">
+              <h2>
+                <na-udt-mark [size]="24" />
+                {{ (t.me.registered ? 'tp.su.in' : 'tp.udtSignup') | t }}
+              </h2>
+              @if (t.signup?.myBots?.standing; as f) {
+                <!-- Decision 393: the standing in a cup with more players than places. -->
+                <span class="dchip" [class.in]="f.inNow">{{
+                  f.inNow
+                    ? ('udt.draw.in' | t: { n: f.rank, size: f.size })
+                    : ('udt.draw.wait' | t: { n: f.rank - f.size })
+                }}</span>
+                <udt-draw-help />
+              }
+            </div>
             @if (t.udt?.finale) {
               <p>{{ 'tp.udtFinale' | t }}</p>
             } @else {
-              <p class="muted small">
-                {{ 'tp.udtRegistered' | t: { n: t.registrations.length, size: t.settings.size } }}
-              </p>
               @if (t.signup?.myBots?.standing; as f) {
-                <!-- Decision 393: the standing in a cup with more players than places. -->
-                <div class="draw">
-                  <span class="dchip" [class.in]="f.inNow">{{
-                    f.inNow
-                      ? ('udt.draw.in' | t: { n: f.rank, size: f.size })
-                      : ('udt.draw.wait' | t: { n: f.rank - f.size })
-                  }}</span>
-                  <udt-draw-help />
-                  <p class="small muted">
-                    {{ 'udt.draw.inHint' | t }}
-                    @if (!f.inNow) {
-                      {{ 'udt.draw.waitHint' | t }}
-                    }
-                  </p>
-                </div>
+                <p class="small muted">
+                  {{ 'udt.draw.inHint' | t }}
+                  @if (!f.inNow) {
+                    {{ 'udt.draw.waitHint' | t }}
+                  }
+                </p>
               }
               @if (
                 !t.me.registered && t.registrations.length >= t.settings.size && aiTeams(t) > 0
@@ -276,20 +285,23 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                 <p class="small">{{ 'tp.udtTicket' | t }}</p>
               }
               @if (t.signup?.busyIn?.length) {
-                <p class="small" style="color: var(--hot-text)">
+                <p class="small pwarn">
                   {{ 'udt.events.busyIn' | t: { list: t.signup!.busyIn!.join(', ') } }}
                 </p>
               }
               @if (t.me.registered) {
-                <p>{{ 'tp.udtIn' | t }}</p>
                 @if (t.signup?.myBots; as mb) {
                   <!-- Who plays (decision 383): picked bots, else the lineup. -->
-                  <div class="plays small">
-                    <span class="muted">{{ 'udt.pick.plays' | t }}:</span>
-                    @for (n of mb.names; track $index) {
-                      <span class="bchip" [class.tired]="mb.tired.includes(n)">{{ n }}</span>
+                  <div class="su-bots">
+                    <span class="kpi">{{ 'list.fy.yourBots' | t }}</span>
+                    @if (mb.bots?.length) {
+                      <na-bot-faces [bots]="mb.bots!" />
+                    } @else {
+                      @for (n of mb.names; track $index) {
+                        <span class="bchip" [class.tired]="mb.tired.includes(n)">{{ n }}</span>
+                      }
                     }
-                    <span class="muted">{{
+                    <span class="muted small">{{
                       (mb.picked ? 'udt.pick.picked' : 'udt.pick.lineup') | t
                     }}</span>
                   </div>
@@ -300,16 +312,16 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
                   }
                 }
                 <div class="row">
-                  <button (click)="act(api.unregister(t.id))" [disabled]="busy()">
-                    {{ 'tp.udtWithdraw' | t }}
-                  </button>
                   @if (t.signup?.myBots; as mb) {
-                    <button (click)="pickBots(t, mb)">
+                    <button [class]="mb.picked ? '' : 'primary udt'" (click)="pickBots(t, mb)">
                       {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
                     </button>
                   } @else {
                     <a class="btn" routerLink="/udt/team">{{ 'tp.udtLineup' | t }}</a>
                   }
+                  <button (click)="act(api.unregister(t.id))" [disabled]="busy()">
+                    {{ 'tp.udtWithdraw' | t }}
+                  </button>
                 </div>
               } @else if (t.registrationOpen) {
                 <!-- Decision 392: players may enter a full cup, the draw gives the places. -->
@@ -820,43 +832,13 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
           @if (!t.registrations.length) {
             <p class="muted">{{ (udtMode() ? 'tp.udtNoTeams' : 'tp.noPlayers') | t }}</p>
           }
-          <ul class="players" [class.drawn]="drawLine(t) > 0">
-            @for (r of t.registrations; track r.userId; let i = $index) {
-              @if (i === drawLine(t)) {
-                <!-- Decision 393: players below the line wait (a draw now gives them no place). -->
-                <li class="dline" aria-hidden="true">
-                  <span>{{ 'udt.draw.line' | t }}</span>
-                </li>
-              }
-              <li [class.wait]="r.inNow === false">
-                @if (r.label) {
-                  <b>{{ r.label }}</b
-                  ><span class="muted small">&nbsp;· {{ r.displayName }}</span>
-                  @if (r.inNow) {
-                    <span class="dchip in sm">{{ 'udt.draw.inShort' | t }}</span>
-                  }
-                  @if (r.ai) {
-                    <span class="udt-mark" style="margin-left: 6px">{{ 'udt.ai' | t }}</span>
-                    @if (drawLine(t) > 0) {
-                      <span class="muted small">&nbsp;{{ 'udt.draw.aiFills' | t }}</span>
-                    }
-                  }
-                } @else {
-                  {{ r.displayName }}
-                }
-                @if (isAdmin()) {
-                  <button
-                    class="icon"
-                    (click)="act(api.kick(t.id, r.userId))"
-                    [title]="'tp.kick' | t"
-                    [attr.aria-label]="('tp.kick' | t) + ' ' + r.displayName"
-                  >
-                    <na-icon name="close" [size]="15" />
-                  </button>
-                }
-              </li>
-            }
-          </ul>
+          <na-signup-list
+            [entries]="t.registrations"
+            [line]="drawLine(t)"
+            [meId]="auth.me()?.id ?? null"
+            [admin]="isAdmin()"
+            (kick)="act(api.kick(t.id, $event))"
+          />
         </div>
       }
 
@@ -1240,12 +1222,22 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
         grid-template-columns: 230px minmax(0, 1fr);
       }
     }
-    .plays {
+    .su-top {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
-      margin: 0 0 10px;
+      gap: 6px 12px;
+      margin-bottom: 8px;
+    }
+    .su-top h2 {
+      margin: 0 auto 0 0;
+    }
+    .su-bots {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 10px 0 12px;
     }
     .pwarn {
       color: var(--hot-text);
@@ -1559,40 +1551,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       margin-left: auto;
       font-weight: 700;
       color: var(--brawl);
-    }
-    .players {
-      columns: 3 180px;
-      padding-left: 18px;
-    }
-    .players.drawn {
-      columns: auto;
-    }
-    .players .wait {
-      color: var(--text-2);
-    }
-    .dline {
-      list-style: none;
-      margin: 6px 0 6px -18px;
-      border-top: 1px dashed var(--line);
-      color: var(--muted);
-      font-size: var(--fs-xs);
-      text-transform: uppercase;
-    }
-    .dchip.sm {
-      min-height: 0;
-      margin-left: 6px;
-      padding: 0 8px;
-      font-size: var(--fs-2xs);
-    }
-    .draw {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0 6px;
-    }
-    .draw p {
-      flex-basis: 100%;
-      margin: 2px 0 0;
     }
     h2.regs {
       display: flex;

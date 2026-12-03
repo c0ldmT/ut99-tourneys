@@ -692,6 +692,8 @@ const en = {
   'series.makeFrom': 'Make a series',
   'tp.kick': 'Remove',
   'common.remove': 'Remove',
+  'tp.su.in': 'You are in',
+  'tp.su.wait': 'Next in line {n}',
   'tp.f.mode': 'Mode',
   'tp.f.format': 'Format',
   'tp.f.bestOf': 'Best of',
@@ -1088,11 +1090,7 @@ const en = {
   'tp.udtSignup': 'Dream Team sign-up',
   'tp.udtAiFull':
     'The bracket is full of AI teams: when you enter, the AI team that entered last makes room.',
-  'tp.udtHint':
-    'Managers enter their Dream Team here or on the Dream Team events page: the lineup plays, you watch and cheer.',
-  'tp.udtRegistered': '{n} teams entered for {size} places; empty places get free library bots.',
   'tp.udtEnter': 'Enter my Dream Team',
-  'tp.udtIn': 'Your Dream Team is in.',
   'tp.udtWithdraw': 'Take my team out',
   'tp.udtLineup': 'Team and lineup',
   'tp.udtTicket':
@@ -2233,7 +2231,6 @@ const en = {
     'Others had their turn this time. In the next cup you stand further ahead.',
   'udt.draw.crowd': '{n} entries · {size} places',
   'udt.draw.line': 'Next in line',
-  'udt.draw.aiFills': 'fills a free place',
   'udt.fd.cupCrowd': '{n} entries for {size} places',
   'udt.fd.cupAtCrowd': 'Starts {when} · {n} entries for {size} places',
   'udt.settings.cups': 'Cups',
@@ -5763,6 +5760,8 @@ const de: Record<TKey, string> = {
   'series.makeFrom': 'Als Serie',
   'tp.kick': 'Entfernen',
   'common.remove': 'Entfernen',
+  'tp.su.in': 'Du bist angemeldet',
+  'tp.su.wait': 'Nachrücker {n}',
   'tp.f.mode': 'Modus',
   'tp.f.format': 'Format',
   'tp.f.bestOf': 'Best of',
@@ -6163,12 +6162,7 @@ const de: Record<TKey, string> = {
   'tp.udtSignup': 'Dream-Team-Anmeldung',
   'tp.udtAiFull':
     'Das Bracket ist mit KI-Teams voll: Meldest du dich an, macht das zuletzt angemeldete KI-Team Platz.',
-  'tp.udtHint':
-    'Manager melden hier oder unter Dream Team › Events ihr Dream Team an: Die Aufstellung spielt, du schaust zu und fieberst mit.',
-  'tp.udtRegistered':
-    '{n} Teams für {size} Plätze angemeldet; freie Plätze bekommen freie Bibliotheks-Bots.',
   'tp.udtEnter': 'Mein Dream Team anmelden',
-  'tp.udtIn': 'Dein Dream Team ist angemeldet.',
   'tp.udtWithdraw': 'Team abmelden',
   'tp.udtLineup': 'Team und Aufstellung',
   'tp.udtTicket':
@@ -7320,7 +7314,6 @@ const de: Record<TKey, string> = {
     'Diesmal waren andere an der Reihe. Beim nächsten Cup stehst du weiter vorn.',
   'udt.draw.crowd': '{n} Anmeldungen · {size} Plätze',
   'udt.draw.line': 'Nachrücker',
-  'udt.draw.aiFills': 'füllt einen freien Platz',
   'udt.fd.cupCrowd': '{n} Anmeldungen für {size} Plätze',
   'udt.fd.cupAtCrowd': 'Beginnt {when} · {n} Anmeldungen für {size} Plätze',
   'udt.settings.cups': 'Cups',

@@ -3329,13 +3329,13 @@ details.help ul {
 }
 
 /* A lineup as faces (na-bot-faces): the statistics' face (423) with or without the name. */
-.sp-page .bf {
+:is(.sp-page, .tp-page) .bf {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
-.sp-page .bf-bot {
+:is(.sp-page, .tp-page) .bf-bot {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -3343,41 +3343,41 @@ details.help ul {
   border-radius: var(--radius-pill);
   background: var(--panel-2);
 }
-.sp-page .bf-nm {
+:is(.sp-page, .tp-page) .bf-nm {
   font-size: var(--fs-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.sp-page .bf-bot.tired .sx-face {
+:is(.sp-page, .tp-page) .bf-bot.tired .sx-face {
   box-shadow: 0 0 0 2px var(--neuro);
 }
-.sp-page .bf-tired {
+:is(.sp-page, .tp-page) .bf-tired {
   font-size: var(--fs-2xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--neuro-text);
 }
-.sp-page .bf.stack {
+:is(.sp-page, .tp-page) .bf.stack {
   gap: 0;
   flex-wrap: nowrap;
 }
-.sp-page .bf.stack .bf-bot {
+:is(.sp-page, .tp-page) .bf.stack .bf-bot {
   padding: 0;
   background: none;
 }
-.sp-page .bf.stack .bf-bot + .bf-bot {
+:is(.sp-page, .tp-page) .bf.stack .bf-bot + .bf-bot {
   margin-left: -6px;
 }
-.sp-page .bf.stack .sx-face {
+:is(.sp-page, .tp-page) .bf.stack .sx-face {
   box-shadow: 0 0 0 2px var(--panel);
 }
-.sp-page .bf.stack .bf-bot.tired .sx-face {
+:is(.sp-page, .tp-page) .bf.stack .bf-bot.tired .sx-face {
   box-shadow:
     0 0 0 2px var(--panel),
     0 0 0 4px var(--neuro);
 }
-.sp-page .bf-more {
+:is(.sp-page, .tp-page) .bf-more {
   margin-left: 6px;
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
