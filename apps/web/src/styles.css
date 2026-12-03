@@ -686,6 +686,60 @@ a.tcard.udt.done {
 .tabs.udt button.active {
   border-bottom-color: var(--udt);
 }
+/* Match page (decision 424): a tile per game of a series - label, then map and score. */
+.tabs.maps {
+  gap: 6px;
+  border: 0;
+}
+.tabs.maps button {
+  flex: 1 1 0;
+  min-width: 140px;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+}
+.tabs.maps button.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.tabs.maps.udt button.active {
+  border-color: var(--udt);
+  background: color-mix(in srgb, var(--udt) 10%, var(--panel));
+  box-shadow: inset 0 -2px 0 var(--udt);
+}
+.tabs.maps button[aria-disabled='true'] {
+  opacity: 0.55;
+}
+.tab-sub {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 700 var(--fs-sm) var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .tabs.maps button {
+    min-width: 92px;
+    padding: 8px 10px;
+  }
+  .tab-sub {
+    font-size: var(--fs-xs);
+  }
+}
 
 /* Neuro amounts (gold, tabular); gains and losses */
 .neuro {

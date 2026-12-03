@@ -55,34 +55,36 @@ interface Draft {
           } @else if (!openMatches().length) {
             <p class="muted small">{{ 'bets.noneOpen' | t }}</p>
           } @else if (selected(); as m) {
-            <div class="switch">
-              <button
-                type="button"
-                class="nav"
-                [attr.aria-label]="'bets.prev' | t"
-                [disabled]="openMatches().length < 2"
-                (click)="step(-1)"
-              >
-                ‹
-              </button>
-              <div class="which">
-                <a class="mono" [routerLink]="['/t', tournament().id, 'm', m.matchId]">{{
-                  m.matchId
-                }}</a>
-                <span class="muted small">{{
-                  'bets.ofN' | t: { i: selectedIndex() + 1, n: openMatches().length }
-                }}</span>
+            @if (!matchId()) {
+              <div class="switch">
+                <button
+                  type="button"
+                  class="nav"
+                  [attr.aria-label]="'bets.prev' | t"
+                  [disabled]="openMatches().length < 2"
+                  (click)="step(-1)"
+                >
+                  ‹
+                </button>
+                <div class="which">
+                  <a class="mono" [routerLink]="['/t', tournament().id, 'm', m.matchId]">{{
+                    m.matchId
+                  }}</a>
+                  <span class="muted small">{{
+                    'bets.ofN' | t: { i: selectedIndex() + 1, n: openMatches().length }
+                  }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="nav"
+                  [attr.aria-label]="'bets.next' | t"
+                  [disabled]="openMatches().length < 2"
+                  (click)="step(1)"
+                >
+                  ›
+                </button>
               </div>
-              <button
-                type="button"
-                class="nav"
-                [attr.aria-label]="'bets.next' | t"
-                [disabled]="openMatches().length < 2"
-                (click)="step(1)"
-              >
-                ›
-              </button>
-            </div>
+            }
             @if (m.playing) {
               <div class="pair">
                 <span>{{ name(m.entrants[0]) }}</span>
@@ -171,7 +173,7 @@ interface Draft {
         </div>
       }
     }
-    @if (nextMatches().length) {
+    @if (nextMatches().length && !matchId()) {
       <div class="card next">
         <h2>{{ 'bets.nextMatches' | t }}</h2>
         @for (n of nextMatches(); track n.id) {
@@ -381,6 +383,8 @@ export class BetPanel {
   private readonly i18n = inject(I18n);
   private readonly auth = inject(Auth);
   readonly tournament = input.required<TournamentDetail>();
+  /** Only this match (match page, decision 424): no switching, no list of the next matches. */
+  readonly matchId = input<string | null>(null);
   /** Entrant names for the bet lists. */
   protected readonly entrantNames = computed(() =>
     Object.fromEntries(
@@ -413,7 +417,9 @@ export class BetPanel {
   private readonly drafts = signal<Record<string, Draft>>({});
 
   protected readonly openMatches = computed(() =>
-    (this.view()?.matches ?? []).filter((m) => m.state === 'open'),
+    (this.view()?.matches ?? []).filter(
+      (m) => m.state === 'open' && (!this.matchId() || m.matchId === this.matchId()),
+    ),
   );
   /** The open match shown in the form (chosen, else the first). */
   protected readonly selected = computed(() => {

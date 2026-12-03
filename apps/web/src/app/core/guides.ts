@@ -213,6 +213,8 @@ export const GUIDES = {
     more: [
       { id: 'mvp', title: 'guide.match.mMvp', paras: [p('match.mvpHint'), p('match.mvpHintMh')] },
       { id: 'outcome', title: 'guide.match.mOutcome', paras: [p('guide.match.mOutcomed')] },
+      { id: 'traits', title: 'guide.match.mTraits', paras: [p('trait.log.hint')] },
+      { id: 'next', title: 'guide.match.mNext', paras: [p('guide.match.mNextd')] },
     ],
   },
   calendar: {

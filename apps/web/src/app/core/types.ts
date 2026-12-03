@@ -1434,6 +1434,44 @@ export interface MatchDetailView {
   ranking?: string[];
 }
 
+/** A Dream Team side of the match page (decision 424). */
+export interface MatchPreviewTeam {
+  userId: string;
+  manager: string;
+  ai: boolean;
+  tag: string;
+  crest: UdtCrest | null;
+  league: { tier: number; place: number } | null;
+  cups: { points: number; titles: number } | null;
+  value: number | null;
+}
+
+/** A side's numbers on the match page (decision 424): season, rating, form. */
+export interface MatchPreviewSide {
+  entrantId: string;
+  matches: number;
+  matchesWon: number;
+  games: number;
+  gamesWon: number;
+  statGames: number;
+  fragsPerGame: number | null;
+  headshotsPerGame: number | null;
+  kd: number | null;
+  rating: number | null;
+  provisional: boolean;
+  delta7d: number;
+  form: boolean[];
+  skill?: number;
+  team?: MatchPreviewTeam;
+}
+
+export interface MatchPreview {
+  season: number | null;
+  mode: 'dm' | 'tdm' | 'mh';
+  sides: MatchPreviewSide[];
+  h2h: { matches: number; wins: Record<string, number> } | null;
+}
+
 // --- Tournament series ------------------------------------------------------------------------
 
 export interface SeriesFields {

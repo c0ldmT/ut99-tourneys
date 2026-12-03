@@ -34,6 +34,8 @@ export interface Choice<T extends string | number = string> {
   dotLabel?: string;
   /** A pulsing live marker after the label. */
   live?: boolean;
+  /** A second line under the label (match page: a game's map and score, decision 424). */
+  sub?: string;
   disabled?: boolean;
 }
 
@@ -121,6 +123,9 @@ function followFocus(host: ElementRef<HTMLElement>, index: () => number): void {
         }
         @if (o.live) {
           <span class="live-dot"></span>
+        }
+        @if (o.sub) {
+          <span class="tab-sub">{{ o.sub }}</span>
         }
         @if (o.dot) {
           <span class="dot" [title]="o.dotLabel ? (o.dotLabel | t) : ''">

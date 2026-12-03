@@ -83,6 +83,7 @@ import type {
   InvitePreview,
   LibraryBot,
   MatchDetailView,
+  MatchPreview,
   Me,
   PatchNote,
   FeedbackAdmin,
@@ -353,6 +354,14 @@ export class Api {
     );
   matchDetail = (id: string, matchId: string) =>
     this.call<MatchDetailView>('GET', `/tournaments/${id}/matches/${encodeURIComponent(matchId)}`);
+  /** Numbers about both sides of a match (decision 424); quiet, the page works without them. */
+  matchPreview = (id: string, matchId: string) =>
+    this.call<MatchPreview>(
+      'GET',
+      `/tournaments/${id}/matches/${encodeURIComponent(matchId)}/preview`,
+      undefined,
+      { quiet: true, background: true },
+    );
   tournamentRatings = (id: string) => this.call<RatedGame[]>('GET', `/tournaments/${id}/ratings`);
   settings = () => this.call<WebsiteSettings>('GET', '/settings');
   setRatingSettings = (body: Partial<WebsiteSettings['rating']>) =>

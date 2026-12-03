@@ -82,7 +82,9 @@ const EPISODE_VALUE: Record<string, string> = {
     @if (bots().length) {
       <section class="card tl-log">
         <h3>{{ 'trait.log.title' | t }}</h3>
-        <p class="muted small">{{ 'trait.log.hint' | t }}</p>
+        @if (hint()) {
+          <p class="muted small">{{ 'trait.log.hint' | t }}</p>
+        }
         @for (b of bots(); track b.key) {
           <div class="tl-bot" [class.b]="b.side === 'b'">
             <div class="tl-name">
@@ -236,6 +238,8 @@ const EPISODE_VALUE: Record<string, string> = {
   `,
 })
 export class TraitLog {
+  /** The explanation under the title (the match page has it in its guide, decision 424). */
+  readonly hint = input(true);
   readonly players = input.required<readonly MatchPlayerView[]>();
   /** Entrant id of side A (red); side B is blue. */
   readonly sideA = input.required<string>();

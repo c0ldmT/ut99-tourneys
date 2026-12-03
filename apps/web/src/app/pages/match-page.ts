@@ -1,14 +1,16 @@
-import { type Choice, Tabs } from '../components/choice';
+import type { Choice } from '../components/choice';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { PageTitle } from '../core/page-title';
 import { TournamentStream } from '../core/stream';
@@ -23,17 +25,24 @@ import { ConnectBox } from '../components/connect-box';
 import { LiveMap } from '../components/live-map';
 import { Auth } from '../core/auth';
 import { mmss, sideSum, withKills } from '../core/live';
-import { NgTemplateOutlet } from '@angular/common';
+import { SKILL_NAMES } from '../core/skill-names';
 import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { botRoute } from '../core/bots';
 import { Loading } from '../core/loading';
 import { I18n, TPipe } from '../core/i18n';
-import { Guide } from '../components/guide';
 import { MH_ADAPTER, raceTime } from '../core/race';
 import { TraitLog } from '../components/trait-log';
 import { playTime } from '../core/stats-format';
 import { BetColumns } from '../components/bet-columns';
+import { BetPanel } from '../components/bet-panel';
+import { LiveBar } from '../components/live-bar';
+import type { MiniSide } from '../components/live-mini';
+import { type BoardMiddle, MatchBoard } from '../components/match-board';
+import { MatchFacts } from '../components/match-facts';
+import { MatchPath } from '../components/match-path';
+import { Guide, Guides } from '../components/guide';
+import { roundLabel, sideLabel } from '../core/match-path';
 import { PlayerStats, type StatRow } from '../components/player-stats';
 import type {
   BetMatchView,
@@ -43,6 +52,7 @@ import type {
   MatchDetailView,
   MatchGameView,
   MatchPlayerView,
+  MatchPreview,
   MatchRunView,
   ReplayView,
   TournamentDetail,
@@ -81,7 +91,6 @@ const SUM_KEYS = [
   selector: 'app-match-page',
   imports: [
     Guide,
-    Tabs,
     TPipe,
     RouterLink,
     BetColumns,
@@ -91,7 +100,11 @@ const SUM_KEYS = [
     DamageItems,
     RacePanel,
     TraitLog,
-    NgTemplateOutlet,
+    MatchBoard,
+    MatchFacts,
+    MatchPath,
+    BetPanel,
+    LiveBar,
     LiveMap,
     ConnectBox,
     PlayerStats,
@@ -100,432 +113,454 @@ const SUM_KEYS = [
   providers: [TournamentStream],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (t(); as t) {
-      <a [routerLink]="['/t', t.id]">← {{ t.name }}</a>
-    }
     @if (d(); as d) {
-      <div class="mhead">
-        <h1>
-          {{ ffa() ? '' : d.matchId }}
-          @if (d.bestOf > 1) {
-            <span class="muted small">· Bo{{ d.bestOf }}</span>
-          }
-          <span class="pill" [class]="state()">{{ 'match.state.' + state() | t }}</span>
-        </h1>
-        <na-guide page="match" />
-      </div>
-
-      @if (ffa()) {
-        <!-- Neuro Brawl (decision 399): the free for all's own stage, live and after the game. -->
-        <na-brawl-live
-          [field]="d.field ?? []"
-          [palette]="palette()"
-          [mode]="brawlMode()"
-          [limit]="brawlLimit()"
-          [target]="brawlTarget()"
-          [map]="current()?.game?.map ?? null"
-          [live]="!!current()?.game?.live"
-          [clock]="current()?.game?.live ? clock() : null"
-          [players]="liveState()?.players ?? null"
-          [ranking]="d.ranking ?? null"
-          [scores]="current()?.game?.scores ?? null"
-          [stats]="current()?.players ?? []"
-        />
-      }
-      <div class="versus" [style.display]="ffa() ? 'none' : null">
-        @for (s of d.entrants; track s.id; let i = $index) {
-          <div class="side card" [class.b]="i === 1" [class.won]="d.winnerId === s.id">
-            <div class="spread">
-              <h2>
-                @if (s.tag) {
-                  <span class="muted">{{ s.tag }}</span>
-                }
-                {{ s.name }}
-              </h2>
-              <span class="score">{{ d.wins[s.id] ?? 0 }}</span>
-            </div>
-            @if (s.rating) {
-              <div class="muted small">{{ 'match.rating' | t }} {{ s.rating }}</div>
+      @if (t(); as t) {
+        <div class="mc-head" [class]="world()">
+          <a class="kick" [routerLink]="['/t', t.id]"
+            >← {{ t.name }}
+            @for (k of kicker(); track $index) {
+              <span class="sep">·</span> {{ k }}
             }
-            <div class="who small">
-              @for (m of s.members; track m.userId) {
-                <a [routerLink]="['/stats/p', 'u:' + m.userId]">{{ m.name }}</a>
-                @if (m.sub) {
-                  <span class="muted">({{ 'team.sub' | t }})</span>
-                }
-              }
-              @for (b of s.bots; track b.name) {
-                @if (b.id) {
-                  <a [routerLink]="botRoute(b.id, udt())">{{ b.name }}</a>
-                } @else {
-                  <span>{{ b.name }}</span>
-                }
-                <span class="badge bot">BOT</span>
-              }
-            </div>
-          </div>
-        }
-      </div>
-      @if (d.outcome && d.outcome !== 'played') {
-        <p class="muted small">{{ 'match.outcome.' + d.outcome | t }}</p>
-      }
+          </a>
+          <span class="badge" [class]="badgeClass()">{{ 'match.state.' + state() | t }}</span>
+          @if (serverName(); as s) {
+            <span class="srv small">{{ s }}</span>
+          }
+          <na-guide page="match" />
+        </div>
+        <h1 class="sr">{{ heading() }}</h1>
 
-      @if (views().length) {
-        <na-tabs [options]="tabOptions()" [(value)]="tab" />
-
-        @if (current(); as v) {
-          @if (v.game; as g) {
-            <p class="meta">
-              @if (g.map) {
-                <b>{{ g.map }}</b>
-              }
-              @if (g.scores && !race() && !ffa()) {
-                · {{ g.scores[d.entrants[0]!.id] ?? 0 }} : {{ g.scores[d.entrants[1]!.id] ?? 0 }}
-              }
-              @if (g.endReason) {
-                · {{ 'match.end.' + g.endReason | t }}
-              }
-              @if (g.durationSec) {
-                · {{ time(g.durationSec) }}
-              }
-              @if (g.live) {
-                · <span class="live">{{ 'match.live' | t }}</span>
-                @if (delayed(); as n) {
-                  <span class="delay" [title]="'live.delayHint' | t">{{
-                    'live.delayed' | t: { n }
-                  }}</span>
-                }
-              }
-            </p>
-          }
-
-          @if (v.game?.live) {
-            @if (!race() && !ffa() && liveScore(); as ls) {
-              <div class="livescore card">
-                <span class="nm">{{ d.entrants[0]!.name }}</span>
-                <span class="mid">
-                  <span class="sc"
-                    ><b class="sa">{{ ls[0] }}</b
-                    ><i>:</i><b class="sb">{{ ls[1] }}</b></span
-                  >
-                  <span class="clk muted small">
-                    @if (clock(); as c) {
-                      <b class="mono">{{ c }}</b> ·
-                    }
-                    {{ limits() }}
-                  </span>
-                </span>
-                <span class="nm">{{ d.entrants[1]!.name }}</span>
-              </div>
-            }
-            <!-- decision 365: the server that plays this match (extra servers too) -->
-            @if (connect(); as c) {
-              <na-connect-box class="card join" [address]="c.address" [server]="c.server" />
-            }
-            @if (race()) {
-              <app-race-panel
-                [runs]="v.runs"
-                [race]="liveRace()"
-                [state]="liveState()"
-                [names]="names()"
-                [splits]="firstSplits()"
-                [record]="raceRecord()"
-              />
-            }
-            @if (liveState(); as st) {
-              @if (!ffa()) {
-                <app-live-board [players]="st.players" [sides]="liveSides()" [race]="race()" />
-              }
-            }
-          }
-          @if (v.game && spectate() && t(); as tt) {
-            <!-- Live map (experimental, decision 341): live, or the stored track of the game. -->
-            @defer (on viewport) {
-              <na-live-map
-                [tournamentId]="tt.id"
-                [matchId]="d.matchId"
-                [game]="v.game.game"
-                [live]="!!v.game.live"
-                [sides]="d.field ?? d.entrants"
-                [palette]="palette()"
-                [delaySec]="snapshot()?.delaySec ?? 0"
-                [liveState]="liveState()"
-                [feed]="mapFeed()"
-                [replays]="mapReplays()"
-                [race]="race()"
-                [lms]="ffa() && brawlMode() === 'lms'"
-                [seekTo]="mapSeek()"
-              />
-            } @placeholder {
-              <div class="lmap-ph"></div>
-            }
-          }
-
-          @if (v.game?.live) {
-            <ng-container *ngTemplateOutlet="extras; context: { $implicit: v, d: d }" />
-          }
-          @if (v.game?.live && !race()) {
-            <p class="muted small">{{ 'match.statsAfter' | t }}</p>
-          }
-
-          @if (race() && v.runs.length && !v.game?.live) {
-            <div class="versus">
-              @for (s of d.entrants; track s.id; let i = $index) {
-                <div class="card runs" [class.b]="i === 1">
-                  @for (r of runsOf(v, s.id); track $index) {
-                    <div class="run">
-                      <b>{{ raceTime(r.timeMs + r.penaltyMs) }}</b>
-                      <span class="muted small">
-                        {{ raceTime(r.timeMs) }} + {{ raceTime(r.penaltyMs) }} ({{
-                          'match.deaths' | t: { n: r.deaths }
-                        }}) · {{ r.points }} {{ 'match.points' | t }}
-                        @if (!r.finished) {
-                          · <span class="lost">{{ 'match.notFinished' | t }}</span>
-                        }
-                      </span>
-                    </div>
-                  } @empty {
-                    <span class="muted small">–</span>
-                  }
-                </div>
-              }
-            </div>
-          }
-
-          @if (v.players.length && !ffa()) {
-            @if (v.game?.live) {
-              <h3 class="sh">{{ 'match.statsDone' | t }}</h3>
-            }
-            <div class="versus stats">
-              @for (s of d.entrants; track s.id; let i = $index) {
-                <div class="card players" [class.b]="i === 1">
-                  <na-player-stats
-                    [rows]="rows(v, s.id)"
-                    [race]="race()"
-                    [share]="showShare()"
-                    [udt]="udt()"
-                    [empty]="
-                      v.game?.live && liveRace()?.runner === s.id
-                        ? 'match.statsRunning'
-                        : 'match.noStats'
-                    "
-                  />
-                </div>
-              }
-            </div>
-            <p class="muted small">{{ (race() ? 'match.mvpHintMh' : 'match.mvpHint') | t }}</p>
-            <app-trait-log
-              [players]="v.players"
-              [sideA]="d.entrants[0]!.id"
-              [race]="race()"
-              [seekable]="seekable()"
-              (pick)="seekMap($event.sec, $event.run)"
-            />
-          }
-          @if (!v.game?.live) {
-            <ng-container *ngTemplateOutlet="extras; context: { $implicit: v, d: d }" />
-          }
-        }
-      } @else {
-        <p class="muted">{{ 'match.notPlayed' | t }}</p>
-      }
-
-      @if (!ffa()) {
-        <h2 class="bets-title">{{ 'bets.title' | t }}</h2>
-        @if (bets(); as b) {
-          @if (b.state === 'open') {
-            <p class="muted small">
-              {{ 'match.betsOpen' | t }}
-              @if (t(); as t) {
-                <a [routerLink]="['/t', t.id]">{{ 'match.toBets' | t }}</a>
-              }
-            </p>
-          } @else if (b.bettors) {
-            <app-bet-columns [match]="b" [names]="names()" />
-          } @else {
-            <p class="muted small">{{ 'bets.noBets' | t }}</p>
-          }
+        @if (ffa()) {
+          <!-- Neuro Brawl (decision 399): the free for all's own stage, live and after the game. -->
+          <na-brawl-live
+            [field]="d.field ?? []"
+            [palette]="palette()"
+            [mode]="brawlMode()"
+            [limit]="brawlLimit()"
+            [target]="brawlTarget()"
+            [map]="current()?.game?.map ?? null"
+            [live]="!!current()?.game?.live"
+            [clock]="current()?.game?.live ? clock() : null"
+            [players]="liveState()?.players ?? null"
+            [ranking]="d.ranking ?? null"
+            [scores]="current()?.game?.scores ?? null"
+            [stats]="current()?.players ?? []"
+          />
         } @else {
-          <p class="muted small">{{ 'match.noBetting' | t }}</p>
+          <na-match-board
+            #board
+            [detail]="d"
+            [tournament]="t"
+            [preview]="preview()?.sides ?? []"
+            [middle]="middle()"
+            [tabs]="mode() === 'pre' ? [] : boardTabs()"
+            [tab]="current()?.key ?? ''"
+            (tabChange)="tab.set($event)"
+          />
+        }
+        @if (d.outcome && d.outcome !== 'played') {
+          <p class="muted small outcome">{{ 'match.outcome.' + d.outcome | t }}</p>
+        }
+
+        <div class="mc-flow">
+          <div class="mc-grid">
+            <div class="mc-main">
+              @if (mode() === 'pre') {
+                @if (d.entrants.length === 2) {
+                  <section class="card" [style.order]="ord('duel')">
+                    <div class="lc-head">
+                      <h2>{{ 'match.duel' | t }}</h2>
+                      @if (preview()?.season; as s) {
+                        <span class="muted small">{{ 'match.duelSeason' | t: { n: s } }}</span>
+                      }
+                    </div>
+                    @if (duelRows().length) {
+                      <app-damage-items [rows]="duelRows()" />
+                    } @else {
+                      <p class="muted small">{{ 'match.duelNone' | t }}</p>
+                    }
+                  </section>
+                }
+                @if (udt() && lineups().length) {
+                  <section class="card" [style.order]="ord('maps')">
+                    <h2>{{ 'match.lineups' | t }}</h2>
+                    <div class="lineups">
+                      @for (s of lineups(); track s.id; let i = $index) {
+                        <ul [class.b]="i === 1">
+                          <li class="kpi">{{ s.name }}</li>
+                          @for (b of s.bots; track b.name) {
+                            <li>
+                              @if (b.id) {
+                                <a [routerLink]="botRoute(b.id, true)">{{ b.name }}</a>
+                              } @else {
+                                {{ b.name }}
+                              }
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
+                  </section>
+                } @else if (mapPool().length) {
+                  <section class="card" [style.order]="ord('maps')">
+                    <h2>{{ 'match.maps' | t }}</h2>
+                    <div class="pool">
+                      @for (m of mapPool(); track m) {
+                        <span>{{ m }}</span>
+                      }
+                    </div>
+                  </section>
+                }
+              }
+
+              @if (mode() !== 'pre' && current(); as v) {
+                @if (v.game?.live && race()) {
+                  <app-race-panel
+                    [style.order]="ord('map')"
+                    [runs]="v.runs"
+                    [race]="liveRace()"
+                    [state]="liveState()"
+                    [names]="names()"
+                    [splits]="firstSplits()"
+                    [record]="raceRecord()"
+                  />
+                }
+                @if (mode() === 'done' && !ffa() && !race() && factPlayers().length) {
+                  <na-match-facts
+                    [style.order]="ord('facts')"
+                    [players]="factPlayers()"
+                    [feed]="factFeed()"
+                    [sideA]="d.entrants[0]!.id"
+                    [udt]="udt()"
+                  />
+                }
+                @if (v.game && spectate()) {
+                  <!-- Live map (experimental, decision 341): live, or the stored track of the game. -->
+                  @defer (on viewport) {
+                    <na-live-map
+                      [style.order]="ord('map')"
+                      [tournamentId]="t.id"
+                      [matchId]="d.matchId"
+                      [game]="v.game.game"
+                      [live]="!!v.game.live"
+                      [sides]="d.field ?? d.entrants"
+                      [palette]="palette()"
+                      [delaySec]="snapshot()?.delaySec ?? 0"
+                      [liveState]="liveState()"
+                      [feed]="mapFeed()"
+                      [replays]="mapReplays()"
+                      [race]="race()"
+                      [lms]="ffa() && brawlMode() === 'lms'"
+                      [seekTo]="mapSeek()"
+                    />
+                  } @placeholder {
+                    <div class="lmap-ph" [style.order]="ord('map')"></div>
+                  }
+                }
+                @if (race() && v.runs.length && !v.game?.live) {
+                  <div class="runs" [style.order]="ord('stats')">
+                    @for (s of d.entrants; track s.id; let i = $index) {
+                      <div class="card" [class.b]="i === 1">
+                        <h3>{{ s.name }}</h3>
+                        @for (r of runsOf(v, s.id); track $index) {
+                          <div class="run">
+                            <b>{{ raceTime(r.timeMs + r.penaltyMs) }}</b>
+                            <span class="muted small">
+                              {{ raceTime(r.timeMs) }} + {{ raceTime(r.penaltyMs) }} ({{
+                                'match.deaths' | t: { n: r.deaths }
+                              }}) · {{ r.points }} {{ 'match.points' | t }}
+                              @if (!r.finished) {
+                                · <span class="lost">{{ 'match.notFinished' | t }}</span>
+                              }
+                            </span>
+                          </div>
+                        } @empty {
+                          <span class="muted small">–</span>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+                @if (v.players.length && !ffa()) {
+                  <section class="stats" [style.order]="ord('stats')">
+                    <div class="lc-head">
+                      <h2>
+                        {{
+                          (v.game?.live
+                            ? 'match.statsDone'
+                            : v.game
+                              ? 'match.statsTitle'
+                              : 'match.statsSeries'
+                          ) | t
+                        }}
+                      </h2>
+                      <button
+                        type="button"
+                        class="link small"
+                        (click)="guides.open('match', 'mvp')"
+                      >
+                        {{ 'match.whatMvp' | t }}
+                      </button>
+                    </div>
+                    @for (s of d.entrants; track s.id; let i = $index) {
+                      <div class="card players" [class.b]="i === 1">
+                        <na-player-stats
+                          [rows]="rows(v, s.id)"
+                          [race]="race()"
+                          [share]="showShare()"
+                          [udt]="udt()"
+                          [empty]="
+                            v.game?.live && liveRace()?.runner === s.id
+                              ? 'match.statsRunning'
+                              : 'match.noStats'
+                          "
+                        />
+                      </div>
+                    }
+                  </section>
+                }
+                @if (!ffa() && (chart() || compareRows().length || raceCompare())) {
+                  <div
+                    class="grid2"
+                    [class.one]="!chart() || (!compareRows().length && !raceCompare())"
+                    [style.order]="ord('chart')"
+                  >
+                    @if (chart(); as c) {
+                      <div class="card">
+                        <div class="lc-head">
+                          <h3>{{ c.title | t }}</h3>
+                          <span class="muted small">{{ c.hint }}</span>
+                        </div>
+                        <app-momentum-chart
+                          [samples]="c.samples"
+                          [race]="c.race"
+                          [duration]="c.duration"
+                          [now]="c.now"
+                          [label]="c.title | t"
+                          [seekable]="seekable()"
+                          (pick)="seekMap($event)"
+                        />
+                      </div>
+                    }
+                    @if (compareRows().length) {
+                      <div class="card">
+                        <div class="lc-head">
+                          <h3>{{ (v.game?.live ? 'live.dmgItems' : 'match.compare') | t }}</h3>
+                        </div>
+                        <app-damage-items [rows]="compareRows()" />
+                      </div>
+                    } @else if (raceCompare(); as rc) {
+                      <div class="card">
+                        <div class="lc-head">
+                          <h3>{{ 'live.compare' | t: { t: rc.at } }}</h3>
+                        </div>
+                        <app-damage-items [rows]="rc.rows" />
+                        <p class="muted small">{{ 'live.compareHint' | t }}</p>
+                      </div>
+                    }
+                  </div>
+                }
+                @if (v.players.length && !ffa()) {
+                  <app-trait-log
+                    [style.order]="ord('traits')"
+                    [players]="v.players"
+                    [sideA]="d.entrants[0]!.id"
+                    [race]="race()"
+                    [hint]="false"
+                    [seekable]="seekable()"
+                    (pick)="seekMap($event.sec, $event.run)"
+                  />
+                }
+              }
+            </div>
+
+            <aside class="mc-rail">
+              @if (mode() === 'live' && !race() && !ffa()) {
+                @if (liveState(); as st) {
+                  <section class="card" [style.order]="ord('players')">
+                    <div class="lc-head">
+                      <h2>{{ 'match.players' | t }}</h2>
+                      @if (delayed(); as n) {
+                        <span class="delay" [title]="'live.delayHint' | t">{{
+                          'live.delayed' | t: { n }
+                        }}</span>
+                      }
+                    </div>
+                    <app-live-board
+                      [players]="st.players"
+                      [sides]="liveSides()"
+                      [compact]="true"
+                      [bots]="!udt()"
+                    />
+                  </section>
+                }
+              }
+              @if (mode() !== 'pre' && current(); as v) {
+                @if (sections().length) {
+                  <app-kill-feed
+                    [style.order]="ord('feed')"
+                    [sections]="sections()"
+                    [palette]="palette()"
+                    [sideA]="d.entrants[0]!.id"
+                    [live]="!!v.game?.live"
+                    [title]="v.game?.live ? 'feed.title' : 'feed.titleDone'"
+                    [thoughts]="fewBots()"
+                    [seekable]="seekable()"
+                    (pick)="seekMap($event.sec, sectionRun($event.section))"
+                  />
+                }
+              }
+              @if (!ffa()) {
+                @if (bets()?.state === 'open') {
+                  <app-bet-panel
+                    [style.order]="ord('bets')"
+                    [tournament]="t"
+                    [matchId]="d.matchId"
+                  />
+                } @else if (bets(); as b) {
+                  <section class="card" [style.order]="ord('bets')">
+                    <div class="lc-head">
+                      <h2>{{ 'bets.title' | t }}</h2>
+                      <span class="muted small">{{
+                        (b.state === 'settled' ? 'match.betsSettled' : 'match.betsClosed') | t
+                      }}</span>
+                    </div>
+                    @if (b.bettors) {
+                      <app-bet-columns [match]="b" [names]="names()" />
+                    } @else {
+                      <p class="muted small">{{ 'bets.noBets' | t }}</p>
+                    }
+                  </section>
+                }
+              }
+              @if (connect(); as c) {
+                <!-- decision 365: the server that plays this match (extra servers too) -->
+                <na-connect-box
+                  class="card"
+                  [style.order]="ord('connect')"
+                  [address]="c.address"
+                  [server]="c.server"
+                />
+              }
+              @if (pathMode(); as pm) {
+                <na-match-path
+                  [style.order]="ord('path')"
+                  [tournament]="t"
+                  [matchId]="d.matchId"
+                  [mode]="pm"
+                />
+              }
+            </aside>
+          </div>
+        </div>
+        @if (mode() !== 'pre' && !ffa()) {
+          <na-live-bar
+            [target]="boardEl()"
+            [matchId]="d.matchId"
+            [sides]="barSides()"
+            [race]="race()"
+            [live]="mode() === 'live'"
+            [clock]="mode() === 'live' ? clock() : null"
+          />
         }
       }
     }
-
-    <!-- Momentum, damage and items, feed: below the live board, after the statistics later. -->
-    <ng-template #extras let-v let-d="d">
-      @if (!ffa() && chart(); as c) {
-        <div class="grid2" [class.one]="!totals() && !raceCompare()">
-          <div class="card">
-            <div class="lc-head">
-              <h3>{{ c.title | t }}</h3>
-              <span class="muted small">{{ c.hint }}</span>
-            </div>
-            <app-momentum-chart
-              [samples]="c.samples"
-              [race]="c.race"
-              [duration]="c.duration"
-              [now]="c.now"
-              [label]="c.title | t"
-              [seekable]="seekable()"
-              (pick)="seekMap($event)"
-            />
-          </div>
-          @if (totals(); as tt) {
-            <div class="card">
-              <div class="lc-head">
-                <h3>{{ 'live.dmgItems' | t }}</h3>
-              </div>
-              <app-damage-items [a]="tt.a" [b]="tt.b" />
-            </div>
-          } @else if (raceCompare(); as rc) {
-            <div class="card">
-              <div class="lc-head">
-                <h3>{{ 'live.compare' | t: { t: rc.at } }}</h3>
-              </div>
-              <app-damage-items [rows]="rc.rows" />
-              <p class="muted small">{{ 'live.compareHint' | t }}</p>
-            </div>
-          }
-        </div>
-      }
-      @if (sections().length) {
-        <app-kill-feed
-          [sections]="sections()"
-          [palette]="palette()"
-          [sideA]="d.entrants[0]!.id"
-          [live]="!!v.game?.live"
-          [title]="v.game?.live ? 'feed.title' : 'feed.titleDone'"
-          [thoughts]="fewBots()"
-          [seekable]="seekable()"
-          (pick)="seekMap($event.sec, sectionRun($event.section))"
-        />
-      }
-    </ng-template>
   `,
   styles: `
-    .join {
-      margin: 12px 0;
+    .mc-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      margin: 4px 0 14px;
+    }
+    .kick {
+      flex: 1 1 auto;
+      font: 700 var(--fs-xs) var(--font-display);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+    }
+    .dt .kick {
+      color: var(--udt);
+    }
+    .chall .kick {
+      color: var(--chall);
+    }
+    .kick .sep {
+      color: var(--muted);
+      margin: 0 2px;
+    }
+    .srv {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-2);
+    }
+    .srv::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--live);
+    }
+    .outcome {
+      margin: -6px 0 14px;
+    }
+    .mc-flow {
+      container-type: inline-size;
+    }
+    .mc-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 16px;
+      align-items: start;
+    }
+    .mc-main,
+    .mc-rail {
+      display: grid;
+      gap: 16px;
+      min-width: 0;
+      container-type: inline-size;
+    }
+    .mc-rail {
+      position: sticky;
+      top: 76px;
+    }
+    .mc-main > *,
+    .mc-rail > * {
+      margin: 0;
+      min-width: 0;
+    }
+    h2 {
+      margin: 0;
+    }
+    .lc-head {
+      margin-bottom: 10px;
     }
     .lmap-ph {
       min-height: 240px;
     }
-    .mhead {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin: 8px 0 0.35rem;
-    }
-    h1 {
-      display: flex;
-      align-items: center;
+    .stats {
+      display: grid;
       gap: 10px;
-      flex-wrap: wrap;
+    }
+    .stats .lc-head {
       margin: 0;
     }
-    .pill {
-      font-family: var(--font);
-      font-style: normal;
-      font-size: var(--fs-xs);
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      height: 22px;
-      display: inline-flex;
-      align-items: center;
-      padding: 0 10px;
-      border-radius: var(--radius-pill);
-      border: 1px solid var(--line);
-      color: var(--text-2);
+    .players,
+    .runs > .card {
+      margin: 0;
+      box-shadow: inset 0 3px 0 var(--side-a);
     }
-    .pill.live {
-      color: var(--live);
-      border-color: color-mix(in srgb, var(--live) 40%, transparent);
-      background: color-mix(in srgb, var(--live) 10%, transparent);
+    .players.b,
+    .runs > .card.b {
+      box-shadow: inset 0 3px 0 var(--side-b);
     }
-    .pill.done {
-      color: var(--text);
-    }
-    .versus {
+    .runs {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 10px;
-    }
-    .versus > .card {
-      --side: var(--side-a);
-      min-width: 0;
-      margin-bottom: 0;
-      padding: 20px 22px;
-      box-shadow: inset 0 4px 0 var(--side-a);
-      background:
-        linear-gradient(180deg, color-mix(in srgb, var(--side-a) 8%, transparent), transparent 70%),
-        var(--panel);
-    }
-    .versus > .card.b {
-      --side: var(--side-b);
-      box-shadow: inset 0 4px 0 var(--side-b);
-      background:
-        linear-gradient(180deg, color-mix(in srgb, var(--side-b) 8%, transparent), transparent 70%),
-        var(--panel);
-    }
-    .side.won {
-      border-color: color-mix(in srgb, var(--live) 55%, transparent);
-    }
-    .side .spread {
-      flex-wrap: nowrap;
-    }
-    .side h2 {
-      margin: 0;
-      font-size: var(--fs-3xl);
-      font-weight: 800;
-      font-style: italic;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .side.won h2 {
-      color: var(--live);
-    }
-    .score {
-      font-family: var(--font-display);
-      font-size: var(--fs-6xl);
-      line-height: 1;
-      font-weight: 800;
-      color: var(--side-a);
-    }
-    .b .score {
-      color: var(--side-b);
-    }
-    .who {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px 8px;
-      margin-top: 6px;
-    }
-    .badge {
-      font-size: var(--fs-2xs);
-      padding: 0 5px;
-      margin-left: 4px;
-      height: 17px;
-    }
-    .badge.mvp {
-      color: var(--hot-text);
-      border-color: color-mix(in srgb, var(--hot) 50%, transparent);
-      background: color-mix(in srgb, var(--hot) 10%, transparent);
-    }
-    .meta {
-      margin: 0 0 10px;
-    }
-    .live,
-    .fb {
-      color: var(--live);
-    }
-    .live-dot {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--live);
-      margin-left: 6px;
     }
     .run {
       display: flex;
@@ -535,97 +570,81 @@ const SUM_KEYS = [
     .lost {
       color: var(--danger);
     }
-    .livescore {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-      gap: 16px;
-      margin: 4px 0 10px;
-      padding: 12px 20px;
-      background:
-        linear-gradient(
-          90deg,
-          color-mix(in srgb, var(--side-a) 10%, transparent),
-          transparent 35%,
-          transparent 65%,
-          color-mix(in srgb, var(--side-b) 10%, transparent)
-        ),
-        var(--panel);
-    }
-    .livescore .nm {
-      font-family: var(--font-display);
-      font-weight: 800;
-      font-style: italic;
-      text-transform: uppercase;
-      font-size: var(--fs-2xl);
-      color: var(--side-a);
-    }
-    .livescore .nm:last-child {
-      text-align: right;
-      color: var(--side-b);
-    }
-    .livescore .mid {
-      display: grid;
-      justify-items: center;
-    }
     .grid2 {
       display: grid;
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-      gap: 10px;
+      gap: 16px;
+    }
+    .grid2 > .card {
+      margin: 0;
     }
     .grid2.one {
       grid-template-columns: minmax(0, 1fr);
     }
-    .sh {
-      margin: 6px 0 8px;
+    .lineups {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 10px;
     }
-    @media (max-width: 760px) {
-      .grid2,
-      .versus.stats {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .versus.stats > .card {
-        padding: 16px;
-      }
-      .livescore {
-        gap: 8px;
-        padding: 10px 12px;
-      }
-      .livescore .nm {
-        font-size: var(--fs-base);
-      }
-      .livescore .sc {
-        font-size: var(--fs-4xl);
-      }
+    .lineups ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 6px;
     }
-    .livescore .sc {
-      font-family: var(--font-display);
-      font-weight: 800;
-      font-size: var(--fs-6xl);
-      line-height: 1;
+    .lineups li:not(.kpi) {
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--panel-2);
+      box-shadow: inset 3px 0 0 var(--side-a);
     }
-    .livescore i {
-      color: var(--muted);
-      font-style: normal;
-      padding: 0 8px;
+    .lineups .b li:not(.kpi) {
+      box-shadow: inset 3px 0 0 var(--side-b);
     }
-    .sa {
-      color: var(--side-a);
+    .pool {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
     }
-    .sb {
-      color: var(--side-b);
-    }
-    .bets-title {
-      margin-top: 24px;
+    .pool span {
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--line);
+      font-size: var(--fs-sm);
+      color: var(--text-2);
     }
     .delay {
       font-size: var(--fs-xs);
       color: var(--neuro-text);
       border: 1px solid color-mix(in srgb, var(--neuro) 40%, transparent);
-      background: color-mix(in srgb, var(--neuro) 8%, transparent);
       border-radius: var(--radius-pill);
       padding: 1px 10px;
-      margin-left: 6px;
+    }
+    @container (max-width: 560px) {
+      .grid2,
+      .runs,
+      .lineups {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 1000px) {
+      .mc-flow {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .mc-grid,
+      .mc-main,
+      .mc-rail {
+        display: contents;
+        container-type: normal;
+      }
+      .grid2 {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
   `,
 })
@@ -674,14 +693,334 @@ export class MatchPage {
     return d.status === 'ready' ? 'ready' : 'waiting';
   });
 
-  /** Tabs: the whole series (more than one game) and every game. */
-  protected readonly tabOptions = computed<Choice[]>(() =>
-    this.views().map((v) =>
-      v.game
-        ? { value: v.key, label: 'match.game', params: { n: v.game.game }, live: !!v.game.live }
-        : { value: v.key, label: 'match.total' },
-    ),
+  /** The numbers about both sides (decision 424): rating, form, season, head to head. */
+  protected readonly preview = signal<MatchPreview | null>(null);
+  private previewKey = '';
+  protected readonly guides = inject(Guides);
+  private readonly board = viewChild('board', { read: ElementRef<HTMLElement> });
+  protected readonly boardEl = computed(() => this.board()?.nativeElement ?? null);
+
+  /** pre: no game yet; live: the game (run) shown is on; done: a finished game or the series. */
+  protected readonly mode = computed<'pre' | 'live' | 'done'>(() => {
+    const d = this.d();
+    const v = this.current();
+    const played = d?.games.some((g) => g.live || g.winnerId || g.players.length || g.runs?.length);
+    if (!v || !played) return 'pre';
+    return v.game?.live ? 'live' : 'done';
+  });
+  /** The colour of the kicker: Dream Team violet, challenges orange (decision 337). */
+  protected readonly world = computed(() =>
+    this.t()?.challenge ? 'chall' : this.udt() ? 'dt' : '',
   );
+  /** After the tournament's name: bracket side, round or stage, best of (decision 424). */
+  protected readonly kicker = computed<string[]>(() => {
+    const t = this.t();
+    const d = this.d();
+    const b = t?.projection?.bracket;
+    if (!t || !d) return [];
+    const out: string[] = [];
+    if (b) {
+      const side = sideLabel(b, d.matchId);
+      if (side) out.push(this.i18n.t(side));
+      const r = roundLabel(b, d.matchId);
+      if (r) out.push(this.i18n.t(r.key, r.params));
+    }
+    out.push(d.bestOf > 1 ? `Bo${d.bestOf}` : d.matchId);
+    return out;
+  });
+  protected readonly badgeClass = computed(
+    () => ({ live: 'running', done: 'finished', ready: 'seeded', waiting: '' })[this.state()] ?? '',
+  );
+  protected readonly serverName = computed(() => this.connect()?.server ?? null);
+  protected readonly heading = computed(() => {
+    const d = this.d();
+    if (!d) return '';
+    if (this.ffa()) return this.t()?.name ?? d.matchId;
+    return d.entrants.map((e) => e.name).join(' – ') || d.matchId;
+  });
+
+  /** The middle of the scoreboard: start, live score with clock, or the result. */
+  protected readonly middle = computed<BoardMiddle>(() => {
+    const d = this.d()!;
+    const mode = this.mode();
+    const [a, b] = [d.entrants[0]?.id ?? '', d.entrants[1]?.id ?? ''];
+    const series = d.bestOf > 1 || this.race();
+    const wins = [d.wins[a] ?? 0, d.wins[b] ?? 0] as const;
+    const over = series ? this.i18n.t('match.seriesScore', { a: wins[0], b: wins[1] }) : undefined;
+    if (mode === 'pre') {
+      const t = this.t();
+      const notYet = t && ['draft', 'registration', 'seeded', 'checkIn'].includes(t.phase);
+      const big =
+        notYet && t.scheduledAt
+          ? this.i18n.when(t.scheduledAt, 'time')
+          : this.i18n.t(d.status === 'ready' ? 'match.state.ready' : 'match.state.waiting');
+      const map = d.games.at(-1)?.map;
+      const under = [
+        notYet && t.scheduledAt ? this.i18n.when(t.scheduledAt, 'dayLong') : '',
+        map ? this.i18n.t('match.mapChosen', { map }) : '',
+        d.bestOf > 1 ? this.i18n.t('match.bestOf', { n: d.bestOf }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return { mode, score: null, big, ...(under ? { under } : {}) };
+    }
+    const g = this.current()?.game;
+    if (mode === 'live') {
+      const ls = this.liveScore();
+      const r = this.liveRace();
+      if (this.race())
+        return {
+          mode,
+          score: wins,
+          over: this.i18n.t('match.runsWon'),
+          clock: r ? raceTime(r.timeMs, false) : null,
+          under: r
+            ? this.i18n.t('live.runOf', { n: r.run, team: this.names()[r.runner] ?? '?' })
+            : '',
+        };
+      return {
+        mode,
+        score: ls ?? [g?.scores?.[a] ?? 0, g?.scores?.[b] ?? 0],
+        ...(over ? { over } : {}),
+        clock: this.clock(),
+        under: [d.bestOf > 1 || !g?.map ? '' : g.map, this.limits()].filter(Boolean).join(' · '),
+      };
+    }
+    // Decided (or between the games of a series): a game's score, else the series.
+    if (g && !series && g.scores)
+      return {
+        mode,
+        score: [g.scores[a] ?? 0, g.scores[b] ?? 0],
+        over: this.i18n.t(d.status === 'completed' ? 'match.final' : 'match.game', { n: g.game }),
+        under: [
+          g.map,
+          g.endReason ? this.i18n.t(`match.end.${g.endReason}`) : '',
+          g.durationSec ? playTime(g.durationSec) : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    return {
+      mode,
+      score: wins,
+      over: this.i18n.t(this.race() ? 'match.runsWon' : 'match.series'),
+      under:
+        d.status === 'completed'
+          ? this.i18n.t('match.afterGames', { n: d.games.length })
+          : this.i18n.t(`match.state.${this.state()}`),
+    };
+  });
+
+  /** A tile per game of a series (decision 424): map and score, the open games of a best of. */
+  protected readonly boardTabs = computed<Choice[]>(() => {
+    const d = this.d();
+    if (!d) return [];
+    const [a, b] = [d.entrants[0]?.id ?? '', d.entrants[1]?.id ?? ''];
+    const out: Choice[] = this.views().map((v) => {
+      const g = v.game;
+      if (!g)
+        return {
+          value: v.key,
+          label: 'match.total',
+          sub: `${d.wins[a] ?? 0} : ${d.wins[b] ?? 0}`,
+        };
+      const live = g.live ? this.liveScore() : null;
+      const sc = live ?? (g.scores && !this.race() ? [g.scores[a] ?? 0, g.scores[b] ?? 0] : null);
+      return {
+        value: v.key,
+        label: 'match.game',
+        params: { n: g.game },
+        live: !!g.live,
+        sub: [g.map ?? '', sc ? `${sc[0]} : ${sc[1]}` : ''].filter(Boolean).join(' · '),
+      };
+    });
+    if (d.status !== 'completed' && d.bestOf > 1 && !this.race())
+      for (let n = d.games.length + 1; n <= d.bestOf; n++)
+        out.push({
+          value: `g${n}`,
+          label: 'match.game',
+          params: { n },
+          sub: this.i18n.t('match.open'),
+          disabled: true,
+        });
+    return out;
+  });
+
+  /** Before the match: both sides compared (decision 424). */
+  protected readonly duelRows = computed<CompareRow[]>(() => {
+    const d = this.d();
+    const p = this.preview();
+    if (!d || !p || d.entrants.length < 2) return [];
+    const [x, y] = d.entrants.map((e) => p.sides.find((s) => s.entrantId === e.id));
+    if (!x || !y) return [];
+    const rows: CompareRow[] = [];
+    const num = (n: number | null, digits = 1) =>
+      n === null ? '–' : n.toLocaleString(this.i18n.locale(), { maximumFractionDigits: digits });
+    const pct = (won: number, all: number) => (all ? Math.round((won / all) * 100) : null);
+    if (x.team || y.team) {
+      if (x.team?.value || y.team?.value)
+        rows.push({
+          label: 'match.cmp.value',
+          a: num(x.team?.value ?? null, 0),
+          b: num(y.team?.value ?? null, 0),
+          va: x.team?.value ?? 0,
+          vb: y.team?.value ?? 0,
+        });
+      if (x.team?.cups || y.team?.cups)
+        rows.push({
+          label: 'match.cmp.cupPoints',
+          a: x.team?.cups?.points ?? 0,
+          b: y.team?.cups?.points ?? 0,
+        });
+    } else if (x.rating !== null || y.rating !== null)
+      rows.push({
+        label: 'match.rating',
+        a: x.rating ?? '–',
+        b: y.rating ?? '–',
+        va: x.rating ?? 0,
+        vb: y.rating ?? 0,
+      });
+    const wa = pct(x.matchesWon, x.matches);
+    const wb = pct(y.matchesWon, y.matches);
+    if (x.matches || y.matches)
+      rows.push({
+        label: 'match.cmp.winRate',
+        a: wa === null ? '–' : `${wa} %`,
+        b: wb === null ? '–' : `${wb} %`,
+        va: wa ?? 0,
+        vb: wb ?? 0,
+      });
+    if (x.fragsPerGame !== null || y.fragsPerGame !== null)
+      rows.push({
+        label: 'match.cmp.frags',
+        a: num(x.fragsPerGame),
+        b: num(y.fragsPerGame),
+        va: x.fragsPerGame ?? 0,
+        vb: y.fragsPerGame ?? 0,
+      });
+    if (x.kd !== null || y.kd !== null)
+      rows.push({
+        label: 'match.cmp.kd',
+        a: num(x.kd, 2),
+        b: num(y.kd, 2),
+        va: x.kd ?? 0,
+        vb: y.kd ?? 0,
+      });
+    if (x.headshotsPerGame !== null || y.headshotsPerGame !== null)
+      rows.push({
+        label: 'match.cmp.headshots',
+        a: num(x.headshotsPerGame),
+        b: num(y.headshotsPerGame),
+        va: x.headshotsPerGame ?? 0,
+        vb: y.headshotsPerGame ?? 0,
+      });
+    const h = p.h2h;
+    if (h?.matches)
+      rows.push({
+        label: 'match.cmp.h2h',
+        a: h.wins[d.entrants[0]!.id] ?? 0,
+        b: h.wins[d.entrants[1]!.id] ?? 0,
+      });
+    if (!rows.length && x.skill !== undefined && y.skill !== undefined)
+      rows.push({
+        label: 'match.cmp.skill',
+        a: SKILL_NAMES[x.skill] ?? x.skill,
+        b: SKILL_NAMES[y.skill] ?? y.skill,
+        va: x.skill + 1,
+        vb: y.skill + 1,
+      });
+    return rows;
+  });
+  /** Dream Team before the match: the bots of both sides. */
+  protected readonly lineups = computed(() =>
+    (this.d()?.entrants ?? [])
+      .filter((e) => e.bots.length)
+      .map((e) => ({ id: e.id, name: e.name, bots: e.bots })),
+  );
+  protected readonly mapPool = computed(
+    () => ((this.t()?.settings.game.rules ?? {}) as { mapPool?: string[] }).mapPool ?? [],
+  );
+  /** After a game: the players and feed of what the tab shows (one game or the series). */
+  protected readonly factPlayers = computed(() =>
+    (this.current()?.players ?? []).filter((p) => p.kills + p.deaths > 0),
+  );
+  protected readonly factFeed = computed(() => {
+    const g = this.current()?.game;
+    const reps = g ? this.gameReplays(g.game) : this.replays();
+    return reps.flatMap((r) => r.feed);
+  });
+  /** Both sides compared: live damage and items, afterwards frags and headshots too. */
+  protected readonly compareRows = computed<CompareRow[]>(() => {
+    const tt = this.totals();
+    const d = this.d();
+    if (!tt || !d) return [];
+    const rows: CompareRow[] = [];
+    const v = this.current();
+    if (v && !v.game?.live && v.players.length) {
+      const sum = (id: string, f: (p: MatchPlayerView) => number) =>
+        v.players.filter((p) => p.entrantId === id).reduce((n, p) => n + f(p), 0);
+      const [a, b] = [d.entrants[0]!.id, d.entrants[1]!.id];
+      const frags = (p: MatchPlayerView) => p.kills - p.suicides - p.teamKills;
+      rows.push({ label: 'match.cmp.fragsTotal', a: sum(a, frags), b: sum(b, frags) });
+      rows.push({
+        label: 'match.cmp.hsTotal',
+        a: sum(a, (p) => p.headshots),
+        b: sum(b, (p) => p.headshots),
+      });
+    }
+    rows.push(
+      { label: 'live.damage', a: tt.a.damage, b: tt.b.damage },
+      { label: 'live.item.amp', a: tt.a.items.amp, b: tt.b.items.amp },
+      { label: 'live.item.belt', a: tt.a.items.belt, b: tt.b.items.belt },
+      { label: 'live.item.armor', a: tt.a.items.armor, b: tt.b.items.armor },
+      { label: 'live.item.keg', a: tt.a.items.keg, b: tt.b.items.keg },
+    );
+    return rows;
+  });
+  /** Bracket path (decision 424): before the match where open places come from, afterwards what is next. */
+  protected readonly pathMode = computed<'from' | 'next' | null>(() => {
+    const t = this.t();
+    const d = this.d();
+    const b = t?.projection?.bracket;
+    if (!b || !d || this.ffa() || b.definition.format === 'fixtures') return null;
+    if (d.status === 'completed') return 'next';
+    if (this.mode() === 'pre' && b.byId[d.matchId]?.sources.some((s) => s.kind !== 'slot'))
+      return 'from';
+    return null;
+  });
+  /** The slim bar under the header (na-live-bar) once the scoreboard scrolled away. */
+  protected readonly barSides = computed<MiniSide[]>(() => {
+    const m = this.middle();
+    const d = this.d();
+    if (!d || !m.score) return [];
+    return d.entrants
+      .slice(0, 2)
+      .map((e, i) => ({ id: e.id, name: e.name, score: String(m.score![i]) }));
+  });
+
+  /**
+   * Order of the blocks (decision 424): within the stage column and the side rail on wide
+   * screens, and of the one column on phones (where both columns dissolve into one).
+   */
+  protected ord(key: string): number {
+    const order: Record<string, Record<string, number>> = {
+      pre: { duel: 2, bets: 3, maps: 4, path: 5, connect: 6 },
+      live: { map: 2, players: 3, feed: 4, chart: 5, stats: 6, traits: 7, bets: 8, connect: 9 },
+      done: {
+        facts: 1,
+        map: 2,
+        stats: 3,
+        chart: 4,
+        feed: 5,
+        traits: 6,
+        bets: 7,
+        path: 8,
+        connect: 9,
+      },
+    };
+    return order[this.mode()]?.[key] ?? 10;
+  }
+
   protected readonly views = computed<View[]>(() => {
     const d = this.d();
     if (!d || !d.games.length) return [];
@@ -1028,22 +1367,22 @@ export class MatchPage {
         title: this.i18n.t('feed.whole'),
         sub: this.i18n.t('feed.count', { n: rep.feed.length }),
         entries: rep.feed,
-        open: false,
+        open: true,
       },
     ];
   });
 
   constructor() {
-    effect(() =>
-      this.title.set(this.d() ? `${this.d()!.matchId} · ${this.t()?.name ?? ''}` : null),
-    );
+    effect(() => this.title.set(this.d() ? `${this.heading()} · ${this.t()?.name ?? ''}` : null));
     inject(DestroyRef).onDestroy(() => this.title.set(null));
     effect(() => {
       const id = this.id();
       const m = this.matchId();
       void this.load(id, m, true);
       this.feed.set([]);
+      this.previewKey = '';
       untracked(() => {
+        this.preview.set(null);
         this.replays.set([]);
         this.snapshot.set(null);
       });
@@ -1130,6 +1469,15 @@ export class MatchPage {
         );
       }
       this.bets.set(b?.matches.find((m) => m.matchId === matchId) ?? null);
+      // Numbers about the sides (decision 424): again when a place is filled or the match ends.
+      const pk = `${id}/${matchId}/${d.entrants.map((e) => e.id).join(',')}/${d.status}`;
+      if (pk !== this.previewKey && !d.field?.length) {
+        this.previewKey = pk;
+        void this.api.matchPreview(id, matchId).then(
+          (p) => this.preview.set(p),
+          () => undefined,
+        );
+      }
       if (first) {
         // Decided series: the total; else the game being played (or the last one).
         const live = d.games.find((g) => g.live);
@@ -1149,10 +1497,6 @@ export class MatchPage {
     } catch {
       // the toast shows the error
     }
-  }
-
-  protected time(sec: number): string {
-    return playTime(sec);
   }
 
   protected runsOf(v: View, entrantId: string): MatchRunView[] {
