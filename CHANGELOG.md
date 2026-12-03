@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- League: every club says who runs it - you, the manager by name, AI manager or placeholder (the league's own teams, before: AI); a legend Who plays below the table and a section in the league guide; AI means AI managers only on every page (statistics, match board, teams, cups, challenges, brawl, trades, settings); `managerName` per club and `rules.joinUntil` in `GET /udt/league` (decision 438).
 - Tournament page: once drawn the connect command is in the fold below the bracket and For you is one row; the sign-up of tournaments and team tournaments in the pattern of the Dream Team sign-up; the round instead of the match id in the betting records (`round` in `GET /bets/records`); names in the live list of an evening wrap (decision 437).
 - Tournament page: the matches being played as the tiles of the start page, a slim For you strip (check-in, your match, the connect command, out, your league game), the check-in as one card with who is on the server, league games and challenges as a slim page with the match tile, the lineups as bot faces and the bet card; `playing`, `myMatch` and `checkIn` in the tournament detail (decision 436).
 - Tournament page: the Dream Team sign-up as a compact card with the standing, the bots as faces and one next step; the entrants as rows with team tags and the line of those next in line (decision 435).

@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 438,
+    date: '2026-12-03',
+    en: {
+      title: 'League: who runs which club',
+      items: [
+        'The league table no longer says "AI manager" and "AI" side by side. Every club now carries one mark: You, the manager\'s name, "AI manager" - or "Placeholder".',
+        'A placeholder is a team the league itself puts in so that every tier is full (they were marked "AI"). It is as strong as the average manager of its tier and plays in the league only. If someone founds a team early enough in the season, that team takes the place of the weakest placeholder in the lowest tier, with its points and fixtures.',
+        'An AI manager plays Dream Team like you do: market, packs, cups, challenges. "AI" now means AI managers on every page - statistics, match page, teams, cups and challenges used the short "AI" for them too.',
+        'Below the table "Who plays" explains the three marks; the league guide has the same section.',
+      ],
+    },
+    de: {
+      title: 'Liga: Wer welches Team führt',
+      items: [
+        'In der Liga-Tabelle stehen nicht mehr „KI-Manager“ und „KI“ nebeneinander. Jedes Team trägt jetzt eine Marke: Du, den Namen des Managers, „KI-Manager“ – oder „Platzhalter“.',
+        'Ein Platzhalter ist ein Team, das die Liga selbst stellt, damit jede Liga voll ist (bisher mit „KI“ markiert). Es ist so stark wie der Schnitt der Manager seiner Liga und spielt nur in der Liga. Gründet jemand früh genug in der Season ein Team, bekommt es in der untersten Liga den Platz des schwächsten Platzhalters, mit dessen Punkten und Spielplan.',
+        'Ein KI-Manager spielt Dream Team wie du: Markt, Packs, Cups, Challenges. „KI“ meint jetzt überall KI-Manager – Statistik, Matchseite, Teams, Cups und Challenges hatten für sie ebenfalls das kurze „KI“.',
+        'Unter der Tabelle erklärt „Wer spielt“ die drei Marken; der Liga-Guide hat denselben Abschnitt.',
+      ],
+    },
+  },
+  {
     id: 437,
     date: '2026-12-03',
     en: {
