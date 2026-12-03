@@ -2807,7 +2807,16 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
       today,
       now: new Date(now).toISOString(),
       run: { ...runView(run), plan, matchdays: matchdaysOf(run.size) },
-      myClub: mine ? { ...club(mine.id), tier: members.get(mine.id)?.tier ?? null } : null,
+      myClub: mine
+        ? {
+            ...club(mine.id),
+            tier: members.get(mine.id)?.tier ?? null,
+            // The bots in the deathmatch lineup the league plays with (decision 439).
+            ...(season === nowSeason
+              ? { lineup: this.udt.roster(user.id, season).filter((r) => r.dmSlot !== null).length }
+              : {}),
+          }
+        : null,
       tables,
       matchdays: currentMatchdays,
       conference: onDay.map(game),
@@ -2839,6 +2848,8 @@ export class UdtLeagueService implements OnModuleInit, OnModuleDestroy {
         tierMult: cfg.tierMult,
         /** A team founded until this matchday takes a placeholder's place (0: never). */
         joinUntil: cfg.joinUntil,
+        /** The factor of the table money now (the reward index), as Monday pays it. */
+        rewardIndex: rewardIndex(this.udt.index(season)),
       },
       final:
         run.status === 'done'

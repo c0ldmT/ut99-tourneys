@@ -669,7 +669,7 @@ export class PlanService {
           kind: 'league',
           title: l.kind,
           ref: null,
-          link: l.state === 'projected' ? '/udt/league' : '/udt/league/day',
+          link: l.state === 'projected' ? '/udt/league' : '/udt/league/games',
           meta: {
             leagueKind: l.kind,
             games: l.games,

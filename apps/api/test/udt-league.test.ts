@@ -366,6 +366,9 @@ describe('Dream Team league', () => {
     expect(named.filter((r) => r.managerName)).toHaveLength(2);
     expect(named.every((r) => !r.managerName || (r.manager && !r.ai))).toBe(true);
     expect(v.rules.joinUntil).toBeGreaterThanOrEqual(0);
+    // The viewer's lineup and the factor of the table money (decision 439).
+    expect(v.myClub.lineup).toBeGreaterThanOrEqual(0);
+    expect(v.rules.rewardIndex).toBeGreaterThan(0);
     const humans = new Set(rows.filter((r) => r.manager && !r.ai).map((r) => r.club));
     const fixtures = db.select().from(leagueFixtures).all();
     for (const f of fixtures.filter((x) => x.kind === 'league')) {

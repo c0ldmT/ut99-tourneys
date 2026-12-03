@@ -277,7 +277,7 @@ export class CalendarService {
               ? null
               : l.state === 'projected'
                 ? '/udt/league'
-                : '/udt/league/day',
+                : '/udt/league/games',
           meta: {
             season: l.season,
             matchdays: l.matchdays,
