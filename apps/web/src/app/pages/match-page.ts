@@ -42,7 +42,7 @@ import { type BoardMiddle, MatchBoard } from '../components/match-board';
 import { MatchFacts } from '../components/match-facts';
 import { MatchPath } from '../components/match-path';
 import { Guide, Guides } from '../components/guide';
-import { roundLabel, sideLabel } from '../core/match-path';
+import { matchLabel, sideLabel } from '../core/match-path';
 import { PlayerStats, type StatRow } from '../components/player-stats';
 import type {
   BetMatchView,
@@ -725,10 +725,11 @@ export class MatchPage {
     if (b) {
       const side = sideLabel(b, d.matchId);
       if (side) out.push(this.i18n.t(side));
-      const r = roundLabel(b, d.matchId);
-      if (r) out.push(this.i18n.t(r.key, r.params));
+      // The round, numbered where it has several matches - no technical id (decision 432).
+      const name = matchLabel(b, d.matchId, (k, p) => this.i18n.t(k, p));
+      if (name) out.push(name);
     }
-    out.push(d.bestOf > 1 ? `Bo${d.bestOf}` : d.matchId);
+    if (d.bestOf > 1) out.push(`Bo${d.bestOf}`);
     return out;
   });
   protected readonly badgeClass = computed(

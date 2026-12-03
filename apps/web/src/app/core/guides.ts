@@ -195,6 +195,11 @@ export const GUIDES = {
         title: 'guide.tournament.mConnect',
         paras: [p('guide.tournament.mConnectd'), p('profile.tokenHint')],
       },
+      {
+        id: 'bracket',
+        title: 'guide.tournament.mBracket',
+        paras: [p('guide.tournament.mBracketd'), p('guide.tournament.mBracketPhone')],
+      },
       { id: 'match', title: 'guide.tournament.mMatch', paras: [p('guide.tournament.mMatchd')] },
       {
         id: 'bets',

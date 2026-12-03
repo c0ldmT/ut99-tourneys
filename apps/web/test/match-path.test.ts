@@ -43,8 +43,15 @@ describe('match path (decision 424)', () => {
   it('double elimination: sides, rounds and where the loser goes', () => {
     const b = computeBracket(def('double'), []);
     expect(sideLabel(b, 'W1-1')).toBe('bracket.winners');
-    expect(sideLabel(b, 'L1-1')).toBe('bracket.losers');
-    expect(roundLabel(b, 'L1-1')).toEqual({ key: 'match.round', params: { n: 1 } });
+    expect(sideLabel(b, 'L1-1')).toBeNull();
+    expect(roundLabel(b, 'L1-1')).toEqual({ key: 'match.stage.lbRound', params: { n: 1 } });
+    expect(roundLabel(b, 'L2-1')).toEqual({ key: 'match.stage.lbFinal' });
+    expect(roundLabel(b, 'W1-1')).toEqual({ key: 'match.stage.semifinal' });
+    expect(roundLabel(b, 'W2-1')).toEqual({ key: 'match.stage.wbFinal' });
+    expect(sideLabel(b, 'W2-1')).toBeNull();
+    const big = computeBracket({ ...def('double'), size: 8, slots: 'abcdefgh'.split('') }, []);
+    expect(roundLabel(big, 'W1-1')).toEqual({ key: 'match.stage.quarterfinal' });
+    expect(roundLabel(big, 'L2-1')).toEqual({ key: 'match.stage.lbRound', params: { n: 2 } });
     const next = pathNext(b, 'W1-1');
     expect(next.winner?.id).toBe('W2-1');
     expect(next.loser?.id).toBe('L1-1');

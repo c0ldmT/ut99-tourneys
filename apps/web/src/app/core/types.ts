@@ -567,6 +567,8 @@ export interface RoundTag {
   round: number;
   stage: 'semifinal' | 'final' | 'lbFinal' | 'grandFinal' | 'grandFinalReset' | null;
   double: boolean;
+  /** Matches of the round on its side: it names the round (quarter final …, decision 432). */
+  of?: number;
 }
 
 /** The viewer's match in a tournament on now (decision 426). */

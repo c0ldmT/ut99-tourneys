@@ -1026,6 +1026,18 @@ const en = {
   'bracket.grandFinal': 'Grand final',
   'bracket.bracket': 'Bracket',
   'bracket.tbd': '–',
+  'bracket.winnersShort': 'Winners',
+  'bracket.losersShort': 'Losers',
+  'bracket.side': 'Side of the bracket',
+  'bracket.fromRound': 'Show from round',
+  'bracket.toMine': 'To my match',
+  'bracket.betsOpen': 'Bets open',
+  'bracket.played': 'played',
+  'bracket.open': 'open',
+  'bracket.nth': '{round} {n}',
+  'bracket.nthMatch': '{round}, match {n}',
+  'bracket.winnerOf': 'Winner of {match}',
+  'bracket.loserOf': 'Loser of {match}',
 
   'tp.bestOf': 'Bo{n}',
   'tp.gfBestOf': 'grand final Bo{n}',
@@ -1711,6 +1723,10 @@ const en = {
   'match.state.done': 'decided',
   'match.stage.semifinal': 'Semi final',
   'match.stage.final': 'Final',
+  'match.stage.wbFinal': 'Winners final',
+  'match.stage.quarterfinal': 'Quarter final',
+  'match.stage.round16': 'Round of 16',
+  'match.stage.lbRound': 'Losers round {n}',
   'match.stage.lbFinal': 'Losers final',
   'match.stage.grandFinal': 'Grand final',
   'match.stage.grandFinalReset': 'Grand final, decider',
@@ -4741,6 +4757,11 @@ const en = {
   'guide.tournament.mConnect': 'Connect and check-in',
   'guide.tournament.mConnectd':
     'Open the console in UT99 (~ key), paste the connect command and press Enter. On Linux the page also gives you a terminal command that starts UT and connects.',
+  'guide.tournament.mBracket': 'Reading the bracket',
+  'guide.tournament.mBracketd':
+    'Each column is a round, a line leads the winner to the next match. Winners are bold with their score in cyan, your own matches are marked. An open place says who takes it (“Winner of semi final 1”). In a double elimination the loser of a winners match plays on in the losers bracket; the winners of both sides meet in the grand final. A click on a match opens its page.',
+  'guide.tournament.mBracketPhone':
+    'On a phone a round fills the width and the next one shows at the edge: swipe sideways. The tabs choose the round the bracket starts with, “To my match” jumps to yours. With the mouse over a name its way through the tournament lights up.',
   'guide.tournament.mMatch': 'How a match runs',
   'guide.tournament.mMatchd':
     'Called → map vote (missing votes are drawn at random) → the map loads → ready check → countdown → game. A side with nobody on the server when the ready check times out forfeits. Bo3 and longer: the games follow one another on the same server.',
@@ -6060,6 +6081,18 @@ const de: Record<TKey, string> = {
   'bracket.grandFinal': 'Grand Final',
   'bracket.bracket': 'Turnierbaum',
   'bracket.tbd': '–',
+  'bracket.winnersShort': 'Winners',
+  'bracket.losersShort': 'Losers',
+  'bracket.side': 'Seite des Turnierbaums',
+  'bracket.fromRound': 'Ab Runde zeigen',
+  'bracket.toMine': 'Zu meinem Match',
+  'bracket.betsOpen': 'Wetten offen',
+  'bracket.played': 'gespielt',
+  'bracket.open': 'offen',
+  'bracket.nth': '{round} {n}',
+  'bracket.nthMatch': '{round}, Match {n}',
+  'bracket.winnerOf': 'Sieger {match}',
+  'bracket.loserOf': 'Verlierer {match}',
 
   'tp.bestOf': 'Bo{n}',
   'tp.gfBestOf': 'Grand Final Bo{n}',
@@ -6753,6 +6786,10 @@ const de: Record<TKey, string> = {
   'match.state.done': 'entschieden',
   'match.stage.semifinal': 'Halbfinale',
   'match.stage.final': 'Finale',
+  'match.stage.wbFinal': 'Winners-Finale',
+  'match.stage.quarterfinal': 'Viertelfinale',
+  'match.stage.round16': 'Achtelfinale',
+  'match.stage.lbRound': 'Losers-Runde {n}',
   'match.stage.lbFinal': 'Losers-Finale',
   'match.stage.grandFinal': 'Grand Final',
   'match.stage.grandFinalReset': 'Grand Final, Entscheidung',
@@ -9814,6 +9851,11 @@ const de: Record<TKey, string> = {
   'guide.tournament.mConnect': 'Verbinden und Check-in',
   'guide.tournament.mConnectd':
     'In UT99 die Konsole öffnen (Taste ~), den Connect-Befehl einfügen und Enter drücken. Unter Linux gibt dir die Seite zusätzlich einen Terminal-Befehl, der UT startet und verbindet.',
+  'guide.tournament.mBracket': 'Den Turnierbaum lesen',
+  'guide.tournament.mBracketd':
+    'Jede Spalte ist eine Runde, eine Linie führt den Sieger ins nächste Match. Sieger stehen fett mit ihrem Stand in Cyan, deine eigenen Matches sind markiert. Ein offener Platz sagt, wer ihn bekommt („Sieger Halbfinale 1“). In der Double Elimination spielt der Verlierer eines Winners-Matchs im Losers Bracket weiter; die Sieger beider Seiten treffen sich im Grand Final. Ein Klick auf ein Match öffnet seine Seite.',
+  'guide.tournament.mBracketPhone':
+    'Am Handy füllt eine Runde die Breite, die nächste schaut am Rand herein: seitlich wischen. Die Reiter wählen die Runde, ab der der Baum beginnt, „Zu meinem Match“ springt zu deinem. Mit der Maus über einem Namen leuchtet sein Weg durchs Turnier auf.',
   'guide.tournament.mMatch': 'So läuft ein Match',
   'guide.tournament.mMatchd':
     'Aufgerufen → Map-Abstimmung (fehlende Stimmen werden gelost) → die Map lädt → Bereitschaftscheck → Countdown → Spiel. Eine Seite, von der beim Ablauf des Bereitschaftschecks niemand auf dem Server ist, verliert kampflos. Bei Bo3 und länger folgen die Spiele auf demselben Server aufeinander.',

@@ -1,3 +1,4 @@
+import { roundName, roundSide } from './match-path';
 import type {
   CupBot,
   RoundTag,
@@ -93,14 +94,12 @@ export function beyond(at: string | null, nowMs: number, days = AHEAD_DAYS): boo
   return !!at && Date.parse(at) > nowMs + days * 86_400_000;
 }
 
-/** "Semi final", "Winners bracket", "Round 2" … of a match (none for fixtures). */
+/** "Winners bracket", "Quarter final" … of a match (none for fixtures), named as everywhere. */
 export function roundParts(round: RoundTag | null | undefined, tr: Tr): string[] {
   if (!round) return [];
-  const out: string[] = [];
-  if (round.double && round.side !== 'GF')
-    out.push(tr(round.side === 'W' ? 'bracket.winners' : 'bracket.losers'));
-  out.push(round.stage ? tr(`match.stage.${round.stage}`) : tr('match.round', { n: round.round }));
-  return out;
+  const side = roundSide(round);
+  const name = roundName(round);
+  return [...(side ? [tr(side)] : []), tr(name.key, name.params)];
 }
 
 /**

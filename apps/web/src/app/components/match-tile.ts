@@ -79,9 +79,12 @@ import type { NowMatch, TournamentSummary } from '../core/types';
           <span class="tag">{{ s }}</span>
         }
         <span class="mt-links">
-          <a class="mt-tl" [routerLink]="['/t', t().id]">{{
-            (bracket() ? 'list.toBracket' : 'list.toTournament') | t
-          }}</a>
+          <a
+            class="mt-tl"
+            [routerLink]="['/t', t().id]"
+            [queryParams]="bracket() ? { m: n.matchId } : null"
+            >{{ (bracket() ? 'list.toBracket' : 'list.toTournament') | t }}</a
+          >
           <!-- The match: its link covers the whole tile. -->
           <a class="mt-go" [routerLink]="['/t', t().id, 'm', n.matchId]"
             >{{ 'list.toMatch' | t }} →</a

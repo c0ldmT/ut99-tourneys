@@ -16,7 +16,7 @@ function sources(dir: string): string[] {
 }
 
 /** SVG drawings keep their own px sizes (they scale with the drawing, not the text). */
-const SVG_FILES = ['bracket/bracket-view.ts', 'components/rating-chart.ts'];
+const SVG_FILES = ['components/rating-chart.ts'];
 
 const styles = fs.readFileSync(path.join(SRC, 'styles.css'), 'utf8');
 const files = sources(path.join(SRC, 'app')).map((f) => ({

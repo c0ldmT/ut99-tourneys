@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { I18n, TPipe } from '../core/i18n';
-import { pathFrom, pathNext } from '../core/match-path';
+import { matchLabel, pathFrom, pathNext } from '../core/match-path';
 import type { MatchState, TournamentDetail } from '../core/types';
 
 interface Row {
@@ -31,7 +31,7 @@ interface Row {
           <a class="row" [routerLink]="['/t', tournament().id, 'm', r.matchId]">
             <span class="txt">
               <span class="top"
-                ><span class="mono id">{{ r.matchId }}</span> {{ r.key | t: r.params }}</span
+                ><span class="id">{{ label(r.matchId) }}</span> {{ r.key | t: r.params }}</span
               >
               @if (r.pair; as p) {
                 <span class="pair">
@@ -52,7 +52,8 @@ interface Row {
           </div>
         }
       }
-      <a class="row" [routerLink]="['/t', tournament().id]">
+      <!-- The bracket shows this match (decision 432). -->
+      <a class="row" [routerLink]="['/t', tournament().id]" [queryParams]="{ m: matchId() }">
         <span class="txt">{{ 'match.path.bracket' | t }}</span
         ><span aria-hidden="true">→</span>
       </a>
@@ -169,6 +170,12 @@ export class MatchPath {
       );
     return out;
   });
+
+  /** The match by its round (decision 432), not by its technical id. */
+  protected label(matchId: string): string {
+    const b = this.tournament().projection?.bracket;
+    return (b && matchLabel(b, matchId, (k, p) => this.i18n.t(k, p))) || matchId;
+  }
 
   private name(id: string | null | undefined): string {
     if (!id) return this.i18n.t('match.tbd');

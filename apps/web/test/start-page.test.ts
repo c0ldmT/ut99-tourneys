@@ -69,13 +69,19 @@ describe('the start page (decision 426)', () => {
     expect(beyond(null, NOW)).toBe(false);
   });
 
-  it('names a round by its stage, else its number, with the side in a double elimination', () => {
+  it('names a round like the bracket does (decision 432)', () => {
     expect(roundParts({ side: 'W', round: 2, stage: 'semifinal', double: false }, tr)).toEqual([
       'match.stage.semifinal',
     ]);
-    expect(roundParts({ side: 'L', round: 3, stage: null, double: true }, tr)).toEqual([
-      'bracket.losers',
-      'match.round(3)',
+    expect(roundParts({ side: 'W', round: 1, stage: null, double: true, of: 4 }, tr)).toEqual([
+      'bracket.winners',
+      'match.stage.quarterfinal',
+    ]);
+    expect(roundParts({ side: 'W', round: 3, stage: 'final', double: true, of: 1 }, tr)).toEqual([
+      'match.stage.wbFinal',
+    ]);
+    expect(roundParts({ side: 'L', round: 3, stage: null, double: true, of: 2 }, tr)).toEqual([
+      'match.stage.lbRound(3)',
     ]);
     expect(roundParts({ side: 'GF', round: 1, stage: 'grandFinal', double: true }, tr)).toEqual([
       'match.stage.grandFinal',

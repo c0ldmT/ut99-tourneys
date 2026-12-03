@@ -51,23 +51,100 @@ export function pathNext(b: BracketState, matchId: string): PathNext {
   return { winner, loser, loserPlace: loser ? null : place };
 }
 
+/** What names a round: its side, its number, its stage and how many matches it has. */
+export interface RoundRef {
+  side: 'W' | 'L' | 'GF';
+  round: number;
+  stage: MatchState['stage'];
+  /** Double elimination (single elimination has one side only). */
+  double: boolean;
+  /** Matches of the round on its side; unknown: the stage alone names it. */
+  of?: number;
+}
+
+/** A round's size where it is not given: the bracket names its last two rounds as stages. */
+function roundSize(r: RoundRef): number {
+  return r.of ?? (r.stage === 'final' ? 1 : r.stage === 'semifinal' ? 2 : 0);
+}
+
 /**
- * i18n key and parameters of a match's round: the stage (final, semi final, …) where the bracket
- * names one, else the round of its side. Fixtures (league games, challenges) have no round.
+ * i18n key and parameters of a round (decision 432): the winners' side by its size (final, semi
+ * final, quarter final, round of 16, else its number), the losers' side as "losers round n", the
+ * grand final and its decider. One function for the bracket, the match page and the start page.
  */
+export function roundName(r: RoundRef): { key: string; params?: Record<string, number> } {
+  if (r.side === 'GF') return { key: `match.stage.${r.stage ?? 'grandFinal'}` };
+  if (r.side === 'L')
+    return r.stage === 'lbFinal'
+      ? { key: 'match.stage.lbFinal' }
+      : { key: 'match.stage.lbRound', params: { n: r.round } };
+  switch (roundSize(r)) {
+    case 1:
+      return { key: r.double ? 'match.stage.wbFinal' : 'match.stage.final' };
+    case 2:
+      return { key: 'match.stage.semifinal' };
+    case 4:
+      return { key: 'match.stage.quarterfinal' };
+    case 8:
+      return { key: 'match.stage.round16' };
+    default:
+      return { key: 'match.round', params: { n: r.round } };
+  }
+}
+
+/**
+ * i18n key of the side, said apart only where the round's name does not carry it: the winners'
+ * rounds of a double elimination before its final.
+ */
+export function roundSide(r: RoundRef): string | null {
+  return r.double && r.side === 'W' && roundSize(r) !== 1 ? 'bracket.winners' : null;
+}
+
+/** The round of a match of a bracket (null: fixtures and free for alls have none). */
+export function roundRef(b: BracketState, matchId: string): RoundRef | null {
+  const m = b.byId[matchId];
+  const f = b.definition.format;
+  if (!m || f === 'fixtures' || f === 'ffa') return null;
+  return {
+    side: m.side,
+    round: m.round,
+    stage: m.stage,
+    double: f === 'double',
+    of: b.matches.filter((x) => x.side === m.side && x.round === m.round).length,
+  };
+}
+
+/** i18n key and parameters of a match's round. Fixtures (league games, challenges) have none. */
 export function roundLabel(
   b: BracketState,
   matchId: string,
 ): { key: string; params?: Record<string, number> } | null {
-  const m = b.byId[matchId];
-  if (!m || b.definition.format === 'fixtures' || b.definition.format === 'ffa') return null;
-  if (m.stage) return { key: `match.stage.${m.stage}` };
-  return { key: 'match.round', params: { n: m.round } };
+  const r = roundRef(b, matchId);
+  return r ? roundName(r) : null;
 }
 
-/** i18n key of a match's side in a double elimination (single elimination: none). */
-export function sideLabel(b: BracketState, matchId: string): string | null {
+/**
+ * A match by its round, numbered where the round has several: "Quarter final 2", "Losers round
+ * 1, match 2" (decision 432: players read rounds, the technical id is for organizers). Null for
+ * fixtures and free for alls.
+ */
+export function matchLabel(
+  b: BracketState,
+  matchId: string,
+  tr: (key: string, params?: Record<string, string | number>) => string,
+): string | null {
+  const r = roundRef(b, matchId);
   const m = b.byId[matchId];
-  if (!m || b.definition.format !== 'double') return null;
-  return m.side === 'W' ? 'bracket.winners' : m.side === 'L' ? 'bracket.losers' : null;
+  if (!r || !m) return null;
+  const name = roundName(r);
+  const round = tr(name.key, name.params);
+  if ((r.of ?? 1) < 2) return round;
+  // A round known by its number only gets the word "match" before the match's number.
+  return tr(name.params ? 'bracket.nthMatch' : 'bracket.nth', { round, n: m.index });
+}
+
+/** i18n key of a match's side where its round does not name it (see `roundSide`). */
+export function sideLabel(b: BracketState, matchId: string): string | null {
+  const r = roundRef(b, matchId);
+  return r ? roundSide(r) : null;
 }

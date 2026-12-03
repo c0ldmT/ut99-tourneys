@@ -692,201 +692,10 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       }
 
       @if (t.brawl ? null : t.projection?.bracket; as b) {
-        <div class="cols" [class.solo]="!sideActive()">
-          <div class="main">
-            @if (cupAnalysis()) {
-              <!-- The analysis room (decision 385): the next opponent's lineup. -->
-              <udt-cup-analysis
-                [tournamentId]="t.id"
-                [version]="t.projection?.results?.length ?? 0"
-              />
-            }
-            @if (fixture(); as f) {
-              <!-- A league game: one result card instead of a bracket of two (decision 308). -->
-              <button
-                type="button"
-                class="card fx"
-                [disabled]="!f.ready"
-                (click)="router.navigate(['/t', t.id, 'm', f.matchId])"
-              >
-                <span class="fx-team" [class.win]="f.winner === 0">{{ f.names[0] }}</span>
-                <span class="fx-mid">
-                  @if (f.score; as sc) {
-                    <b class="mono">{{ sc[0] }} : {{ sc[1] }}</b>
-                  } @else {
-                    <b class="disp">vs</b>
-                  }
-                  @if (f.map) {
-                    <small class="muted">{{ f.map }}</small>
-                  }
-                </span>
-                <span class="fx-team r" [class.win]="f.winner === 1">{{ f.names[1] }}</span>
-              </button>
-            } @else if (b.definition.format === 'ffa') {
-              <!-- Neuro Brawl (decision 399): one free for all, its stage is the match page. -->
-              <a class="card brawl-card" [routerLink]="['/t', t.id, 'm', 'W1-1']">
-                <span class="bn">Neuro Brawl</span>
-                <span class="muted">{{ 'udt.brawl.cardLine' | t: { n: b.definition.size } }}</span>
-                <span class="go">{{
-                  (liveNow() ? 'udt.brawl.toLive' : 'udt.brawl.toMatch') | t
-                }}</span>
-              </a>
-            } @else {
-              <div class="card">
-                <app-bracket
-                  [bracket]="b"
-                  [botMarks]="!udtMode()"
-                  [entrants]="t.projection!.entrants"
-                  [games]="t.projection!.games"
-                  [currentMatchId]="current()?.matchId"
-                  [liveMatchIds]="liveMatchIds()"
-                  [live]="liveNow()"
-                  [lives]="livesById()"
-                  [myEntrantId]="t.me.entrantId"
-                  [race]="race()"
-                  [currentRuns]="current()?.runs ?? []"
-                  [ratings]="t.projection!.seedRatings"
-                  [betOpen]="betOpen()"
-                  (matchClick)="router.navigate(['/t', t.id, 'm', $event])"
-                />
-              </div>
-            }
-            @if (race() && raceRows().length) {
-              <div class="card">
-                <h2>{{ 'race.results' | t }}</h2>
-                <p class="muted small">{{ 'race.resultsHint' | t: { s: penaltySec() } }}</p>
-                <div class="scroll">
-                  <table class="races">
-                    <thead>
-                      <tr>
-                        <th>{{ 'race.match' | t }}</th>
-                        <th>{{ 'race.map' | t }}</th>
-                        <th>{{ 'tp.team' | t }}</th>
-                        <th class="num">{{ 'race.raw' | t }}</th>
-                        <th class="num">{{ 'race.deaths' | t }}</th>
-                        <th class="num">{{ 'race.penalty' | t }}</th>
-                        <th class="num">{{ 'race.total' | t }}</th>
-                        <th class="num">{{ 'race.points' | t }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (row of raceRows(); track $index) {
-                        <tr [class.win]="row.won" [class.first]="row.first">
-                          <td>
-                            @if (row.first) {
-                              {{ row.matchId }} G{{ row.game }}
-                            }
-                          </td>
-                          <td>
-                            @if (row.first) {
-                              {{ row.map }}
-                            }
-                          </td>
-                          <td>
-                            {{ name(row.run.entrantId) }}
-                            @if (row.won) {
-                              🏁
-                            }
-                          </td>
-                          <td class="num">{{ raceTime(row.run.timeMs) }}</td>
-                          <td class="num">{{ row.run.deaths }}</td>
-                          <td class="num">+{{ raceTime(row.run.penaltyMs) }}</td>
-                          <td class="num">
-                            <b>{{
-                              row.run.finished
-                                ? raceTime(finalMs(row.run))
-                                : ((row.run.forfeit ? 'race.forfeit' : 'race.dnf') | t)
-                            }}</b>
-                          </td>
-                          <td class="num">{{ row.run.points }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            }
-            @if (!fixture()) {
-              <div class="card">
-                <h2>{{ 'tp.table' | t }}</h2>
-                <div class="scroll">
-                  <table class="table">
-                    <thead>
-                      <tr>
-                        <th class="num">#</th>
-                        <th>{{ (teamMode() || udtMode() ? 'tp.team' : 'tp.player') | t }}</th>
-                        @if (t.seasonal && ratedGames().length) {
-                          <th>{{ 'tp.rating' | t }}</th>
-                        }
-                        <th class="num">{{ 'tp.record' | t }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (s of b.standings; track s.entrantId) {
-                        <tr [class.me]="s.entrantId === t.me.entrantId">
-                          <td class="num mono">{{ s.placement ?? '–' }}</td>
-                          <td>
-                            <span class="who">
-                              @if (libraryBotId(s.entrantId); as bid) {
-                                <a [routerLink]="botRoute(bid, udtMode())">{{
-                                  name(s.entrantId)
-                                }}</a>
-                              } @else if (humanUserId(s.entrantId); as uid) {
-                                <a [routerLink]="['/stats/p', 'u:' + uid]"
-                                  ><na-name [name]="name(s.entrantId)" [id]="uid"
-                                /></a>
-                              } @else {
-                                <span>{{ name(s.entrantId) }}</span>
-                              }
-                              <!-- In the Dream Team every entrant is bots: no badge. -->
-                              @if (isBot(s.entrantId) && !udtMode()) {
-                                <span class="badge bot">BOT</span>
-                              }
-                            </span>
-                          </td>
-                          @if (t.seasonal && ratedGames().length) {
-                            <td>
-                              @for (r of ratingSums().get(s.entrantId) ?? []; track r.key) {
-                                <div class="rt">
-                                  @if (teamMode()) {
-                                    <span class="muted small rn">{{ r.name }}</span>
-                                  }
-                                  <span class="mono">{{ r.after }}</span>
-                                  <b
-                                    class="mono"
-                                    [class.up]="r.delta > 0"
-                                    [class.down]="r.delta < 0"
-                                    >{{ signed(r.delta) }}</b
-                                  >
-                                </div>
-                              } @empty {
-                                <span class="muted">–</span>
-                              }
-                            </td>
-                          }
-                          <td class="num mono">{{ s.wins }}–{{ s.losses }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-                @if (t.seasonal && ratedGames().length) {
-                  <p class="muted small">{{ 'tp.tableHint' | t }}</p>
-                }
-              </div>
-            }
-            @if (teamMode() && t.projection) {
-              <div class="card">
-                <app-team-roster
-                  [tournament]="t"
-                  [isAdmin]="isAdmin()"
-                  [myUserId]="auth.me()?.id ?? null"
-                  (changed)="reload()"
-                />
-              </div>
-            }
-          </div>
-          <aside class="sidecol">
+        <!-- One column (decision 432): the bets and the next matches, then the bracket as wide
+             as the page, then the table. -->
+        <div class="tp-body">
+          <aside class="tp-bets" [class.off]="!sideActive()">
             <app-bet-panel
               [tournament]="t"
               (openIds)="betOpen.set($event)"
@@ -894,6 +703,197 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
               (active)="sideActive.set($event)"
             />
           </aside>
+          @if (cupAnalysis()) {
+            <!-- The analysis room (decision 385): the next opponent's lineup. -->
+            <udt-cup-analysis
+              [tournamentId]="t.id"
+              [version]="t.projection?.results?.length ?? 0"
+            />
+          }
+          @if (fixture(); as f) {
+            <!-- A league game: one result card instead of a bracket of two (decision 308). -->
+            <button
+              type="button"
+              class="card fx"
+              [disabled]="!f.ready"
+              (click)="router.navigate(['/t', t.id, 'm', f.matchId])"
+            >
+              <span class="fx-team" [class.win]="f.winner === 0">{{ f.names[0] }}</span>
+              <span class="fx-mid">
+                @if (f.score; as sc) {
+                  <b class="mono">{{ sc[0] }} : {{ sc[1] }}</b>
+                } @else {
+                  <b class="disp">vs</b>
+                }
+                @if (f.map) {
+                  <small class="muted">{{ f.map }}</small>
+                }
+              </span>
+              <span class="fx-team r" [class.win]="f.winner === 1">{{ f.names[1] }}</span>
+            </button>
+          } @else if (b.definition.format === 'ffa') {
+            <!-- Neuro Brawl (decision 399): one free for all, its stage is the match page. -->
+            <a class="card brawl-card" [routerLink]="['/t', t.id, 'm', 'W1-1']">
+              <span class="bn">Neuro Brawl</span>
+              <span class="muted">{{ 'udt.brawl.cardLine' | t: { n: b.definition.size } }}</span>
+              <span class="go">{{
+                (liveNow() ? 'udt.brawl.toLive' : 'udt.brawl.toMatch') | t
+              }}</span>
+            </a>
+          } @else {
+            <div class="card" id="bracket">
+              <app-bracket
+                [bracket]="b"
+                [botMarks]="!udtMode()"
+                [crests]="udtMode()"
+                [entrants]="t.projection!.entrants"
+                [games]="t.projection!.games"
+                [currentMatchId]="current()?.matchId"
+                [liveMatchIds]="liveMatchIds()"
+                [live]="liveNow()"
+                [lives]="livesById()"
+                [myEntrantId]="myEntrant()"
+                [race]="race()"
+                [currentRuns]="current()?.runs ?? []"
+                [ratings]="t.projection!.seedRatings"
+                [betOpen]="betOpen()"
+                [base]="['/t', t.id, 'm']"
+                [focus]="m()"
+              />
+            </div>
+          }
+          @if (race() && raceRows().length) {
+            <div class="card">
+              <h2>{{ 'race.results' | t }}</h2>
+              <p class="muted small">{{ 'race.resultsHint' | t: { s: penaltySec() } }}</p>
+              <div class="scroll">
+                <table class="races">
+                  <thead>
+                    <tr>
+                      <th>{{ 'race.match' | t }}</th>
+                      <th>{{ 'race.map' | t }}</th>
+                      <th>{{ 'tp.team' | t }}</th>
+                      <th class="num">{{ 'race.raw' | t }}</th>
+                      <th class="num">{{ 'race.deaths' | t }}</th>
+                      <th class="num">{{ 'race.penalty' | t }}</th>
+                      <th class="num">{{ 'race.total' | t }}</th>
+                      <th class="num">{{ 'race.points' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of raceRows(); track $index) {
+                      <tr [class.win]="row.won" [class.first]="row.first">
+                        <td>
+                          @if (row.first) {
+                            {{ row.matchId }} G{{ row.game }}
+                          }
+                        </td>
+                        <td>
+                          @if (row.first) {
+                            {{ row.map }}
+                          }
+                        </td>
+                        <td>
+                          {{ name(row.run.entrantId) }}
+                          @if (row.won) {
+                            🏁
+                          }
+                        </td>
+                        <td class="num">{{ raceTime(row.run.timeMs) }}</td>
+                        <td class="num">{{ row.run.deaths }}</td>
+                        <td class="num">+{{ raceTime(row.run.penaltyMs) }}</td>
+                        <td class="num">
+                          <b>{{
+                            row.run.finished
+                              ? raceTime(finalMs(row.run))
+                              : ((row.run.forfeit ? 'race.forfeit' : 'race.dnf') | t)
+                          }}</b>
+                        </td>
+                        <td class="num">{{ row.run.points }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+          @if (!fixture()) {
+            <div class="card">
+              <h2>{{ 'tp.table' | t }}</h2>
+              <div class="scroll">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th class="num">#</th>
+                      <th>{{ (teamMode() || udtMode() ? 'tp.team' : 'tp.player') | t }}</th>
+                      @if (t.seasonal && ratedGames().length) {
+                        <th>{{ 'tp.rating' | t }}</th>
+                      }
+                      <th class="num">{{ 'tp.record' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of b.standings; track s.entrantId) {
+                      <tr [class.me]="s.entrantId === myEntrant()">
+                        <td class="num mono">{{ s.placement ?? '–' }}</td>
+                        <td>
+                          <span class="who">
+                            @if (libraryBotId(s.entrantId); as bid) {
+                              <a [routerLink]="botRoute(bid, udtMode())">{{ name(s.entrantId) }}</a>
+                            } @else if (humanUserId(s.entrantId); as uid) {
+                              <a [routerLink]="['/stats/p', 'u:' + uid]"
+                                ><na-name [name]="name(s.entrantId)" [id]="uid"
+                              /></a>
+                            } @else {
+                              <span>{{ name(s.entrantId) }}</span>
+                            }
+                            <!-- In the Dream Team every entrant is bots: no badge. -->
+                            @if (isBot(s.entrantId) && !udtMode()) {
+                              <span class="badge bot">BOT</span>
+                            }
+                          </span>
+                        </td>
+                        @if (t.seasonal && ratedGames().length) {
+                          <td>
+                            @for (r of ratingSums().get(s.entrantId) ?? []; track r.key) {
+                              <div class="rt">
+                                @if (teamMode()) {
+                                  <span class="muted small rn">{{ r.name }}</span>
+                                }
+                                <span class="mono">{{ r.after }}</span>
+                                <b
+                                  class="mono"
+                                  [class.up]="r.delta > 0"
+                                  [class.down]="r.delta < 0"
+                                  >{{ signed(r.delta) }}</b
+                                >
+                              </div>
+                            } @empty {
+                              <span class="muted">–</span>
+                            }
+                          </td>
+                        }
+                        <td class="num mono">{{ s.wins }}–{{ s.losses }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (t.seasonal && ratedGames().length) {
+                <p class="muted small">{{ 'tp.tableHint' | t }}</p>
+              }
+            </div>
+          }
+          @if (teamMode() && t.projection) {
+            <div class="card">
+              <app-team-roster
+                [tournament]="t"
+                [isAdmin]="isAdmin()"
+                [myUserId]="auth.me()?.id ?? null"
+                (changed)="reload()"
+              />
+            </div>
+          }
         </div>
       }
 
@@ -1357,30 +1357,22 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       margin: 0;
       overflow-wrap: anywhere;
     }
-    .cols {
+    .tp-body {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 360px;
-      gap: 18px;
-      align-items: start;
-    }
-    .cols.solo {
       grid-template-columns: minmax(0, 1fr);
     }
-    .cols.solo .sidecol {
+    /* The bets and the next matches side by side above the bracket. */
+    .tp-bets app-bet-panel {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+      gap: 0 18px;
+      align-items: start;
+    }
+    .tp-bets.off {
       display: none;
     }
-    .sidecol {
-      position: sticky;
-      top: 84px;
-    }
-    @media (max-width: 960px) {
-      .cols {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .sidecol {
-        position: static;
-        order: -1;
-      }
+    #bracket {
+      scroll-margin-top: 84px;
     }
     .who {
       display: inline-flex;
@@ -1564,6 +1556,8 @@ export class TournamentPage {
   readonly id = input.required<string>();
   /** Invite code of a team (link "?join=…"). */
   readonly join = input<string | undefined>(undefined);
+  /** A match to show in the bracket (link "?m=…", decision 432). */
+  readonly m = input<string | undefined>(undefined);
   protected readonly api = inject(Api);
   protected readonly auth = inject(Auth);
   protected readonly i18n = inject(I18n);
@@ -1969,12 +1963,19 @@ export class TournamentPage {
 
   private loading = false;
   private again = false;
+  private jumped = false;
 
   private readonly title = inject(PageTitle);
   private readonly loadState = inject(Loading);
 
   constructor() {
     effect(() => this.title.set(this.t()?.name));
+    // A link to the bracket ("#bracket", decision 432): the page scrolls there once it has it.
+    effect(() => {
+      if (!this.t()?.projection?.bracket || this.jumped || location.hash !== '#bracket') return;
+      this.jumped = true;
+      setTimeout(() => document.getElementById('bracket')?.scrollIntoView());
+    });
     inject(DestroyRef).onDestroy(() => this.title.set(null));
     effect(() => {
       const id = this.id();
@@ -2093,6 +2094,18 @@ export class TournamentPage {
   }
 
   private readonly pickDlg = viewChild(UdtPickDialog);
+
+  /**
+   * The viewer's entrant in the bracket and the table: the player or their team, in the Dream
+   * Team the manager's lineup (`me.entrantId` is for those who play on the server themselves).
+   */
+  protected readonly myEntrant = computed(() => {
+    const t = this.t();
+    if (!t) return null;
+    if (t.me.entrantId) return t.me.entrantId;
+    const own = `udt-${this.auth.me()?.id ?? ''}`;
+    return t.kind === 'udt' && t.projection?.entrants[own] ? own : null;
+  });
 
   /** A drawn cup the own team plays (decision 385): the analysis card above the bracket. */
   protected readonly cupAnalysis = computed(() => {
