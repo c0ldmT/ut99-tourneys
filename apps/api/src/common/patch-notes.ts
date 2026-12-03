@@ -22,6 +22,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 441,
+    date: '2026-12-03',
+    en: {
+      title: 'My team: one click to the bot, trait slots on every card',
+      items: [
+        'A click on a bot opens it at once: on a wide screen next to the lineup, on a phone over the page. Development, traits, stamina, use and managing are the tabs you know. The extra step through "Details" is gone.',
+        'Every bot card shows its five trait slots: a trait by name, "free", or the level that opens the slot. Free slots pulse while trait cards wait in your inventory.',
+        'Bot cards look the same on every page and are always the same height. Level and stamina are labelled, a gold mark at the level says that points wait to be given.',
+        'Next to the lineup stands what is to do: points to give, tired bots, free trait slots. Below the five places you find the bench, the bots without a place and your trait cards. Dragging works as before; without dragging use "Change place" on the tab Use.',
+        'New page "Finances": the salary of every bot and the ledger by day. The academy shows one task at a time: new bots, mentors, own bots. Club house, yearbook and Transfers - Teams follow the new look.',
+      ],
+    },
+    de: {
+      title: 'Mein Team: ein Klick zum Bot, Trait-Plätze auf jeder Karte',
+      items: [
+        'Ein Klick auf einen Bot öffnet ihn sofort: am großen Bildschirm neben der Aufstellung, am Handy über der Seite. Entwicklung, Traits, Ausdauer, Einsatz und Verwalten sind die bekannten Reiter. Der Umweg über „Details“ entfällt.',
+        'Jede Bot-Karte zeigt ihre fünf Trait-Plätze: einen Trait mit Namen, „frei“ oder das Level, das den Platz öffnet. Freie Plätze pulsieren, solange Trait-Karten in deinem Inventar liegen.',
+        'Bot-Karten sehen auf jeder Seite gleich aus und sind immer gleich hoch. Level und Ausdauer sind beschriftet, eine goldene Marke am Level sagt, dass Punkte zu vergeben sind.',
+        'Neben der Aufstellung steht, was zu tun ist: Punkte vergeben, müde Bots, freie Trait-Plätze. Unter den fünf Plätzen findest du die Bank, die Bots ohne Platz und deine Trait-Karten. Ziehen geht wie bisher; ohne Ziehen nimm „Platz wechseln“ im Reiter Einsatz.',
+        'Neue Seite „Finanzen“: das Gehalt jedes Bots und das Kontobuch nach Tagen. Die Akademie zeigt eine Aufgabe auf einmal: Nachwuchs, Mentoren, eigene Bots. Vereinshaus, Jahrbuch und Transfers › Teams folgen dem neuen Aussehen.',
+      ],
+    },
+  },
+  {
     id: 440,
     date: '2026-12-03',
     en: {
