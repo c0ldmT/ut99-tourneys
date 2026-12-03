@@ -2,7 +2,9 @@ import { Guide, Guides } from '../components/guide';
 import { Confirm } from '../components/confirm-dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { type Choice, Segment } from '../components/choice';
+import { EmptyState } from '../components/empty-state';
 import { UdtMentorPanel } from '../components/udt-mentor-panel';
 import { UdtPotential } from '../components/udt-potential';
 import { Api } from '../core/api';
@@ -19,6 +21,8 @@ import type {
 } from '../core/types';
 import { botRarity, buildCost, SKILL_NAMES, UdtCard, UdtNav, type CardBot } from '../core/udt';
 import { ANLAGE_LEVEL } from '@tourney/udt';
+
+type AcademyView = 'new' | 'mentors' | 'own';
 
 /**
  * Dream Team academy: licences, scouting three talents (values and potential as ranges),
@@ -37,252 +41,276 @@ import { ANLAGE_LEVEL } from '@tourney/udt';
     UdtNav,
     UdtPotential,
     UdtMentorPanel,
+    Segment,
+    EmptyState,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <udt-nav (changed)="load()" />
     @if (a(); as v) {
       <div class="udt-head">
-        <na-guide page="academy" />
         <div>
           <div class="kpi udt-kick">{{ 'udt.area.team' | t }}</div>
           <h1 class="disp">{{ 'udt.academy.title' | t }}</h1>
-          <p class="muted">{{ 'udt.academy.intro' | t }}</p>
-        </div>
-        <div class="udt-kpis">
-          <div>
-            <div class="kpi">{{ 'udt.academy.made' | t }}</div>
-            <div class="v">{{ v.licence.made }}</div>
-          </div>
-          <div>
-            <div class="kpi">{{ 'udt.academy.nextLicence' | t }}</div>
-            <div class="v neuro">
-              @if (v.licence.nextPrice === null) {
-                –
-              } @else {
-                <na-coin [size]="16" /> {{ v.licence.nextPrice | neuro: false }}
-              }
+          <dl class="udt-facts">
+            <div>
+              <dt>{{ 'udt.academy.made' | t }}</dt>
+              <dd>{{ v.licence.made }}</dd>
             </div>
-          </div>
+            <div>
+              <dt>{{ 'udt.academy.nextLicence' | t }}</dt>
+              <dd>{{ v.licence.nextPrice === null ? '–' : (v.licence.nextPrice | neuro) }}</dd>
+            </div>
+            @if (talentPrice(v); as tp) {
+              <div>
+                <dt>{{ 'udt.academy.f.talent' | t }}</dt>
+                <dd>{{ tp | neuro }}</dd>
+              </div>
+            }
+            <div class="opt">
+              <dt>{{ 'udt.academy.f.roster' | t }}</dt>
+              <dd>{{ (v.rosterFull ? 'udt.academy.f.full' : 'udt.academy.f.room') | t }}</dd>
+            </div>
+          </dl>
         </div>
+        <na-guide page="academy" />
       </div>
       @if (!v.hasTeam) {
         <p class="card muted">
           {{ 'udt.packs.noTeam' | t }} <a routerLink="/udt/team">{{ 'udt.nav.team' | t }}</a>
         </p>
       } @else {
-        <section class="card scout" aria-labelledby="scout-title">
-          <div class="shead">
-            <div class="sintro">
-              <div class="kpi">
-                {{ 'udt.nav.academy' | t }}
-                @if (v.scoutLevel) {
-                  · {{ 'udt.scout.office' | t: { n: v.scoutLevel } }}
-                }
+        <!-- One task at a time (decision 441): new bots, mentors, the own bots. -->
+        <na-segment
+          class="ac-seg fit"
+          [options]="views()"
+          [value]="view()"
+          (valueChange)="setView($event)"
+          label="udt.academy.title"
+        />
+        @if (view() === 'new') {
+          <div class="ac-two">
+            <section class="card scout" aria-labelledby="scout-title">
+              <div class="shead">
+                <div class="sintro">
+                  <div class="kpi">
+                    {{ 'udt.nav.academy' | t }}
+                    @if (v.scoutLevel) {
+                      · {{ 'udt.scout.office' | t: { n: v.scoutLevel } }}
+                    }
+                  </div>
+                  <h2 id="scout-title">{{ 'udt.scout.title' | t }}</h2>
+                </div>
+                <button type="button" class="sbtn" [disabled]="busy()" (click)="scout()">
+                  {{ (v.report ? 'udt.scout.again' : 'udt.academy.scout') | t }} ·
+                  {{ v.scoutPrice | neuro }}
+                </button>
               </div>
-              <h2 id="scout-title">{{ 'udt.scout.title' | t }}</h2>
-              <p class="muted">{{ 'udt.scout.intro' | t }}</p>
-            </div>
-            <button type="button" class="sbtn" [disabled]="busy()" (click)="scout()">
-              {{ (v.report ? 'udt.scout.again' : 'udt.academy.scout') | t }} ·
-              {{ v.scoutPrice | neuro }}
-            </button>
-          </div>
-          @if (v.report; as r) {
-            <div class="tgrid">
-              @for (t of r; track $index; let i = $index) {
-                <div class="talent" [class.anlage]="t.anlage">
-                  <div class="thead">
-                    <b class="tname">{{ names()[i] ?? t.name }}</b>
-                    <span class="tskill"><span class="sr">Skill </span>{{ t.skill }}</span>
-                  </div>
-                  <span class="tpot">{{
-                    'udt.scout.potential' | t: { a: t.potential[0], b: t.potential[1] }
-                  }}</span>
-                  <div class="tvals">
-                    @for (k of keys; track k) {
-                      <span class="tval" [title]="'udt.academy.stat.' + k | t"
-                        ><i>{{ short[k] }}</i
-                        ><b class="mono">{{ t.ranges[k][0] }}–{{ t.ranges[k][1] }}</b></span
-                      >
-                    }
-                  </div>
-                  <div class="tchips">
-                    <span class="tchip dia">{{ 'udt.scout.diamond' | t }}</span>
-                    @if (t.anlage) {
-                      <span class="tchip anl">{{
-                        'udt.scout.anlage' | t: { n: anlageLevel }
+              @if (v.report; as r) {
+                <div class="tgrid">
+                  @for (t of r; track $index; let i = $index) {
+                    <div class="talent" [class.anlage]="t.anlage">
+                      <div class="thead">
+                        <b class="tname">{{ names()[i] ?? t.name }}</b>
+                        <span class="tskill"><span class="sr">Skill </span>{{ t.skill }}</span>
+                      </div>
+                      <span class="tpot">{{
+                        'udt.scout.potential' | t: { a: t.potential[0], b: t.potential[1] }
                       }}</span>
-                    }
-                  </div>
-                  <label class="small tlabel"
-                    >{{ 'udt.academy.name' | t }}
-                    <input
-                      type="text"
-                      maxlength="20"
-                      [name]="'n' + i"
-                      [ngModel]="names()[i] ?? t.name"
-                      (ngModelChange)="setName(i, $event)"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    class="primary"
-                    [disabled]="busy() || v.rosterFull || v.licence.nextPrice === null"
-                    (click)="sign(i, t)"
-                  >
-                    {{ 'udt.academy.sign' | t }}
-                    @if (talentPrice(v); as p) {
-                      · {{ p | neuro }}
-                    }
-                  </button>
-                  @if (talentPrice(v) !== null) {
-                    <span class="muted small thalf">{{ 'udt.scout.licence' | t }}</span>
+                      <div class="tvals">
+                        @for (k of keys; track k) {
+                          <span class="tval" [title]="'udt.academy.stat.' + k | t"
+                            ><i>{{ short[k] }}</i
+                            ><b class="mono">{{ t.ranges[k][0] }}–{{ t.ranges[k][1] }}</b></span
+                          >
+                        }
+                      </div>
+                      <div class="tchips">
+                        <span class="tchip dia">{{ 'udt.scout.diamond' | t }}</span>
+                        @if (t.anlage) {
+                          <span class="tchip anl">{{
+                            'udt.scout.anlage' | t: { n: anlageLevel }
+                          }}</span>
+                        }
+                      </div>
+                      <label class="small tlabel"
+                        >{{ 'udt.academy.name' | t }}
+                        <input
+                          type="text"
+                          maxlength="20"
+                          [name]="'n' + i"
+                          [ngModel]="names()[i] ?? t.name"
+                          (ngModelChange)="setName(i, $event)"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        class="primary"
+                        [disabled]="busy() || v.rosterFull || v.licence.nextPrice === null"
+                        (click)="sign(i, t)"
+                      >
+                        {{ 'udt.academy.sign' | t }}
+                        @if (talentPrice(v); as p) {
+                          · {{ p | neuro }}
+                        }
+                      </button>
+                      @if (talentPrice(v) !== null) {
+                        <span class="muted small thalf">{{ 'udt.scout.licence' | t }}</span>
+                      }
+                    </div>
                   }
                 </div>
+              } @else {
+                <p class="muted small">{{ 'udt.academy.scoutText' | t }}</p>
+              }
+              @if (v.rosterFull) {
+                <p class="muted small">{{ 'udt.academy.full' | t }}</p>
+              }
+              <button type="button" class="link small" (click)="guides.open('academy', 'talents')">
+                {{ 'guide.academy.mTalents' | t }}
+              </button>
+            </section>
+
+            @if (v.blueprints.length) {
+              <section class="card">
+                <h2>{{ 'udt.academy.blueprints' | t }}</h2>
+                <div class="build">
+                  <div class="bfields">
+                    <label
+                      >{{ 'udt.academy.blueprint' | t }}
+                      <select
+                        name="bp"
+                        [ngModel]="blueprint()?.id"
+                        (ngModelChange)="pickBlueprint($event)"
+                      >
+                        @for (b of v.blueprints; track b.id) {
+                          <option [ngValue]="b.id">
+                            {{ 'udt.bp.' + b.rarity | t }} ({{ 'udt.rarity.' + b.rarity | t }})
+                          </option>
+                        }
+                      </select>
+                    </label>
+                    @if (blueprint(); as bp) {
+                      <p class="muted small">
+                        {{
+                          'udt.academy.bpRule'
+                            | t
+                              : {
+                                  pts: bp.rule.budget,
+                                  extra: bp.rule.extra,
+                                  skill: bp.rule.skill,
+                                  name: skillName(bp.rule.skill),
+                                }
+                        }}
+                        @if (bp.rule.startTrait) {
+                          {{
+                            'udt.academy.bpTrait'
+                              | t: { r: ('udt.rarity.' + bp.rule.startTrait | t) }
+                          }}
+                        }
+                      </p>
+                      <label
+                        >{{ 'udt.academy.name' | t }}
+                        <input type="text" maxlength="20" name="bpName" [(ngModel)]="bpName" />
+                      </label>
+                      <udt-potential [skill]="bp.rule.skill" [potential]="bp.rule.potential" />
+                      @for (k of keys; track k) {
+                        <label
+                          >{{ 'udt.academy.stat.' + k | t }}
+                          <span class="mono">{{ bpVal()[k] }}</span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            step="5"
+                            [name]="'bp' + k"
+                            [ngModel]="bpVal()[k]"
+                            (ngModelChange)="setBpVal(k, $event)"
+                          />
+                        </label>
+                      }
+                      <div class="rg" [class.over]="bpCost() > bp.rule.budget">
+                        <span>{{ 'udt.academy.points2' | t }}</span
+                        ><span class="mono">{{ bpCost() }} / {{ bp.rule.budget }}</span>
+                      </div>
+                      <button
+                        type="button"
+                        class="primary"
+                        [disabled]="
+                          busy() ||
+                          v.rosterFull ||
+                          v.licence.nextPrice === null ||
+                          bpCost() > bp.rule.budget ||
+                          bpName.trim().length < 2
+                        "
+                        (click)="build(bp.id)"
+                      >
+                        {{ 'udt.academy.build' | t }}
+                        @if (v.licence.nextPrice) {
+                          · {{ v.licence.nextPrice | neuro }}
+                        }
+                      </button>
+                    }
+                  </div>
+                  <udt-card [bot]="bpCard(v.tag)" [note]="'udt.academy.preview' | t" />
+                </div>
+              </section>
+            } @else {
+              <section class="card">
+                <h2>{{ 'udt.academy.blueprints' | t }}</h2>
+                <na-empty
+                  [text]="'udt.academy.noBlueprints' | t"
+                  link="/udt/packs"
+                  [action]="'udt.nav.packs' | t"
+                />
+              </section>
+            }
+          </div>
+        }
+        @if (view() === 'mentors') {
+          <udt-mentor-panel
+            [academy]="v"
+            [busy]="busy()"
+            [cards]="rosterCards()"
+            (teach)="apprentice($event.mentor, $event.pupil)"
+          />
+        }
+        @if (view() === 'own') {
+          <section class="card">
+            <div class="row between">
+              <h2>{{ 'udt.academy.own' | t }}</h2>
+              @if (grad(); as g) {
+                <span class="muted small">{{
+                  'udt.academy.gradLeft' | t: { n: g.left, of: g.perSeason }
+                }}</span>
               }
             </div>
-          } @else {
-            <p class="muted small">{{ 'udt.academy.scoutText' | t }}</p>
-          }
-          @if (v.rosterFull) {
-            <p class="muted small">{{ 'udt.academy.full' | t }}</p>
-          }
-          <button type="button" class="link small" (click)="guides.open('academy', 'talents')">
-            {{ 'guide.academy.mTalents' | t }}
-          </button>
-        </section>
-
-        @if (v.blueprints.length) {
-          <section class="card">
-            <h2>{{ 'udt.academy.blueprints' | t }}</h2>
-            <p class="muted small">{{ 'udt.academy.blueprintText' | t }}</p>
-            <div class="build">
-              <div class="bfields">
-                <label
-                  >{{ 'udt.academy.blueprint' | t }}
-                  <select
-                    name="bp"
-                    [ngModel]="blueprint()?.id"
-                    (ngModelChange)="pickBlueprint($event)"
-                  >
-                    @for (b of v.blueprints; track b.id) {
-                      <option [ngValue]="b.id">
-                        {{ 'udt.bp.' + b.rarity | t }} ({{ 'udt.rarity.' + b.rarity | t }})
-                      </option>
-                    }
-                  </select>
-                </label>
-                @if (blueprint(); as bp) {
-                  <p class="muted small">
-                    {{
-                      'udt.academy.bpRule'
-                        | t
-                          : {
-                              pts: bp.rule.budget,
-                              extra: bp.rule.extra,
-                              skill: bp.rule.skill,
-                              name: skillName(bp.rule.skill),
-                            }
-                    }}
-                    @if (bp.rule.startTrait) {
-                      {{
-                        'udt.academy.bpTrait' | t: { r: ('udt.rarity.' + bp.rule.startTrait | t) }
-                      }}
-                    }
-                  </p>
-                  <label
-                    >{{ 'udt.academy.name' | t }}
-                    <input type="text" maxlength="20" name="bpName" [(ngModel)]="bpName" />
-                  </label>
-                  <udt-potential [skill]="bp.rule.skill" [potential]="bp.rule.potential" />
-                  @for (k of keys; track k) {
-                    <label
-                      >{{ 'udt.academy.stat.' + k | t }} <span class="mono">{{ bpVal()[k] }}</span>
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        step="5"
-                        [name]="'bp' + k"
-                        [ngModel]="bpVal()[k]"
-                        (ngModelChange)="setBpVal(k, $event)"
-                      />
-                    </label>
-                  }
-                  <div class="rg" [class.over]="bpCost() > bp.rule.budget">
-                    <span>{{ 'udt.academy.points2' | t }}</span
-                    ><span class="mono">{{ bpCost() }} / {{ bp.rule.budget }}</span>
-                  </div>
-                  <button
-                    type="button"
-                    class="primary"
-                    [disabled]="
-                      busy() ||
-                      v.rosterFull ||
-                      v.licence.nextPrice === null ||
-                      bpCost() > bp.rule.budget ||
-                      bpName.trim().length < 2
-                    "
-                    (click)="build(bp.id)"
-                  >
-                    {{ 'udt.academy.build' | t }}
-                    @if (v.licence.nextPrice) {
-                      · {{ v.licence.nextPrice | neuro }}
-                    }
-                  </button>
-                }
-              </div>
-              <udt-card [bot]="bpCard(v.tag)" />
-            </div>
-          </section>
-        }
-
-        <udt-mentor-panel
-          [academy]="v"
-          [busy]="busy()"
-          [cards]="rosterCards()"
-          (teach)="apprentice($event.mentor, $event.pupil)"
-        />
-
-        <section class="card">
-          <h2>{{ 'udt.academy.own' | t }}</h2>
-          @if (grad(); as g) {
-            <p class="muted small">
-              {{
-                'udt.academy.gradText'
-                  | t: { games: g.games, lv: g.level, hon: g.honours, n: g.perSeason }
-              }}
-            </p>
-          }
-          <div class="own">
-            @for (b of v.own; track b.botId) {
-              <div class="ob">
-                <udt-card
-                  [bot]="ownCard(b, v.tag)"
-                  [points]="b.own!.maxed ? 0 : b.own!.points"
-                  (pointsClick)="toTeam(b.botId)"
-                />
-                <div class="oinfo">
-                  <udt-potential [skill]="b.skill" [potential]="b.own!.potential" />
-                  <div class="rg">
-                    <span>{{ 'udt.academy.points' | t }}</span
-                    ><b class="mono">{{ b.own!.points }}</b>
-                  </div>
+            <div class="own">
+              @for (b of v.own; track b.botId) {
+                <div class="ob">
+                  <!-- The card opens the bot on My team: develop, rename (decision 441). -->
                   <a
-                    class="btn"
-                    [class.primary]="b.own!.points > 0 || b.own!.canRename"
+                    class="ocard"
                     routerLink="/udt/team"
                     [queryParams]="{ bot: b.botId }"
-                    >{{
-                      (b.own!.canRename ? 'udt.academy.toPanelRename' : 'udt.academy.toPanel') | t
-                    }}</a
+                    [attr.aria-label]="'udt.panel.open' | t: { name: b.name }"
                   >
+                    <udt-card
+                      [bot]="ownCard(b, v.tag)"
+                      [small]="true"
+                      [note]="'udt.academy.origin.' + b.own!.origin | t"
+                      [points]="b.own!.maxed ? 0 : b.own!.points"
+                    />
+                  </a>
                   @if (gradOf(b.botId); as gb) {
-                    <div class="rg">
-                      <span>{{ 'udt.academy.games' | t }}</span
-                      ><span class="mono">{{ gb.games }}</span>
-                    </div>
+                    <dl class="under">
+                      <dt>{{ 'udt.academy.games' | t }}</dt>
+                      <dd>
+                        {{ 'udt.academy.of' | t: { n: gb.games, of: grad()?.games ?? 0 } }}
+                      </dd>
+                      <dt>{{ 'udt.level' | t }}</dt>
+                      <dd>{{ 'udt.academy.of' | t: { n: b.level, of: grad()?.level ?? 0 } }}</dd>
+                    </dl>
                     @switch (gb.status) {
                       @case ('own') {
                         @if (gb.keeper) {
@@ -295,6 +323,11 @@ import { ANLAGE_LEVEL } from '@tourney/udt';
                           >
                             {{ 'udt.academy.nominate' | t }}
                           </button>
+                          @if (!gb.ready) {
+                            <span class="muted small">{{ 'udt.academy.why.notReady' | t }}</span>
+                          } @else if (grad()!.left <= 0) {
+                            <span class="muted small">{{ 'udt.academy.why.quota' | t }}</span>
+                          }
                         }
                       }
                       @case ('nominated') {
@@ -314,10 +347,12 @@ import { ANLAGE_LEVEL } from '@tourney/udt';
                     }
                   }
                 </div>
-              </div>
-            }
-          </div>
-        </section>
+              } @empty {
+                <na-empty [text]="'udt.academy.noOwn' | t" />
+              }
+            </div>
+          </section>
+        }
       }
     }
   `,
@@ -326,26 +361,62 @@ import { ANLAGE_LEVEL } from '@tourney/udt';
       justify-content: space-between;
       align-items: center;
     }
-    .own {
+    .ac-seg {
+      margin: 0 0 16px;
+    }
+    /* New bots: the scout report and the blueprints next to each other. */
+    .ac-two {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
+      align-items: start;
+    }
+    .ac-two > * {
+      margin: 0;
+    }
+    @media (max-width: 1100px) {
+      .ac-two {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .own {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px 14px;
       margin-top: 12px;
     }
     .ob {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-      padding: 12px;
-      border-radius: var(--radius-sm);
-      background: var(--panel-2);
-    }
-    .oinfo {
-      flex: 1;
-      min-width: 0;
+      width: 156px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
+    }
+    .ob button {
+      white-space: normal;
+      height: auto;
+    }
+    .ocard {
+      display: block;
+      border-radius: var(--radius-lg);
+      color: inherit;
+      text-decoration: none;
+    }
+    .ocard:hover {
+      transform: translateY(-3px);
+    }
+    .under {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 2px 8px;
+      margin: 0;
+      font-size: var(--fs-xs);
+    }
+    .under dt {
+      color: var(--muted);
+    }
+    .under dd {
+      margin: 0;
+      text-align: right;
     }
     .rg {
       display: flex;
@@ -526,8 +597,23 @@ export class UdtAcademyPage {
   });
   protected readonly bpCost = computed(() => buildCost(this.bpSkill(), this.bpTraits()));
 
+  /** One task at a time (decision 441); the address keeps it (#mentors, #own). */
+  protected readonly view = signal<AcademyView>('new');
+  protected readonly views = computed((): Choice<AcademyView>[] => [
+    { value: 'new', label: 'udt.academy.v.new' },
+    { value: 'mentors', label: 'udt.academy.v.mentors' },
+    { value: 'own', label: 'udt.academy.v.own', params: { n: this.a()?.own.length ?? 0 } },
+  ]);
+
   constructor() {
+    const f = inject(ActivatedRoute).snapshot.fragment;
+    if (f === 'mentors' || f === 'own') this.view.set(f);
     void this.load();
+  }
+
+  protected setView(v: AcademyView) {
+    this.view.set(v);
+    void this.router.navigate([], { fragment: v === 'new' ? undefined : v, replaceUrl: true });
   }
 
   async load() {
@@ -559,6 +645,11 @@ export class UdtAcademyPage {
       rarity: botRarity(this.bpSkill()),
       tag,
       traits: this.bpTraits(),
+      // A new bot starts at level 1 with one trait slot, rested.
+      level: 1,
+      xp: 0,
+      slots: 1,
+      stamina: 100,
       ...(this.blueprint() ? { potential: this.blueprint()!.rule.potential } : {}),
     };
   }
@@ -640,9 +731,6 @@ export class UdtAcademyPage {
   }
 
   /** Development and renaming are on My team (the bot's details). */
-  protected toTeam(botId: string) {
-    void this.router.navigate(['/udt/team'], { queryParams: { bot: botId } });
-  }
 
   protected async nominate(id: string) {
     await this.act(async () => this.grad.set(await this.api.udtNominate(id)));

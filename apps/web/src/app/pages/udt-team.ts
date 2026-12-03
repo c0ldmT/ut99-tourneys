@@ -1,6 +1,5 @@
 import { Guide } from '../components/guide';
 import { emptyLook, lookBody, UdtBotLook, type UdtLooks } from '../components/udt-bot-look';
-import { UdtBotPanel } from '../components/udt-bot-panel';
 import { UdtValuesHelp } from '../components/udt-values-help';
 import { UdtKeepersPanel } from '../components/udt-keepers';
 import { UdtLeagueNext } from '../components/udt-league-next';
@@ -8,15 +7,25 @@ import { UdtStaminaCard } from '../components/udt-stamina-card';
 import { DtWelcomeState } from '../components/dt-welcome';
 import { UdtCrestMark } from '../components/udt-crest';
 import { UdtLineupBoard, type TraitDrop } from '../components/udt-lineup-board';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { teamTodo } from '../core/team-todo';
+import { UdtTeamTodo } from '../components/udt-team-todo';
+import { type PanelTab, UdtBotPanel } from '../components/udt-bot-panel';
 import { Api } from '../core/api';
 import { Coin } from '../core/brand';
-import { I18n, TPipe, WhenPipe } from '../core/i18n';
+import { I18n, TPipe } from '../core/i18n';
 import { NeuroPipe, NeuroStore } from '../core/neuro';
 import { Toasts } from '../core/toast';
-import type { UdtLedgerEntry, UdtPacks, UdtView } from '../core/types';
+import type { UdtPacks, UdtView } from '../core/types';
 import type { LineupDraft } from '../core/udt-lineup';
 import {
   baseValue,
@@ -35,7 +44,6 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
   selector: 'app-udt-team',
   imports: [
     Guide,
-    WhenPipe,
     FormsModule,
     TPipe,
     NeuroPipe,
@@ -50,6 +58,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
     UdtLeagueNext,
     UdtCrestMark,
     UdtStaminaCard,
+    UdtTeamTodo,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -66,14 +75,15 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
         <app-udt-keepers />
       } @else if (!v.team) {
         <div class="udt-head">
-          <na-guide page="team" [params]="{ n: restPrice }" />
           <div>
             <div class="kpi udt-kick">
-              {{ 'udt.area.team' | t }} · {{ 'udt.season' | t: { n: v.season } }}
+              {{ 'udt.area.team' | t }} <span class="sep" aria-hidden="true">›</span>
+              {{ 'udt.season' | t: { n: v.season } }}
             </div>
             <h1 class="disp">{{ 'udt.found.title' | t }}</h1>
             <p class="muted">{{ 'udt.found.intro' | t }}</p>
           </div>
+          <na-guide page="team" [params]="{ n: restPrice }" />
         </div>
         <form class="card found" (ngSubmit)="found()">
           @if (v.keepers?.length) {
@@ -143,88 +153,91 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
         </form>
       } @else {
         <div class="udt-head">
-          <na-guide page="team" [params]="{ n: restPrice }" />
           <div>
             <div class="kpi udt-kick">
-              {{ 'udt.area.team' | t }} · {{ 'udt.season' | t: { n: v.season } }}
+              {{ 'udt.area.team' | t }} <span class="sep" aria-hidden="true">›</span>
+              {{ 'udt.season' | t: { n: v.season } }}
             </div>
             <h1 class="disp">
               @if (v.crest; as c) {
                 <udt-crest [crest]="c" [tag]="v.team.tag" [size]="34" />
               }
-              <span style="color: var(--hot-text)">{{ v.team.tag }}</span> {{ v.team.name }}
+              <span class="tm-tag">{{ v.team.tag }}</span> {{ v.team.name }}
             </h1>
-          </div>
-          <div class="udt-kpis">
-            <div>
-              <div class="kpi">{{ 'udt.spendable' | t }}</div>
-              <div class="v neuro">
-                <na-coin [size]="16" /> {{ spendable() ?? v.wallet?.spendable ?? 0 | neuro: false }}
+            <dl class="udt-facts">
+              <div>
+                <dt>{{ 'udt.spendable' | t }}</dt>
+                <dd class="neuro">
+                  <na-coin [size]="14" />
+                  {{ spendable() ?? v.wallet?.spendable ?? 0 | neuro: false }}
+                </dd>
               </div>
-            </div>
-            <div>
-              <div class="kpi">{{ 'udt.teamValue' | t }}</div>
-              <div class="v">{{ teamValue() | neuro }}</div>
-            </div>
-            <div>
-              <div class="kpi">{{ 'udt.salary' | t }}</div>
-              <div class="v" style="color: var(--danger)">−{{ salary() | neuro }}</div>
-            </div>
-            <div>
-              <div class="kpi">{{ 'udt.index' | t }}</div>
-              <div class="v">{{ v.index.toFixed(2) }}</div>
-            </div>
+              <div>
+                <dt>{{ 'udt.teamValue' | t }}</dt>
+                <dd>{{ teamValue() | neuro }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'udt.salary' | t }}</dt>
+                <dd class="tm-out">−{{ salary() | neuro }}</dd>
+              </div>
+              <div class="opt">
+                <dt>{{ 'udt.team.bots' | t }}</dt>
+                <dd>{{ v.roster.length }}</dd>
+              </div>
+            </dl>
           </div>
+          <na-guide page="team" [params]="{ n: restPrice }" />
         </div>
 
         <app-udt-league-next />
-        <!-- The lineup first, its stamina right below (users 30.11.). -->
-        <section class="card">
-          <udt-lineup-board
-            [roster]="v.roster"
-            [draft]="draft()"
-            [tag]="v.team.tag"
-            [inventory]="inventory()"
-            [weapons]="weapons()"
-            (changed)="saveLineup($event)"
-            (trait)="assign($event)"
-            (open)="openBot($event)"
-          />
-        </section>
+        <!-- The lineup with the open bot next to it (decision 441), its stamina right below. -->
+        <div class="tm-work" [class.wide]="wide()">
+          <section class="card tm-board">
+            <udt-lineup-board
+              #board
+              [roster]="v.roster"
+              [draft]="draft()"
+              [tag]="v.team.tag"
+              [inventory]="inventory()"
+              [weapons]="weapons()"
+              [selected]="panelId()"
+              (changed)="saveLineup($event)"
+              (trait)="assign($event)"
+              (open)="openBot($event)"
+            />
+          </section>
+          <aside class="tm-side">
+            @if (!wide() || !panelBot()) {
+              <udt-team-todo
+                [items]="todo()"
+                [cards]="inventory().length"
+                [max]="wide() ? 0 : 3"
+                (open)="openBot($event.botId, $event.tab)"
+              />
+            }
+            <udt-bot-panel
+              [bot]="panelBot()"
+              [inline]="wide()"
+              [prefer]="panelTab()"
+              [tag]="v.team.tag"
+              [spendable]="spendable() ?? v.wallet?.spendable ?? null"
+              [looks]="looks()"
+              [index]="v.index"
+              [camp]="v.camp ?? null"
+              [traitCards]="inventory().length"
+              (changed)="load()"
+              (closed)="panelId.set(null)"
+              (move)="board.pick($event)"
+            />
+          </aside>
+        </div>
         <udt-stamina-card
           [roster]="v.roster"
           [spendable]="spendable() ?? v.wallet?.spendable ?? null"
           (changed)="load()"
           (open)="openBot($event, 'stamina')"
         />
-        <udt-bot-panel
-          [bot]="panelBot()"
-          [prefer]="panelTab()"
-          [tag]="v.team.tag"
-          [spendable]="spendable() ?? v.wallet?.spendable ?? null"
-          [looks]="looks()"
-          [index]="v.index"
-          [camp]="v.camp ?? null"
-          [traitCards]="inventory().length"
-          (changed)="load()"
-          (closed)="panelId.set(null)"
-        />
         <app-udt-keepers (changed)="load()" />
-
-        <section class="card">
-          <h2>{{ 'udt.ledger' | t }}</h2>
-          @for (l of ledger(); track l.id) {
-            <div class="lrow">
-              <span class="grow">{{ 'udt.kind.' + l.kind | t }}</span>
-              <span class="muted small">{{ l.at | when: 'relShort' }}</span>
-              <span class="mono" [class.up]="l.amount > 0" [class.down]="l.amount < 0"
-                >{{ l.amount > 0 ? '+' : '' }}{{ l.amount | neuro }}</span
-              >
-            </div>
-          } @empty {
-            <p class="muted small">{{ 'udt.ledgerEmpty' | t }}</p>
-          }
-        </section>
       }
     }
   `,
@@ -255,23 +268,38 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
       border: 1px solid var(--udt);
       background: color-mix(in srgb, var(--udt) 8%, transparent);
     }
-    .lrow {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 0;
-      border-top: 1px solid var(--border);
-      flex-wrap: wrap;
+    .tm-tag {
+      color: var(--hot-text);
     }
-    .grow {
-      flex: 1 1 200px;
+    .tm-out {
+      color: var(--danger);
+    }
+    /* Narrow: what is to do first, then the lineup; the bot opens over the page. */
+    .tm-work {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .tm-work > * {
+      margin: 0;
       min-width: 0;
     }
-    .up {
-      color: var(--live);
+    /* Wide: the open bot (or the to-do list) stays next to the lineup while the page scrolls. */
+    .tm-work.wide {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 372px;
+      align-items: start;
     }
-    .down {
-      color: var(--danger);
+    .wide .tm-side {
+      position: sticky;
+      top: 76px;
+      max-height: calc(100vh - 92px);
+      overflow-y: auto;
+      border-radius: var(--radius);
+    }
+    .tm-board {
+      padding: 14px 12px;
     }
   `,
 })
@@ -281,7 +309,6 @@ export class UdtTeamPage {
   private readonly i18n = inject(I18n);
   private readonly toasts = inject(Toasts);
   protected readonly view = signal<UdtView | null>(null);
-  protected readonly ledger = signal<UdtLedgerEntry[]>([]);
   /** The shared Neuro state (the same as in the navbar). */
   protected readonly spendable = inject(NeuroStore).spendable;
   protected readonly busy = signal(false);
@@ -312,9 +339,19 @@ export class UdtTeamPage {
   /** The bot whose details are open (bot panel). */
   protected readonly panelId = signal<string | null>(null);
   /** The tab the bot details open on (from the stamina card: stamina). */
-  protected readonly panelTab = signal<'stamina' | null>(null);
+  protected readonly panelTab = signal<PanelTab | null>(null);
   protected readonly panelBot = computed(
     () => this.view()?.roster.find((b) => b.botId === this.panelId()) ?? null,
+  );
+  /** Wide screens show the open bot next to the lineup, narrow ones over the page. */
+  protected readonly wide = signal(false);
+  /** What waits: points to give, tired bots, free trait slots (decision 441). */
+  protected readonly todo = computed(() =>
+    teamTodo(
+      this.view()?.roster ?? [],
+      this.inventory().length,
+      DEFAULT_ECONOMY.stamina.tiredBelow,
+    ),
   );
   /** Saves one after the other (fast drops). */
   private saving: Promise<void> = Promise.resolve();
@@ -338,6 +375,11 @@ export class UdtTeamPage {
       traits: { ...this.values },
       tag: this.teamTag || undefined,
       value: this.cost(),
+      // A new bot starts at level 1 with one trait slot, rested.
+      level: 1,
+      xp: 0,
+      slots: 1,
+      stamina: 100,
     };
   });
   protected readonly teamValue = computed(() =>
@@ -352,6 +394,11 @@ export class UdtTeamPage {
     // ?bot=<id> (e.g. from the academy) opens that bot's details.
     const bot = inject(ActivatedRoute).snapshot.queryParamMap.get('bot');
     if (bot) this.panelId.set(bot);
+    const mq = window.matchMedia('(min-width: 1180px)');
+    this.wide.set(mq.matches);
+    const onMq = (e: MediaQueryListEvent) => this.wide.set(e.matches);
+    mq.addEventListener('change', onMq);
+    inject(DestroyRef).onDestroy(() => mq.removeEventListener('change', onMq));
     void this.load();
   }
 
@@ -369,7 +416,6 @@ export class UdtTeamPage {
       if (v.enabled && v.season !== null && !this.looks())
         this.looks.set(await this.api.udtLooks().catch(() => null));
       if (v.team) {
-        this.ledger.set(await this.api.udtLedger());
         this.packs.set(await this.api.udtPacks());
       }
     } catch {
@@ -405,7 +451,12 @@ export class UdtTeamPage {
     this.tick();
   }
 
-  protected openBot(id: string, tab: 'stamina' | null = null) {
+  protected openBot(id: string, tab: PanelTab | null = null) {
+    // A second click on the open bot closes it (the board marks it).
+    if (tab === null && this.panelId() === id) {
+      this.panelId.set(null);
+      return;
+    }
     this.panelTab.set(tab);
     this.panelId.set(id);
   }

@@ -174,9 +174,19 @@ import { ReportButton } from '../components/report-button';
                           [small]="true"
                           [dim]="!!b.blocked"
                           [note]="
-                            b.blocked ? blockedText(b) : b.homemade ? ('udt.trades.own' | t) : null
+                            b.blocked
+                              ? ('udt.trades.n.blocked' | t)
+                              : b.homemade
+                                ? ('udt.trades.n.own' | t)
+                                : null
                           "
                         />
+                        <!-- The reason in full below the card: the card's foot is one short line. -->
+                        @if (b.blocked || b.homemade) {
+                          <span class="why">{{
+                            b.blocked ? blockedText(b) : ('udt.trades.own' | t)
+                          }}</span>
+                        }
                       </button>
                     }
                   </div>
@@ -216,9 +226,19 @@ import { ReportButton } from '../components/report-button';
                           [small]="true"
                           [dim]="!!b.blocked"
                           [note]="
-                            b.blocked ? blockedText(b) : b.homemade ? ('udt.trades.own' | t) : null
+                            b.blocked
+                              ? ('udt.trades.n.blocked' | t)
+                              : b.homemade
+                                ? ('udt.trades.n.own' | t)
+                                : null
                           "
                         />
+                        <!-- The reason in full below the card: the card's foot is one short line. -->
+                        @if (b.blocked || b.homemade) {
+                          <span class="why">{{
+                            b.blocked ? blockedText(b) : ('udt.trades.own' | t)
+                          }}</span>
+                        }
                       </button>
                     }
                   </div>
@@ -397,8 +417,23 @@ import { ReportButton } from '../components/report-button';
       align-items: flex-start;
       gap: 10px;
     }
+    .why {
+      display: block;
+      max-width: 156px;
+      margin-top: 6px;
+      font-size: var(--fs-xs);
+      font-weight: 400;
+      line-height: 1.3;
+      text-align: left;
+      white-space: normal;
+      color: var(--text-2);
+    }
     .pb {
       position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      height: auto;
       padding: 3px;
       min-height: 0;
       border-radius: var(--radius-lg);

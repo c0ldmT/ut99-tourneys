@@ -42,9 +42,11 @@ export const UDT_AREAS: readonly UdtArea[] = [
       { label: 'udt.tab.team', link: '/udt/team' },
       { label: 'udt.nav.academy', link: '/udt/academy' },
       { label: 'udt.nav.club', link: '/udt/club' },
+      // The team's money as a page of its own (decision 441): salaries and the ledger.
+      { label: 'udt.nav.finance', link: '/udt/finance' },
       { label: 'udt.nav.yearbook', link: '/udt/yearbook' },
     ],
-    paths: ['/udt/team', '/udt/academy', '/udt/club', '/udt/yearbook', '/udt/bot/'],
+    paths: ['/udt/team', '/udt/academy', '/udt/club', '/udt/finance', '/udt/yearbook', '/udt/bot/'],
   },
   {
     id: 'league',

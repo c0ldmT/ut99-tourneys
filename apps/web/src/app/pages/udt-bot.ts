@@ -86,22 +86,22 @@ import { ReportButton } from '../components/report-button';
               <span>{{ 'udt.bot.madeBy' | t: { name: m.breeder, s: m.season } }}</span>
             }
           </p>
-        </div>
-        <div class="udt-kpis">
-          <div>
-            <div class="kpi">{{ kpiLabel('udt.bot.games') }}</div>
-            <div class="v">{{ kpi()?.games ?? 0 }}</div>
-          </div>
-          <div>
-            <div class="kpi">{{ kpiLabel('udt.bot.wins') }}</div>
-            <div class="v">{{ kpi()?.gamesWon ?? 0 }}</div>
-          </div>
-          @if (!p.roster?.starter && p.bot.value !== null) {
+          <dl class="udt-facts">
             <div>
-              <div class="kpi">{{ 'udt.bot.value' | t }}</div>
-              <div class="v">{{ p.bot.value | neuro }}</div>
+              <dt>{{ kpiLabel('udt.bot.games') }}</dt>
+              <dd>{{ kpi()?.games ?? 0 }}</dd>
             </div>
-          }
+            <div>
+              <dt>{{ kpiLabel('udt.bot.wins') }}</dt>
+              <dd>{{ kpi()?.gamesWon ?? 0 }}</dd>
+            </div>
+            @if (!p.roster?.starter && p.bot.value !== null) {
+              <div>
+                <dt>{{ 'udt.bot.value' | t }}</dt>
+                <dd>{{ p.bot.value | neuro }}</dd>
+              </div>
+            }
+          </dl>
         </div>
       </div>
 

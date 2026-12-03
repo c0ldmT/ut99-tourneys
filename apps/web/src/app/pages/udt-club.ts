@@ -27,8 +27,9 @@ const LINKS: Partial<Record<ClubUpgrade, { link: string; fragment?: string }>> =
 
 interface Tile {
   b: UdtClubUpgrade;
-  /** What it does now (built) or at its first level. */
-  now: string;
+  /** What it does now (built) or at its first level, and the label of that. */
+  eff: string;
+  effLabel: string;
   built: boolean;
   top: boolean;
   multi: boolean;
@@ -64,10 +65,10 @@ interface WallItem {
       } @else {
         <!-- Page head like every Dream Team page, the buildings without a card around them (decision 304). -->
         <div class="udt-head">
-          <na-guide page="club" [params]="{ i: indexText() }" />
           <div>
             <div class="kpi udt-kick">
-              {{ 'udt.area.team' | t }} · {{ 'udt.season' | t: { n: v.season ?? 0 } }}
+              {{ 'udt.area.team' | t }} <span class="sep" aria-hidden="true">›</span>
+              {{ 'udt.season' | t: { n: v.season ?? 0 } }}
             </div>
             <h1 id="club-title" class="disp">
               @if (v.crest; as c) {
@@ -75,14 +76,26 @@ interface WallItem {
               }
               {{ 'udt.club.title' | t }}
             </h1>
-            <p class="muted">{{ 'udt.club.intro' | t: { i: indexText() } }}</p>
+            <dl class="udt-facts">
+              <div>
+                <dt>{{ 'udt.club.spent' | t }}</dt>
+                <dd>{{ v.clubSpent ?? 0 | neuro }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'udt.club.f.built' | t }}</dt>
+                <dd>{{ 'udt.club.f.builtOf' | t: { n: levels().have, of: levels().of } }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'udt.spendable' | t }}</dt>
+                <dd>{{ v.wallet?.spendable ?? 0 | neuro }}</dd>
+              </div>
+              <div class="opt">
+                <dt>{{ 'udt.club.f.until' | t }}</dt>
+                <dd>{{ 'udt.club.f.seasonEnd' | t }}</dd>
+              </div>
+            </dl>
           </div>
-          <div class="udt-kpis">
-            <div>
-              <div class="kpi">{{ 'udt.club.spent' | t }}</div>
-              <div class="v neuro">{{ v.clubSpent ?? 0 | neuro }}</div>
-            </div>
-          </div>
+          <na-guide page="club" [params]="{ i: indexText() }" />
         </div>
         <section class="club" aria-labelledby="club-title">
           <div class="cgrid">
@@ -90,20 +103,26 @@ interface WallItem {
               <div class="bld" [class.built]="x.built">
                 <div class="bhead">
                   <h2>{{ 'udt.club.k.' + x.b.kind | t }}</h2>
-                  @if (x.multi) {
-                    <span
-                      class="lvl"
-                      role="img"
-                      [attr.aria-label]="'udt.club.level' | t: { n: x.b.level, max: x.b.max }"
-                    >
-                      @for (i of x.pips; track i) {
-                        <i [class.on]="i < x.b.level"></i>
-                      }
-                    </span>
-                  }
+                  <span
+                    class="lvl"
+                    role="img"
+                    [attr.aria-label]="'udt.club.level' | t: { n: x.b.level, max: x.b.max }"
+                  >
+                    @for (i of x.pips; track i) {
+                      <i
+                        class="udt-pip"
+                        [class.on]="i < x.b.level"
+                        [class.lock]="i >= x.b.level"
+                      ></i>
+                    }
+                  </span>
                 </div>
-                <b class="now" [class.on]="x.built">{{ x.now }}</b>
                 <span class="muted small note">{{ x.note }}</span>
+                <!-- What it brings, as label and value (decision 441). -->
+                <div class="fx" [class.on]="x.built">
+                  <span>{{ x.effLabel }}</span>
+                  <b>{{ x.eff }}</b>
+                </div>
                 <div class="acts">
                   <button
                     type="button"
@@ -125,6 +144,12 @@ interface WallItem {
                       {{ 'udt.club.build' | t }} · {{ x.b.price ?? 0 | neuro }}
                     }
                   </button>
+                  @if (!x.top && (x.b.price ?? 0) > (v.wallet?.spendable ?? 0)) {
+                    <span class="lack">{{
+                      'common.lack'
+                        | t: { n: ((x.b.price ?? 0) - (v.wallet?.spendable ?? 0) | neuro) }
+                    }}</span>
+                  }
                   @if (x.link; as l) {
                     <a
                       [routerLink]="l.link"
@@ -222,15 +247,17 @@ interface WallItem {
       gap: 16px;
       margin-bottom: 18px;
     }
+    /* Every building as tall as the next (decision 441). */
     .cgrid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-auto-rows: 1fr;
       gap: 14px;
     }
     .bld {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+      display: grid;
+      grid-template-rows: auto 1fr auto auto;
+      gap: 10px;
       padding: 16px;
       border-radius: var(--radius);
       border: 1px solid var(--line);
@@ -238,7 +265,6 @@ interface WallItem {
     }
     .bld.built {
       border-color: color-mix(in srgb, var(--live) 50%, transparent);
-      background: color-mix(in srgb, var(--live) 5%, transparent);
     }
     .bhead {
       display: flex;
@@ -255,23 +281,37 @@ interface WallItem {
     }
     .lvl {
       display: inline-flex;
-      gap: 4px;
+      gap: 3px;
     }
-    .lvl i {
-      display: block;
+    .lvl .udt-pip {
       width: 16px;
-      height: 6px;
-      border-radius: var(--radius-xs);
-      background: var(--line);
+      height: 10px;
     }
-    .lvl i.on {
+    .lvl .udt-pip.on {
       background: var(--live);
     }
-    .now.on {
-      color: var(--live);
+    .fx {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 12px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--panel-2);
+      font-size: var(--fs-sm);
     }
-    .note {
-      flex: 1 1 auto;
+    .fx span {
+      font-size: var(--fs-2xs);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .fx b {
+      font-weight: 600;
+    }
+    .fx.on b {
+      color: var(--live);
     }
     .acts {
       display: flex;
@@ -429,6 +469,15 @@ export class UdtClubPage {
     () => this.draft() ?? this.view()?.crest ?? { shape: CREST_SHAPES[0], color: CREST_COLORS[0] },
   );
 
+  /** Levels built of all levels there are (the head's fact). */
+  protected readonly levels = computed(() => {
+    const club = this.view()?.club ?? [];
+    return {
+      have: club.reduce((n, b) => n + b.level, 0),
+      of: club.reduce((n, b) => n + b.max, 0),
+    };
+  });
+
   protected readonly tiles = computed<Tile[]>(() => {
     const v = this.view();
     if (!v) return [];
@@ -441,17 +490,16 @@ export class UdtClubPage {
       const built = b.level > 0;
       const multi = b.max > 1;
       const eff = (n: number) => this.i18n.t(`udt.club.e.${b.kind}.${n}`, fan);
-      const now = built
-        ? eff(b.level)
-        : multi
-          ? this.i18n.t('udt.club.first', { eff: eff(1) })
-          : eff(1);
+      const effLabel = multi
+        ? this.i18n.t('udt.club.levelN', { n: built ? b.level : 1 })
+        : this.i18n.t(built ? 'udt.club.fx.now' : 'udt.club.fx.gives');
       let note = this.i18n.t(`udt.club.n.${b.kind}`);
       if (b.kind === 'fanshop' && built)
         note = this.i18n.t('udt.club.earned', { n: this.money(b.earned) });
       return {
         b,
-        now,
+        eff: eff(built ? b.level : 1),
+        effLabel,
         built,
         top: b.price === null,
         multi,

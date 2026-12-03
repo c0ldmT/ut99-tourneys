@@ -90,7 +90,14 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <dialog #dlg class="panel" aria-labelledby="udt-panel-title" (close)="closed.emit()">
+    <dialog
+      #dlg
+      class="panel"
+      [class.inline]="inline()"
+      aria-labelledby="udt-panel-title"
+      (close)="closed.emit()"
+      (keydown.escape)="inline() && close()"
+    >
       @if (bot(); as b) {
         <div class="head">
           <div class="ht">
@@ -102,13 +109,21 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
               >
             }
           </div>
+          @if (inline() && !view()) {
+            <!-- Always in view next to the lineup: the tab Use may be scrolled out of the row. -->
+            <button type="button" class="movebtn" (click)="changePlace(b)">
+              {{ 'udt.panel.move' | t }}
+            </button>
+          }
           <button type="button" class="x" [attr.aria-label]="'toast.close' | t" (click)="close()">
             ×
           </button>
         </div>
         <div class="body">
           <div class="left">
-            <udt-card [bot]="card(b)" [small]="narrow()" />
+            @if (!inline()) {
+              <udt-card [bot]="card(b)" [small]="narrow()" />
+            }
             <div class="facts small">
               @if (b.starter) {
                 <span class="muted">{{ 'udt.starter' | t }}</span>
@@ -534,6 +549,12 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                   <section>
                     <h3>{{ 'udt.panel.lineup' | t }}</h3>
                     <p class="small">{{ lineupText(b) }}</p>
+                    @if (!view()) {
+                      <!-- Without dragging (decision 441): the board takes the next tap. -->
+                      <button type="button" class="movebtn" (click)="changePlace(b)">
+                        {{ 'udt.panel.move' | t }}
+                      </button>
+                    }
                   </section>
                   <section>
                     <h3>{{ 'udt.mhFocus.title' | t }}</h3>
@@ -625,6 +646,56 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
       background: var(--panel);
       color: var(--text);
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    /* Next to the lineup (decision 441): a block of its column, no card on the left. */
+    .panel.inline {
+      position: static;
+      width: 100%;
+      max-height: none;
+      margin: 0;
+      box-shadow: none;
+    }
+    .inline .body {
+      flex-direction: column-reverse;
+      flex-wrap: nowrap;
+      gap: 14px;
+      padding: 12px 14px 16px;
+    }
+    .inline .left {
+      margin: 0;
+      align-items: flex-start;
+    }
+    .inline .facts {
+      max-width: none;
+      align-items: flex-start;
+      text-align: left;
+    }
+    .inline .right {
+      flex: none;
+      width: 100%;
+    }
+    .inline .kpis3 > div {
+      padding: 8px;
+    }
+    .inline .fm {
+      font-size: var(--fs-sm);
+      line-height: 1.3;
+    }
+    .inline .ptabs {
+      margin: 0 -6px;
+    }
+    .inline .head h2 {
+      font-size: var(--fs-xl);
+    }
+    .movebtn {
+      align-self: flex-start;
+    }
+    .head .movebtn {
+      align-self: center;
+      margin-left: auto;
+      height: 32px;
+      padding: 0 10px;
+      font-size: var(--fs-sm);
     }
     .panel::backdrop {
       background: rgba(4, 6, 10, 0.72);
@@ -1023,8 +1094,16 @@ export class UdtBotPanel {
   readonly team = input<{ name: string; tag: string; manager: string } | null>(null);
   /** Trait cards in the inventory (a free slot then gets a dot). */
   readonly traitCards = input(0);
+  /**
+   * Next to the lineup instead of over the page (decision 441): the same dialog, opened without
+   * a backdrop and laid out as a block of its column; the card on the left is left out (the
+   * board shows it).
+   */
+  readonly inline = input(false);
   readonly changed = output<void>();
   readonly closed = output<void>();
+  /** "Change place": the board picks the bot, the next tap on a place puts it. */
+  readonly move = output<string>();
 
   protected readonly busy = signal(false);
   protected readonly tab = signal<PanelTab>('dev');
@@ -1117,6 +1196,8 @@ export class UdtBotPanel {
     return b ? xpStep(b.xp, b.level) : null;
   });
   private shownId: string | null = null;
+  /** How the dialog was opened (modal, or as a block of the page). */
+  private modal = false;
 
   constructor() {
     const mq = window.matchMedia('(max-width: 640px)');
@@ -1164,13 +1245,26 @@ export class UdtBotPanel {
         this.restPoints.set(max);
       } else if (b && untracked(this.restPoints) > max) this.restPoints.set(max);
       this.shownId = b?.botId ?? null;
-      if (b && !d.open) d.showModal();
+      // Inline it opens without a backdrop; a change of the layout opens it the other way.
+      const inline = this.inline();
+      if (d.open && this.modal === inline) d.close();
+      if (b && !d.open) {
+        this.modal = !inline;
+        if (inline) d.show();
+        else d.showModal();
+      }
       if (!b && d.open) d.close();
     });
   }
 
   close() {
     this.dlg().nativeElement.close();
+  }
+
+  protected changePlace(b: UdtRosterBot) {
+    this.move.emit(b.botId);
+    // Over the page the dialog would hide the board.
+    if (!this.inline()) this.close();
   }
 
   protected pickTab(t: PanelTab) {

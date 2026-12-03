@@ -1,4 +1,4 @@
-import { type Choice, Segment, Tabs } from './choice';
+import { type Choice, Segment } from './choice';
 import {
   CdkDrag,
   CdkDragPlaceholder,
@@ -17,6 +17,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { I18n, TPipe } from '../core/i18n';
@@ -30,8 +31,9 @@ import {
   type LineupMode,
   type LineupPos,
 } from '../core/udt-lineup';
+import { UdtBotRow } from './udt-bot-row';
 
-/** What is dragged (or picked by tapping). */
+/** What is dragged (or picked to be put by a tap). */
 /** `from`: the place the card was taken from (a bench bot may also hold a slot of the mode). */
 type Item =
   { kind: 'bot'; id: string; from?: LineupPos } | { kind: 'trait'; card: UdtInventoryCard };
@@ -46,33 +48,74 @@ export interface TraitDrop {
 }
 
 /**
- * The lineup board of My team: the five places of the mode and the bench, the roster and the
- * trait inventory. Cards are dragged (mouse; on touch after a short hold) or picked by a tap and
- * put by a second tap: between places (they swap), from the roster into the lineup and back,
- * traits onto bots. Every change goes out at once (`changed`), the page saves it.
+ * The lineup board of My team (decision 441): the five places of the mode, the bench, the bots
+ * without a place and the trait cards of the inventory. A click on a bot opens it (`open`: the
+ * page shows its details next to the board). Cards are dragged (mouse; on touch after a short
+ * hold): between places (they swap), onto the bench, out of the lineup, traits onto bots.
+ * Without dragging: `pick(botId)` (the details' "change place") or a tap on a trait card, then
+ * a tap on the target. Phones show rows instead of cards. Every change goes out at once
+ * (`changed`), the page saves it.
  */
 @Component({
   selector: 'udt-lineup-board',
   imports: [
     Segment,
-    Tabs,
     CdkDropListGroup,
     CdkDropList,
     CdkDrag,
     CdkDragPlaceholder,
     FormsModule,
+    NgTemplateOutlet,
     RouterLink,
     TPipe,
     UdtCard,
+    UdtBotRow,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="board" cdkDropListGroup [class.picking]="picked() !== null">
+    <!-- One bot on a place: the card (wide screens) and the row (phones). -->
+    <ng-template #botTpl let-b let-pos="pos" let-label="label" let-short="short">
+      <div
+        class="dcard"
+        cdkDrag
+        [cdkDragData]="botItem(b.botId, pos)"
+        [cdkDragStartDelay]="delay"
+        (cdkDragEnded)="dragEnded()"
+        [class.sel]="isPicked(b.botId) || selected() === b.botId"
+        [class.dup]="pos && dupNote(b.botId, pos) !== ''"
+        [title]="pos ? dupNote(b.botId, pos) : ''"
+        tabindex="0"
+        role="button"
+        [attr.aria-label]="b.name + (label ? ', ' + label : '')"
+        [attr.aria-pressed]="selected() === b.botId"
+        (click)="tapBot(b.botId, pos, $event)"
+        (keydown.enter)="tapBot(b.botId, pos, $event)"
+        (keydown.space)="tapBot(b.botId, pos, $event)"
+      >
+        <udt-card
+          class="full"
+          [bot]="card(b)"
+          [small]="true"
+          grow
+          [note]="noteOf(b, pos)"
+          [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
+          [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
+        />
+        <udt-bot-row class="line" [bot]="b" [place]="short ?? label" [note]="focusOf(b)" />
+        <div class="ph" *cdkDragPlaceholder></div>
+      </div>
+    </ng-template>
+
+    <div
+      class="board"
+      cdkDropListGroup
+      [class.picking]="picked() !== null"
+      [class.has-cards]="inventory().length > 0"
+    >
       <div class="row between">
         <h2>{{ 'udt.lineup' | t }}</h2>
         <na-segment [options]="modeOptions" [(value)]="mode" label="udt.board.mode" />
       </div>
-      <p class="muted small hint">{{ 'udt.board.hint' | t }}</p>
 
       <div class="udt-arena field">
         @for (pos of slotPos; track pos.i) {
@@ -91,52 +134,29 @@ export interface TraitDrop {
             (keydown.enter)="tapTarget(pos, $event)"
             (keydown.space)="tapTarget(pos, $event)"
           >
-            <span class="pno">#{{ pos.i + 1 }}</span>
             @if (botAt(pos); as b) {
-              <div
-                class="dcard"
-                cdkDrag
-                [cdkDragData]="botItem(b.botId, pos)"
-                [cdkDragStartDelay]="delay"
-                (cdkDragEnded)="dragEnded()"
-                [class.sel]="isPicked(b.botId)"
-                [class.dup]="dupNote(b.botId, pos) !== ''"
-                [title]="dupNote(b.botId, pos)"
-                tabindex="0"
-                role="button"
-                [attr.aria-label]="b.name + ' · ' + (placeLabel(b.botId, pos) ?? '')"
-                [attr.aria-pressed]="isPicked(b.botId)"
-                (click)="tapBot(b.botId, pos, $event)"
-                (keydown.enter)="tapBot(b.botId, pos, $event)"
-                (keydown.space)="tapBot(b.botId, pos, $event)"
-              >
-                <udt-card
-                  [bot]="card(b)"
-                  [small]="true"
-                  fill
-                  [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
-                  [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
-                  (pointsClick)="open.emit(b.botId)"
-                />
-                @if (mode() === 'mh' && b.mhFocus) {
-                  <!-- the bot's Monster Hunt focus (set in its details, decision 239) -->
-                  <span class="mf-chip" [title]="'udt.mhFocus.hint.' + b.mhFocus | t">{{
-                    'udt.mhFocus.' + b.mhFocus | t
-                  }}</span>
-                }
-                <div class="ph" *cdkDragPlaceholder></div>
-              </div>
+              <ng-container
+                [ngTemplateOutlet]="botTpl"
+                [ngTemplateOutletContext]="{ $implicit: b, pos: pos, label: '#' + (pos.i + 1) }"
+              />
             } @else {
-              <div class="empty">{{ 'udt.board.free' | t }}</div>
+              <div class="empty">
+                <b>#{{ pos.i + 1 }}</b
+                ><span>{{ 'udt.board.free' | t }}</span>
+              </div>
             }
+            <span class="pno" aria-hidden="true">#{{ pos.i + 1 }}</span>
           </div>
         }
       </div>
-      <div class="benchrow">
-        <span class="kpi">{{ 'udt.bench' | t }}</span>
+
+      <div class="sub">
+        <h3 class="hb">
+          {{ 'udt.bench' | t }} <span>{{ 'udt.board.benchHint' | t }}</span>
+        </h3>
         @for (pos of benchPos; track pos.i) {
           <div
-            class="place bench"
+            class="place"
             cdkDropList
             cdkDropListSortingDisabled
             [cdkDropListData]="pos"
@@ -151,55 +171,77 @@ export interface TraitDrop {
             (keydown.space)="tapTarget(pos, $event)"
           >
             @if (botAt(pos); as b) {
-              <div
-                class="dcard"
-                cdkDrag
-                [cdkDragData]="botItem(b.botId, pos)"
-                [cdkDragStartDelay]="delay"
-                (cdkDragEnded)="dragEnded()"
-                [class.sel]="isPicked(b.botId)"
-                [class.dup]="dupNote(b.botId, pos) !== ''"
-                [title]="dupNote(b.botId, pos)"
-                tabindex="0"
-                role="button"
-                [attr.aria-label]="b.name + ' · ' + (placeLabel(b.botId, pos) ?? '')"
-                [attr.aria-pressed]="isPicked(b.botId)"
-                (click)="tapBot(b.botId, pos, $event)"
-                (keydown.enter)="tapBot(b.botId, pos, $event)"
-                (keydown.space)="tapBot(b.botId, pos, $event)"
-              >
-                <udt-card
-                  [bot]="card(b)"
-                  [small]="true"
-                  fill
-                  [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
-                  [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
-                  (pointsClick)="open.emit(b.botId)"
-                />
-                @if (mode() === 'mh' && b.mhFocus) {
-                  <!-- the bot's Monster Hunt focus (set in its details, decision 239) -->
-                  <span class="mf-chip" [title]="'udt.mhFocus.hint.' + b.mhFocus | t">{{
-                    'udt.mhFocus.' + b.mhFocus | t
-                  }}</span>
-                }
-                <div class="ph" *cdkDragPlaceholder></div>
-              </div>
+              <ng-container
+                [ngTemplateOutlet]="botTpl"
+                [ngTemplateOutletContext]="{
+                  $implicit: b,
+                  pos: pos,
+                  label: placeLabel('', pos),
+                  short: '' + (pos.i + 1),
+                }"
+              />
             } @else {
-              <div class="empty">{{ 'udt.bench' | t }} {{ pos.i + 1 }}</div>
+              <div class="empty">
+                <b>{{ 'udt.bench' | t }} {{ pos.i + 1 }}</b
+                ><span>{{ 'udt.board.free' | t }}</span>
+              </div>
             }
           </div>
         }
+        <h3 class="hr">
+          {{ 'udt.board.rest' | t }}
+          <span>{{ 'udt.board.restN' | t: { n: reserve().length, of: roster().length } }}</span>
+        </h3>
+        <div class="rest">
+          @for (b of reserve(); track b.botId) {
+            @let rpos = rosterPos(b.botId);
+            <div
+              class="place"
+              cdkDropList
+              cdkDropListSortingDisabled
+              [cdkDropListData]="rpos"
+              [cdkDropListEnterPredicate]="acceptRoster"
+              (cdkDropListDropped)="dropped($event)"
+              [class.target]="picked() !== null"
+              (click)="tapTarget(rpos)"
+            >
+              <ng-container
+                [ngTemplateOutlet]="botTpl"
+                [ngTemplateOutletContext]="{ $implicit: b, pos: null, label: '' }"
+              />
+            </div>
+          }
+          <div
+            class="place outzone"
+            cdkDropList
+            cdkDropListSortingDisabled
+            [cdkDropListData]="out"
+            [cdkDropListEnterPredicate]="acceptBot"
+            (cdkDropListDropped)="dropped($event)"
+            [class.target]="picked()?.kind === 'bot'"
+            [attr.tabindex]="picked()?.kind === 'bot' ? 0 : null"
+            [attr.role]="picked()?.kind === 'bot' ? 'button' : null"
+            (click)="tapTarget(out)"
+            (keydown.enter)="tapTarget(out, $event)"
+            (keydown.space)="tapTarget(out, $event)"
+          >
+            <div class="empty">
+              <span>{{ 'udt.board.outZone' | t }}</span>
+              <a routerLink="/udt/market" (click)="$event.stopPropagation()">{{
+                'udt.toMarket' | t
+              }}</a>
+            </div>
+          </div>
+        </div>
       </div>
 
       @if (picked(); as p) {
         <div class="pickbar" role="status">
           @if (p.kind === 'bot') {
             <span
-              ><b>{{ nameOf(p.id) }}</b> · {{ 'udt.board.pickedBot' | t }}</span
+              ><b>{{ nameOf(p.id) }}</b
+              >: {{ 'udt.board.pickedBot' | t }}</span
             >
-            <button type="button" (click)="open.emit(p.id); picked.set(null)">
-              {{ 'udt.board.details' | t }}
-            </button>
             @if (inLineup(p.id)) {
               <button type="button" (click)="tapTarget(out)">
                 {{ 'udt.board.out' | t }}
@@ -207,7 +249,8 @@ export interface TraitDrop {
             }
           } @else {
             <span
-              ><b>{{ 'udt.trait.' + p.card.code | t }}</b> · {{ 'udt.board.pickedTrait' | t }}</span
+              ><b>{{ 'udt.trait.' + p.card.code | t }}</b
+              >: {{ 'udt.board.pickedTrait' | t }}</span
             >
           }
           <button type="button" class="link" (click)="picked.set(null)">
@@ -236,154 +279,47 @@ export interface TraitDrop {
         </div>
       }
 
-      <div class="trays">
-        <na-tabs [options]="trayTabs()" [(value)]="tray" class="inset udt" />
-        <div class="tray" [class.hide]="tray() !== 'roster'">
-          <div
-            class="outzone"
-            cdkDropList
-            cdkDropListSortingDisabled
-            [cdkDropListData]="out"
-            [cdkDropListEnterPredicate]="acceptBot"
-            (cdkDropListDropped)="dropped($event)"
-            [class.target]="picked()?.kind === 'bot'"
-            [attr.tabindex]="picked()?.kind === 'bot' ? 0 : null"
-            [attr.role]="picked()?.kind === 'bot' ? 'button' : null"
-            (click)="tapTarget(out)"
-            (keydown.enter)="tapTarget(out, $event)"
-            (keydown.space)="tapTarget(out, $event)"
-          >
-            {{ 'udt.board.outZone' | t }}
-          </div>
-          <div class="cards">
-            @for (b of roster(); track b.botId) {
-              @let rpos = rosterPos(b.botId);
-              <div
-                class="rslot"
-                cdkDropList
-                cdkDropListSortingDisabled
-                [cdkDropListData]="rpos"
-                [cdkDropListEnterPredicate]="acceptRoster"
-                (cdkDropListDropped)="dropped($event)"
-                [class.target]="picked() !== null"
-                (click)="tapTarget(rpos)"
-              >
-                <div
-                  class="dcard"
-                  cdkDrag
-                  [cdkDragData]="botItem(b.botId)"
-                  [cdkDragStartDelay]="delay"
-                  (cdkDragEnded)="dragEnded()"
-                  [class.sel]="isPicked(b.botId)"
-                  [class.used]="inLineup(b.botId)"
-                  tabindex="0"
-                  role="button"
-                  [attr.aria-label]="
-                    b.name + ' · ' + (placeLabel(b.botId) ?? ('udt.board.outZone' | t))
-                  "
-                  [attr.aria-pressed]="isPicked(b.botId)"
-                  (click)="tapBot(b.botId, null, $event)"
-                  (keydown.enter)="tapBot(b.botId, null, $event)"
-                  (keydown.space)="tapBot(b.botId, null, $event)"
-                >
-                  <udt-card
-                    class="full"
-                    [bot]="card(b)"
-                    [small]="true"
-                    fill
-                    [note]="placeLabel(b.botId)"
-                    [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
-                    [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
-                    (pointsClick)="open.emit(b.botId)"
-                  />
-                  <!-- Phones: a compact strip instead of full cards (the field stays in view). -->
-                  <span class="mini">
-                    <span class="udt-chip r-{{ b.rarity }}"
-                      ><span>{{ b.effective.skill }}</span></span
-                    >
-                    <span class="mtxt"
-                      ><b>{{ b.name }}</b
-                      ><small class="muted">{{ placeLabel(b.botId) ?? '–' }}</small></span
-                    >
-                    @if ((b.own?.points ?? 0) > 0) {
-                      <button
-                        type="button"
-                        class="udt-plaque inline"
-                        [attr.aria-label]="'udt.points.plaque' | t: { n: b.own!.points }"
-                        (click)="$event.stopPropagation(); open.emit(b.botId)"
-                      >
-                        +{{ b.own!.points }}
-                      </button>
-                    }
-                  </span>
-                  <div class="ph" *cdkDragPlaceholder></div>
-                </div>
-              </div>
-            }
-          </div>
-          <a class="small" routerLink="/udt/market">{{ 'udt.toMarket' | t }}</a>
-        </div>
-        <div class="tray" [class.hide]="tray() !== 'traits'">
-          <div
-            class="chips"
-            cdkDropList
-            cdkDropListSortingDisabled
-            [cdkDropListData]="traitsPos"
-            [cdkDropListEnterPredicate]="acceptTraitBack"
-            (cdkDropListDropped)="dropped($event)"
-          >
-            @for (c of inventory(); track c.id) {
-              <span
-                class="udt-trait r-{{ c.rarity }} chip"
-                cdkDrag
-                [cdkDragData]="traitItem(c)"
-                [cdkDragStartDelay]="delay"
-                (cdkDragEnded)="dragEnded()"
-                [class.sel]="picked()?.kind === 'trait' && pickedCard() === c.id"
-                [title]="'udt.traitE.' + c.code | t"
-                tabindex="0"
-                role="button"
-                [attr.aria-pressed]="picked()?.kind === 'trait' && pickedCard() === c.id"
-                (click)="tapTrait(c, $event)"
-                (keydown.enter)="tapTrait(c, $event)"
-                (keydown.space)="tapTrait(c, $event)"
-                >{{ 'udt.trait.' + c.code | t }}
-                <small class="muted">{{ 'udt.traitE.' + c.code | t }}</small>
-              </span>
-            } @empty {
-              <span class="muted small"
-                >{{ 'udt.traits.none' | t }}
-                <a routerLink="/udt/packs">{{ 'udt.nav.packs' | t }}</a></span
-              >
-            }
-          </div>
+      <div class="tray">
+        <h3>
+          {{ 'udt.board.cards' | t }}
+          <span>{{ 'udt.board.cardsN' | t: { n: inventory().length } }}</span>
+        </h3>
+        <div
+          class="chips"
+          cdkDropList
+          cdkDropListSortingDisabled
+          [cdkDropListData]="traitsPos"
+          [cdkDropListEnterPredicate]="acceptTraitBack"
+          (cdkDropListDropped)="dropped($event)"
+        >
+          @for (c of inventory(); track c.id) {
+            <span
+              class="tcard r-{{ c.rarity }}"
+              cdkDrag
+              [cdkDragData]="traitItem(c)"
+              [cdkDragStartDelay]="delay"
+              (cdkDragEnded)="dragEnded()"
+              [class.sel]="pickedCard() === c.id"
+              tabindex="0"
+              role="button"
+              [attr.aria-pressed]="pickedCard() === c.id"
+              (click)="tapTrait(c, $event)"
+              (keydown.enter)="tapTrait(c, $event)"
+              (keydown.space)="tapTrait(c, $event)"
+              ><b><i class="udt-pip"></i>{{ 'udt.trait.' + c.code | t }}</b>
+              <small>{{ 'udt.traitE.' + c.code | t }}</small>
+            </span>
+          } @empty {
+            <span class="muted small"
+              >{{ 'udt.traits.none' | t }}
+              <a routerLink="/udt/packs">{{ 'udt.nav.packs' | t }}</a></span
+            >
+          }
         </div>
       </div>
     </div>
   `,
   styles: `
-    .mf-chip {
-      display: block;
-      margin-top: 4px;
-      text-align: center;
-      font-size: var(--fs-2xs);
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: var(--udt);
-    }
-    .dcard.dup {
-      opacity: 0.55;
-      outline: 1px dashed var(--muted);
-      outline-offset: 2px;
-    }
-    .dcard:focus-visible,
-    .chip:focus-visible,
-    .place:focus-visible,
-    .outzone:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
     .board {
       display: flex;
       flex-direction: column;
@@ -393,51 +329,89 @@ export interface TraitDrop {
       justify-content: space-between;
       align-items: center;
     }
-    .hint {
-      margin: -4px 0 0;
+    .field,
+    .sub {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
     }
     .field {
-      display: grid;
-      grid-template-columns: repeat(5, var(--slot-w, 150px));
-      justify-content: center;
+      padding: 14px 12px 26px;
+    }
+    .sub {
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-2);
+    }
+    h3 {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: var(--font);
+      font-size: var(--fs-2xs);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    h3 span {
+      letter-spacing: 0;
+      text-transform: none;
+      font-weight: 500;
+      color: var(--faint);
+    }
+    .hb {
+      grid-column: 1 / span 2;
+      grid-row: 1;
+    }
+    .hr {
+      grid-column: 3 / -1;
+      grid-row: 1;
     }
     .place {
       position: relative;
-      min-height: 150px;
+      min-width: 0;
       border-radius: var(--radius-lg);
-      transition:
-        box-shadow 0.15s,
-        background 0.15s;
+      transition: box-shadow 0.15s;
+    }
+    /* Bots without a place and the out zone, which takes what is left of the row. */
+    .rest {
+      grid-column: 3 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      min-width: 0;
+    }
+    .rest > .place {
+      flex: 0 0 calc((100% - 20px) / 3);
+    }
+    .rest > .outzone {
+      flex-grow: 1;
     }
     .pno {
       position: absolute;
       left: 6px;
       bottom: -18px;
+      font-family: var(--font-mono);
       font-size: var(--fs-2xs);
       color: var(--muted);
     }
     .empty {
-      width: var(--slot-w, 150px);
+      box-sizing: border-box;
       height: 100%;
-      min-height: 150px;
+      min-height: 333px;
+      padding: 8px;
       border: 2px dashed var(--line);
-      border-radius: var(--radius);
+      border-radius: var(--radius-lg);
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 6px;
+      text-align: center;
       color: var(--muted);
       font-size: var(--fs-sm);
-    }
-    .benchrow {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      align-items: stretch;
-      justify-content: center;
-      padding: 10px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: #090b11;
     }
     /* Places that take what is dragged or picked. */
     .cdk-drop-list-receiving,
@@ -454,30 +428,34 @@ export interface TraitDrop {
       box-shadow:
         0 0 0 3px var(--udt),
         0 0 24px color-mix(in srgb, var(--udt) 45%, transparent);
-      background: color-mix(in srgb, var(--udt) 8%, transparent);
     }
     .dcard {
-      cursor: grab;
+      display: block;
+      cursor: pointer;
       touch-action: manipulation;
       border-radius: var(--radius-lg);
       transition: transform 0.12s;
-      /* As tall as the place: cards of one row line up (traits, prestige, POT). */
-      display: flex;
-      flex-direction: column;
-      height: 100%;
     }
-    .dcard > udt-card {
+    .dcard > .full {
       display: block;
-      flex: 1 1 auto;
+    }
+    .dcard > .line {
+      display: none;
     }
     .dcard.sel {
-      transform: translateY(-6px);
+      transform: translateY(-4px);
       box-shadow:
-        0 0 0 3px var(--udt),
+        0 0 0 3px var(--accent),
         0 12px 26px rgba(0, 0, 0, 0.5);
     }
-    .dcard.used {
-      opacity: 0.7;
+    .dcard.dup {
+      opacity: 0.55;
+    }
+    .dcard:focus-visible,
+    .tcard:focus-visible,
+    .place:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
     .cdk-drag-preview {
       opacity: 0.92;
@@ -512,39 +490,14 @@ export interface TraitDrop {
     .pickbar > span {
       flex: 1 1 200px;
     }
-    .trays {
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--panel);
-    }
     .tray {
-      padding: 12px;
       display: flex;
       flex-direction: column;
       gap: 10px;
-    }
-    .tray.hide {
-      display: none;
-    }
-    .outzone {
-      border: 2px dashed var(--line);
-      border-radius: var(--radius-sm);
-      padding: 8px;
-      text-align: center;
-      color: var(--muted);
-      font-size: var(--fs-sm);
-    }
-    .cards {
-      display: flex;
-      gap: 14px;
-      overflow-x: auto;
-      padding: 10px 4px 6px;
-      scroll-snap-type: x proximity;
-    }
-    .rslot {
-      position: relative;
-      border-radius: var(--radius-lg);
-      scroll-snap-align: start;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-2);
     }
     .chips {
       display: flex;
@@ -552,88 +505,74 @@ export interface TraitDrop {
       gap: 8px;
       min-height: 40px;
     }
-    .chip {
-      height: auto;
-      min-height: 30px;
-      padding: 4px 10px;
+    .tcard {
+      display: inline-flex;
+      flex-direction: column;
+      gap: 2px;
+      max-width: 260px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid color-mix(in srgb, var(--rt) 45%, transparent);
+      background: var(--rg);
       font-size: var(--fs-sm);
       cursor: grab;
-      white-space: normal;
       touch-action: manipulation;
     }
-    .chip small {
-      font-weight: 400;
-      font-size: var(--fs-xs);
+    .tcard b {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: var(--rt);
     }
-    .chip.sel {
+    .tcard small {
+      font-size: var(--fs-xs);
+      color: var(--text-2);
+    }
+    .tcard.sel {
       box-shadow: 0 0 0 2px var(--udt);
     }
-    @media (max-width: 900px) {
-      .field {
-        grid-template-columns: repeat(3, var(--slot-w, 150px));
-      }
-    }
-    .mini {
-      display: none;
-    }
-    .benchrow > .kpi {
-      align-self: center;
-    }
-    @media (max-width: 560px) {
-      .dcard > .full {
-        display: none;
-      }
-      .mini {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 150px;
-        padding: 6px 8px;
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        background: var(--well);
-      }
-      .mtxt {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-      .mtxt b {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .udt-plaque.inline {
-        position: static;
-        margin-left: auto;
-        min-width: 26px;
-        height: 26px;
-        font-size: var(--fs-sm);
-      }
-      .outzone {
-        padding: 4px;
-        font-size: var(--fs-xs);
-      }
-      .tray {
+    @media (max-width: 700px) {
+      .field,
+      .sub {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
         padding: 8px;
+      }
+      .hb,
+      .hr {
+        grid-column: auto;
+        grid-row: auto;
+        margin-top: 6px;
+        flex-direction: row;
+        justify-content: space-between;
+      }
+      .rest {
+        grid-column: auto;
+        flex-direction: column;
         gap: 6px;
       }
-      .cards {
-        gap: 8px;
-        padding: 4px 2px;
+      .rest > .place {
+        flex: none;
       }
-      .field {
-        grid-template-columns: repeat(2, var(--slot-w, 150px));
-        gap: 26px 12px;
+      .dcard > .full,
+      .pno {
+        display: none;
       }
-      .trays {
-        position: sticky;
-        bottom: 0;
-        z-index: 4;
-        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+      .dcard > .line {
+        display: block;
       }
-      .cards {
-        padding-bottom: 2px;
+      .dcard.sel {
+        transform: none;
+      }
+      .empty {
+        min-height: 58px;
+        flex-direction: row;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        padding: 8px 12px;
+        border-radius: var(--radius);
+        text-align: left;
       }
     }
   `,
@@ -644,6 +583,8 @@ export class UdtLineupBoard {
   readonly tag = input<string | undefined>(undefined);
   readonly inventory = input<UdtInventoryCard[]>([]);
   readonly weapons = input<{ name: string; label: string }[]>([]);
+  /** The bot whose details are open (marked on the board). */
+  readonly selected = input<string | null>(null);
   private readonly i18n = inject(I18n);
   /** The lineup changed (a drop or a second tap): save it. */
   readonly changed = output<LineupDraft>();
@@ -656,11 +597,6 @@ export class UdtLineupBoard {
     { value: 'dm', text: 'Deathmatch' },
     { value: 'mh', text: 'Monster Hunt' },
   ];
-  protected readonly tray = signal<'roster' | 'traits'>('roster');
-  protected readonly trayTabs = computed<Choice<'roster' | 'traits'>[]>(() => [
-    { value: 'roster', label: 'udt.roster', params: { n: this.roster().length } },
-    { value: 'traits', label: 'udt.board.traits', params: { n: this.inventory().length } },
-  ]);
   protected readonly picked = signal<Item | null>(null);
   protected readonly weaponFor = signal<{ card: UdtInventoryCard; botId: string } | null>(null);
   protected weapon: string | null = null;
@@ -685,6 +621,28 @@ export class UdtLineupBoard {
   });
 
   private readonly byId = computed(() => new Map(this.roster().map((b) => [b.botId, b])));
+  /** Bots without a place in this mode (not in its slots, not on the bench). */
+  protected readonly reserve = computed(() => {
+    const d = this.draft();
+    const placed = new Set([...d[this.mode()], ...d.bench]);
+    return this.roster().filter((b) => !placed.has(b.botId));
+  });
+
+  /** "Change place" without dragging: the bot is picked, the next tap on a place puts it. */
+  pick(botId: string) {
+    const pos = positionOf(this.draft(), this.mode(), botId);
+    this.picked.set(this.botItem(botId, pos.kind === 'out' ? undefined : pos));
+  }
+
+  /** In Monster Hunt the bot's focus (set in its details, decision 239). */
+  protected focusOf(b: UdtRosterBot): string | null {
+    return this.mode() === 'mh' && b.mhFocus ? this.i18n.t(`udt.mhFocus.${b.mhFocus}`) : null;
+  }
+
+  /** The card's foot: the Monster Hunt focus, else the bench place. */
+  protected noteOf(b: UdtRosterBot, pos: LineupPos | null): string | null {
+    return this.focusOf(b) ?? (pos?.kind === 'bench' ? this.placeLabel(b.botId, pos) : null);
+  }
 
   protected card(b: UdtRosterBot): CardBot {
     return rosterCard(b, this.tag());
@@ -772,14 +730,14 @@ export class UdtLineupBoard {
     this.apply(ev.item.data, ev.container.data);
   }
 
-  // --- tap, then tap
+  // --- a click opens the bot; with something picked it is the target
   protected tapBot(id: string, pos: LineupPos | null, ev: Event) {
     ev.stopPropagation();
     ev.preventDefault();
     if (this.justDragged()) return;
     const p = this.picked();
     if (!p) {
-      this.picked.set(this.botItem(id, pos ?? undefined));
+      this.open.emit(id);
       return;
     }
     if (p.kind === 'bot' && p.id === id) {

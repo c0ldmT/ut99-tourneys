@@ -1372,6 +1372,7 @@ main section[id] {
   font-weight: 700;
   font-size: var(--fs-xl);
 }
+/* The bot card (decision 441): eight rows on a fixed grid, one height per size. */
 .udt-card {
   position: relative;
   width: 180px;
@@ -1382,20 +1383,15 @@ main section[id] {
   background: var(--rc);
   box-shadow: 0 10px 32px var(--rg);
 }
-.udt-card.r-legendary,
-.udt-chip.r-legendary {
-  background-size: 200% 200%;
-  animation: udt-holo 6s linear infinite;
-}
 .udt-card.small {
-  width: 150px;
+  width: 156px;
 }
-/* Fills a grid cell: as tall as the row, bars and foot at the bottom (UdtCard `fill`). */
-.udt-card.fill {
-  height: 100%;
+.udt-card.grow {
+  width: 100%;
 }
-.udt-card.fill .end {
-  margin-top: auto;
+.udt-card.dim {
+  filter: grayscale(0.85) brightness(0.85);
+  box-shadow: none;
 }
 .udt-card .udt-cbadge {
   position: absolute;
@@ -1414,145 +1410,445 @@ main section[id] {
   background: var(--accent);
   color: var(--accent-ink);
 }
-.udt-card.dim {
-  filter: grayscale(0.85) brightness(0.85);
-  box-shadow: none;
-}
-.udt-card.dim .note {
-  color: #fbbf5c;
-}
 .udt-card .in {
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  height: 100%;
-  min-width: 0;
-  background: radial-gradient(120% 70% at 50% 0%, var(--rg), transparent 65%), var(--well);
-}
-.udt-card .top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  display: grid;
+  grid-template-rows: 36px 18px 72px 32px 38px 20px 83px 20px 22px;
   gap: 6px;
+  padding: 10px 11px 8px;
+  border-radius: var(--radius);
+  min-width: 0;
+  background: radial-gradient(120% 60% at 50% 0%, var(--rg), transparent 65%), var(--well);
+}
+.udt-card.small .in {
+  grid-template-rows: 36px 18px 32px 38px 20px 83px 20px 22px;
+}
+.udt-card .in > * {
   min-width: 0;
 }
-.udt-card .sk {
-  flex: none;
+.udt-card .c-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
-.udt-card .ovr {
+.udt-card .c-sk {
+  flex: none;
   font-family: var(--font-display);
   font-weight: 800;
   font-style: italic;
   font-size: var(--fs-4xl);
   line-height: 0.85;
-}
-.udt-card .tier {
-  margin-top: -3px;
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--rt);
   white-space: nowrap;
 }
-.udt-card .meta {
+.udt-card .c-sk sup {
+  margin-left: 2px;
+  font-family: var(--font);
+  font-size: var(--fs-2xs);
+  font-style: normal;
+  vertical-align: top;
+  color: var(--neuro-text);
+}
+.udt-card .c-id {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
-  text-align: right;
+  padding-top: 2px;
 }
-.udt-card .meta > span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.udt-card .c-id b,
+.udt-card .c-id i {
   font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-style: normal;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
-.udt-card .rar {
+.udt-card .c-id b {
+  font-weight: 700;
   color: var(--rt);
 }
-/* The corner plaque (+n points) sits over the card's top right: the rarity steps aside. */
-.udt-card.plaq .rar {
-  margin-right: 18px;
-}
-.udt-card .lvl {
+.udt-card .c-id i {
+  font-weight: 600;
   color: var(--muted);
 }
-.udt-card .pic {
-  height: 70px;
+.udt-card .c-marks {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.udt-card .c-m {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.udt-card .c-m.pot {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+.udt-card .c-m.pot.max {
+  color: var(--muted);
+  border-color: var(--line);
+}
+.udt-card .c-m.pres {
+  color: var(--neuro-text);
+  border-color: color-mix(in srgb, var(--neuro-text) 45%, transparent);
+}
+.udt-card .c-m.ph-peak {
+  color: var(--neuro-text);
+}
+.udt-card .c-m.ph-rising {
+  color: var(--live);
+}
+.udt-card .c-m.ph-decline {
+  color: var(--danger);
+}
+.udt-card .c-f {
+  flex: none;
+  font-size: var(--fs-2xs);
+}
+.udt-card .c-f.f-hot {
+  color: var(--live);
+}
+.udt-card .c-f.f-cold {
+  color: var(--danger);
+}
+.udt-card .c-pic {
   border-radius: var(--radius);
-  background: #0a0d13;
+  background: var(--bg);
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: hidden;
 }
-.udt-card .pic .vis {
+.udt-card .c-pic path {
+  fill: var(--panel-3);
+}
+.udt-card .c-pic .vis {
   fill: var(--rt);
 }
-.udt-card .name {
+.udt-card .c-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.udt-card .c-name i {
+  min-height: 12px;
+  font-style: normal;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  color: var(--hot-text);
+}
+.udt-card .c-name b {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--fs-lg);
-  text-transform: uppercase;
   line-height: 1.05;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
-.udt-card.small .name {
-  font-size: var(--fs-base);
+/* Long names (up to 17 letters) shrink and wrap, they are never cut (guideline 9). */
+.udt-card .c-name b.long {
+  font-size: var(--fs-sm);
 }
-.udt-card .tag {
-  color: var(--hot-text);
-}
-.udt-card .stats {
+.udt-card .c-vals {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
-.udt-card .stats span {
+.udt-card .c-vals span {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 3px 0;
+  justify-content: center;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.03);
-  min-width: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
-.udt-card .stats i {
+.udt-card .c-vals i {
   font-style: normal;
   font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.08em;
+  line-height: 1.2;
   color: var(--muted);
 }
-.udt-card .stats b {
+.udt-card .c-vals b {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
-  color: var(--text);
+  line-height: 1.2;
 }
-.udt-card .foot {
+.udt-card .c-vals .up b {
+  color: var(--live);
+}
+/* Level and stamina: label, number, bar. */
+.udt-card .c-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 13px 4px;
+  row-gap: 3px;
+  align-items: end;
+}
+.udt-card .c-lbl {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.udt-card .c-meter > b {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1;
+}
+.udt-card .c-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: var(--radius-xs);
+  background: var(--border);
+  overflow: hidden;
+}
+.udt-card .c-bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-xs);
+  background: var(--live);
+}
+.udt-card .c-bar.xp i {
+  background: var(--udt);
+}
+.udt-card .c-meter.mid .c-bar i {
+  background: var(--neuro);
+}
+.udt-card .c-meter.low .c-bar i {
+  background: var(--danger);
+}
+.udt-card .c-meter.low > b {
+  color: var(--danger);
+}
+.udt-card .c-meter.na > b,
+.udt-card .c-meter.na .c-lbl {
+  color: var(--faint);
+}
+/* Points to give: a gold mark at the level (the whole card opens the bot). */
+.c-pts {
+  display: inline-flex;
+  align-items: center;
+  height: 14px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--neuro);
+  color: var(--accent-ink);
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+  letter-spacing: 0;
+  vertical-align: 1px;
+}
+/* The five trait slots: always five lines, the name of each trait on its line. */
+.udt-card .c-slots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-rows: repeat(5, 15px);
+  gap: 2px;
+}
+.udt-card .c-slots li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--rt);
+}
+.udt-card .c-slots li.free {
+  color: var(--udt);
+}
+.udt-card .c-slots li.lock {
+  color: var(--faint);
+  font-weight: 500;
+}
+.udt-card .c-slots li.none {
+  border-bottom: 1px solid var(--border);
+  height: 8px;
+}
+/* A slot or step as a small mark: set (rarity colour), free (dashed), locked (pale). */
+.udt-pip {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 9px;
+  border-radius: var(--radius-xs);
+  background: var(--rc);
+}
+.udt-pip.free {
+  background: none;
+  border: 1.5px dashed var(--udt);
+}
+.udt-pip.lock {
+  background: var(--border);
+}
+.udt-pip.on {
+  background: var(--accent);
+}
+/* Free slots pulse while trait cards wait in the inventory. */
+.has-cards .udt-pip.free {
+  animation: udt-pip 1.8s ease-in-out infinite;
+}
+@keyframes udt-pip {
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--udt) 35%, transparent);
+  }
+}
+.udt-card .c-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 5px;
+  font-size: var(--fs-sm);
+  overflow: hidden;
+}
+.udt-card .c-foot .neuro {
+  white-space: nowrap;
+}
+.udt-card .c-foot .note {
+  min-width: 0;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: right;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+.udt-card.dim .c-foot .note {
+  color: var(--neuro-text);
+}
+/* The bot row (udt-bot-row, decision 441): the card's parts on one line. */
+.udt-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.udt-row .r-no {
+  flex: none;
+  min-width: 24px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.udt-row .udt-chip {
+  width: 38px;
+  height: 46px;
+}
+.udt-row .r-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.udt-row .r-top {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.udt-row .r-top b {
+  font-weight: 600;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.udt-row .r-top .c-pts {
+  margin: 0;
+  align-self: center;
+}
+.udt-row .r-lv {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.udt-row .r-slots {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  border-top: 1px solid var(--border);
-  padding-top: 6px;
-  font-size: var(--fs-sm);
 }
-.udt-card .foot .note {
+.udt-row .r-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: var(--fs-2xs);
-  color: var(--text-2);
-  line-height: 1.2;
+  font-weight: 600;
+  color: var(--rt);
+}
+.udt-row .r-t.free {
+  color: var(--udt);
+}
+.udt-row .r-sta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  width: 46px;
+}
+.udt-row .r-sta b {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+.udt-row .c-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-xs);
+  background: var(--border);
+  overflow: hidden;
+}
+.udt-row .c-bar i {
+  display: block;
+  height: 100%;
+  background: var(--live);
+}
+.udt-row .r-sta.mid .c-bar i {
+  background: var(--neuro);
+}
+.udt-row .r-sta.low .c-bar i {
+  background: var(--danger);
+}
+.udt-row .r-sta.low b {
+  color: var(--danger);
+}
+.dcard.sel > .line .udt-row {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.udt-card.r-legendary,
+.udt-chip.r-legendary {
+  background-size: 200% 200%;
+  animation: udt-holo 6s linear infinite;
 }
 .udt-bar {
   height: 5px;
@@ -1676,9 +1972,6 @@ main section[id] {
   background: color-mix(in srgb, var(--neuro-text) 8%, transparent);
 }
 @media (max-width: 560px) {
-  .udt-card.small {
-    width: 128px;
-  }
   .udt-arena {
     gap: 10px;
     padding: 14px 8px;
@@ -1727,13 +2020,6 @@ main section[id] {
 }
 .udt-trait.slot::before {
   background: var(--line);
-}
-.udt-card .stats .up b {
-  color: #86e8b4;
-}
-.udt-card.small .udt-trait {
-  font-size: var(--fs-2xs);
-  height: 18px;
 }
 
 /* Dream Team pack opening (udt-pack-stage) */
@@ -2077,80 +2363,6 @@ udt-pack-stage .stage.lg .rays {
   vertical-align: 1px;
 }
 
-.udt-card .frm {
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border-radius: var(--radius-xs);
-  padding: 0 4px;
-}
-.udt-card .frm.f-hot {
-  color: var(--live);
-  background: color-mix(in srgb, var(--live) 12%, transparent);
-}
-.udt-card .frm.f-cold {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger-strong) 12%, transparent);
-}
-.udt-plaque {
-  position: absolute;
-  z-index: 2;
-  top: -9px;
-  right: -9px;
-  min-width: 30px;
-  height: 30px;
-  min-height: 0;
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
-  border: 2px solid var(--well);
-  background: linear-gradient(135deg, #ffe08a, var(--neuro) 60%, #d98e1c);
-  color: #2a1a00;
-  font-weight: 800;
-  font-size: var(--fs-md);
-  cursor: pointer;
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--neuro) 60%, transparent);
-  animation: udt-plaque 2.2s ease-out infinite;
-}
-.udt-plaque.pres {
-  background: linear-gradient(135deg, #fff3c4, var(--neuro-text) 60%, #c99a2e);
-}
-/* Prestige chip on a card (decision 265): points set / cap, stars of an ascended bot. */
-.udt-card .udt-pres {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-top: -2px;
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-2xs);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--neuro-text);
-  border: 1px solid color-mix(in srgb, var(--neuro-text) 45%, transparent);
-  background: color-mix(in srgb, var(--neuro-text) 8%, transparent);
-}
-.udt-card .udt-pres .st {
-  flex: none;
-}
-.udt-card .udt-pres .pt {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@keyframes udt-plaque {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--neuro) 55%, transparent);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 10px color-mix(in srgb, var(--neuro) 0%, transparent);
-  }
-}
 /* A bot that plays a cup or challenge (decision 383): its name as a violet chip, a red rim
    when it plays tired. */
 .bchip {
@@ -2200,32 +2412,6 @@ udt-pack-stage .stage.lg .rays {
 }
 .udt-bar.xp i {
   background: var(--udt);
-}
-.udt-card .car {
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-.udt-card .car.ph-peak {
-  color: var(--neuro-text);
-}
-.udt-card .car.ph-rising {
-  color: #86e8b4;
-}
-.udt-card .car.ph-decline {
-  color: #ff9aa4;
-}
-/* Dream Team potential: chip on the card, skill ladder (udt-potential) */
-.udt-card .udt-potc {
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: var(--radius-xs);
-  padding: 0 4px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-.udt-card .udt-potc.max {
-  color: var(--muted);
-  border-color: var(--line);
-  background: transparent;
 }
 .udt-pot {
   display: grid;

@@ -3200,6 +3200,10 @@ export interface UdtYearbookEntry {
   games: number;
   xp: number;
   level: number;
+  /** While the bot is in a roster of that season (decision 441): what its card shows. */
+  slots?: number;
+  udtTraits?: UdtTraitOnBot[];
+  stamina?: number;
   breeder: string;
   team: string;
   tag: string;
@@ -3290,12 +3294,17 @@ export interface UdtSquadRow extends UdtTeam {
   mine: boolean;
   bots: number;
   value: number;
+  /** The trophy room's crest (decision 441; null without the room). */
+  crest?: UdtCrest | null;
+  /** The bots as small marks: the lineup first, then by skill. */
+  faces?: { name: string; skill: number; rarity: UdtRarity }[];
 }
 
 export interface UdtSquad {
   team: UdtTeam;
   manager: string;
   ai: boolean;
+  crest?: UdtCrest | null;
   roster: UdtRosterBot[];
 }
 

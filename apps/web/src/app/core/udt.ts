@@ -180,7 +180,12 @@ function readTestOpen(): boolean {
   }
 }
 
-/** A bot as a Dream Team card (rarity from the skill): skill, values, value, stamina. */
+/**
+ * A bot as a Dream Team card (decision 441): eight rows on a fixed grid, so every card of a size
+ * is as tall as the next – skill and rarity, marks (potential or prestige, career phase, form),
+ * the name, the values, the level, the five trait slots (set, free, still locked), the stamina
+ * and the foot. A row without data stays, empty.
+ */
 @Component({
   selector: 'udt-card',
   imports: [Coin, NeuroPipe, TPipe],
@@ -192,107 +197,74 @@ function readTestOpen(): boolean {
     <div
       class="udt-card r-{{ b.rarity }}"
       [class.small]="small()"
+      [class.grow]="grow()"
       [class.dim]="dim()"
-      [class.fill]="fill()"
-      [class.plaq]="points() > 0 || prestigeFree() > 0"
     >
       @if (badge()) {
         <span class="udt-cbadge">{{ badge() }}</span>
       }
-      @if (points() > 0) {
-        <button
-          type="button"
-          class="udt-plaque"
-          [title]="'udt.points.plaque' | t: { n: points() }"
-          [attr.aria-label]="'udt.points.plaque' | t: { n: points() }"
-          (click)="$event.stopPropagation(); pointsClick.emit()"
-          (pointerdown)="$event.stopPropagation()"
-          (mousedown)="$event.stopPropagation()"
-          (touchstart)="$event.stopPropagation()"
-        >
-          +{{ points() }}
-        </button>
-      } @else if (prestigeFree() > 0) {
-        <button
-          type="button"
-          class="udt-plaque pres"
-          [title]="'udt.pres.plaque' | t: { n: prestigeFree() }"
-          [attr.aria-label]="'udt.pres.plaque' | t: { n: prestigeFree() }"
-          (click)="$event.stopPropagation(); pointsClick.emit()"
-          (pointerdown)="$event.stopPropagation()"
-          (mousedown)="$event.stopPropagation()"
-          (touchstart)="$event.stopPropagation()"
-        >
-          +{{ prestigeFree() }} P
-        </button>
-      }
       <div class="in">
-        <div class="top">
-          <div class="sk">
-            <div class="ovr">{{ round(sk) }}{{ b.effective?.overflow ? '+' : '' }}</div>
-          </div>
-          <div class="meta">
-            <span class="rar">{{ rarityLabel() }}</span>
-            @if (b.level) {
-              <span class="lvl">Level {{ b.level }}</span>
+        <div class="c-head">
+          <span class="c-sk"
+            >{{ round(sk) }}{{ b.effective?.overflow ? '+' : ''
+            }}{{ b.prestige?.stage === 'ascended' ? '+' : '' }}
+            @if (b.prestige?.stars; as st) {
+              <sup>{{ stars(st) }}</sup>
             }
-            @if (b.potential; as p) {
-              @let ps = potState(b.skill, p);
-              <span
-                class="udt-potc"
-                [class.max]="ps.kind === 'reached'"
-                [title]="potLine(b.skill, p)"
-                >{{
-                  ps.kind === 'reached'
-                    ? ('udt.pot.chipMax' | t)
-                    : ('udt.pot.chip' | t: { p: potText(p) })
-                }}</span
-              >
-            }
-            @if (b.career) {
-              <span
-                [class]="'car ph-' + b.career.phase"
-                [title]="'udt.career.age' | t: { n: b.career.age }"
-                >{{ 'udt.career.' + b.career.phase | t }}</span
-              >
-              @if (b.career.form !== 'normal') {
-                <span
-                  class="frm f-{{ b.career.form }}"
-                  [title]="'udt.form.title.' + b.career.form | t"
-                  [attr.aria-label]="'udt.form.title.' + b.career.form | t"
-                  >Form {{ b.career.form === 'hot' ? '▲' : '▼' }}</span
-                >
-              }
-            }
-          </div>
+          </span>
+          <span class="c-id"
+            ><b>{{ skillName(sk) }}</b
+            ><i>{{ rarityLabel() }}</i></span
+          >
         </div>
-        <div class="tier">{{ skillName(sk) }}{{ b.prestige?.stage === 'ascended' ? '+' : '' }}</div>
-        @if (b.prestige; as pr) {
-          <div class="udt-pres" [title]="'udt.pres.chipTitle' | t">
-            @if (pr.stars > 0) {
-              <span class="st">{{ stars(pr.stars) }}</span>
+        <div class="c-marks">
+          @if (b.prestige; as pr) {
+            <span class="c-m pres" [title]="'udt.pres.chipTitle' | t"
+              >P {{ pr.spent }}/{{ pr.cap }}</span
+            >
+          } @else if (b.potential; as p) {
+            @let ps = potState(b.skill, p);
+            <span
+              class="c-m pot"
+              [class.max]="ps.kind === 'reached'"
+              [title]="potLine(b.skill, p)"
+              >{{
+                ps.kind === 'reached'
+                  ? ('udt.pot.chipMax' | t)
+                  : ('udt.pot.chip' | t: { p: potText(p) })
+              }}</span
+            >
+          }
+          @if (b.career; as c) {
+            <span [class]="'c-m ph-' + c.phase" [title]="'udt.career.age' | t: { n: c.age }">{{
+              'udt.career.' + c.phase | t
+            }}</span>
+            @if (c.form !== 'normal') {
+              <span
+                class="c-f f-{{ c.form }}"
+                role="img"
+                [title]="'udt.form.title.' + c.form | t"
+                [attr.aria-label]="'udt.form.title.' + c.form | t"
+                >{{ c.form === 'hot' ? '▲' : '▼' }}</span
+              >
             }
-            <span class="pt">Prestige {{ pr.spent }}/{{ pr.cap }}</span>
-          </div>
-        }
+          }
+        </div>
         @if (!small()) {
-          <div class="pic">
+          <div class="c-pic">
             <svg width="96" height="68" viewBox="0 0 120 100" aria-hidden="true">
               <path
                 d="M60 14c-15 0-26 11-26 26v8c0 5 3 9 7 11v6c-14 4-27 12-31 35h100c-4-23-17-31-31-35v-6c4-2 7-6 7-11v-8c0-15-11-26-26-26z"
-                fill="#1b2130"
               />
               <path class="vis" d="M40 38h40c2 0 3 2 2 4l-4 8H42l-4-8c-1-2 0-4 2-4z" opacity=".9" />
             </svg>
           </div>
         }
-        <div class="name" [title]="(b.tag ?? '') + b.name">
-          @if (b.tag) {
-            <span class="tag">{{ b.tag }}</span>
-          }
-          {{ b.name }}
+        <div class="c-name">
+          <i>{{ b.tag ?? '' }}</i
+          ><b [class.long]="b.name.length > 12">{{ b.name }}</b>
         </div>
-        <div class="stats">
+        <div class="c-vals">
           <span [class.up]="v.accuracy !== b.traits.accuracy" title="Accuracy"
             ><i>ACC</i><b>{{ pct(v.accuracy) }}</b></span
           >
@@ -303,62 +275,88 @@ function readTestOpen(): boolean {
             ><i>STR</i><b>{{ pct(v.strafing) }}</b></span
           >
         </div>
-        @if (b.udtTraits?.length) {
-          <div class="udt-traits">
-            @for (t of b.udtTraits; track t.id) {
-              <span class="udt-trait r-{{ t.rarity }}" [title]="'udt.traitE.' + t.code | t">{{
-                'udt.trait.' + t.code | t
-              }}</span>
+        @let x = xpStep();
+        <div
+          class="c-meter"
+          [class.na]="!b.level"
+          [title]="
+            x ? ('udt.points.xpBar' | t: { xp: x.in, need: x.need, lv: (b.level ?? 1) + 1 }) : ''
+          "
+        >
+          <span class="c-lbl"
+            >{{ 'udt.level' | t }}
+            @if (points() > 0) {
+              <span class="c-pts" [title]="'udt.card.points' | t: { n: points() }"
+                >+{{ points() }}</span
+              >
+            } @else if (prestigeFree() > 0) {
+              <span class="c-pts pres" [title]="'udt.card.prestige' | t: { n: prestigeFree() }"
+                >+{{ prestigeFree() }} P</span
+              >
             }
-          </div>
-        }
-        @if (b.stamina !== undefined) {
-          <div class="udt-bar end" [title]="('udt.stamina' | t) + ' ' + b.stamina">
-            <i [style.width.%]="b.stamina" [style.background]="staminaColor(b.stamina)"></i>
-          </div>
-        }
-        @if (xpStep(); as x) {
-          <div
-            class="udt-bar xp"
-            [class.end]="b.stamina === undefined"
-            [title]="'udt.points.xpBar' | t: { xp: x.in, need: x.need, lv: (b.level ?? 1) + 1 }"
-          >
-            <i [style.width.%]="x.pct"></i>
-          </div>
-        }
-        @if (b.value !== undefined || note()) {
-          <div class="foot" [class.end]="b.stamina === undefined && !xpStep()">
-            @if (b.value !== undefined) {
-              <span class="neuro"><na-coin [size]="13" /> {{ b.value | neuro: false }}</span>
+          </span>
+          <b>{{ b.level ?? '–' }}</b>
+          <span class="c-bar xp"><i [style.width.%]="x?.pct ?? 0"></i></span>
+        </div>
+        <ul class="c-slots" [attr.aria-label]="'udt.card.traits' | t">
+          @for (i of slotIndex; track i) {
+            @if (b.udtTraits?.[i]; as tr) {
+              <li class="r-{{ tr.rarity }}" [title]="'udt.traitE.' + tr.code | t">
+                <i class="udt-pip"></i>{{ 'udt.trait.' + tr.code | t }}
+              </li>
+            } @else if (b.slots === undefined) {
+              <li class="none"></li>
+            } @else if (i < b.slots) {
+              <li class="free"><i class="udt-pip free"></i>{{ 'udt.board.free' | t }}</li>
+            } @else {
+              <li class="lock">
+                <i class="udt-pip lock"></i>{{ 'udt.card.slotAt' | t: { n: i < 3 ? 5 : 10 } }}
+              </li>
             }
-            @if (note()) {
-              <span class="note">{{ note() }}</span>
-            }
-          </div>
-        }
+          }
+        </ul>
+        <div
+          class="c-meter sta"
+          [class.na]="b.stamina === undefined"
+          [class.mid]="b.stamina !== undefined && b.stamina < 60 && b.stamina >= 40"
+          [class.low]="b.stamina !== undefined && b.stamina < 40"
+        >
+          <span class="c-lbl">{{ 'udt.stamina' | t }}</span>
+          <b>{{ b.stamina ?? '–' }}</b>
+          <span class="c-bar"><i [style.width.%]="b.stamina ?? 0"></i></span>
+        </div>
+        <div class="c-foot">
+          @if (b.value !== undefined) {
+            <span class="neuro"><na-coin [size]="13" /> {{ b.value | neuro: false }}</span>
+          } @else {
+            <span></span>
+          }
+          @if (note()) {
+            <span class="note">{{ note() }}</span>
+          }
+        </div>
       </div>
     </div>
   `,
 })
 export class UdtCard {
   readonly bot = input.required<CardBot>();
+  /** Without the picture (lists, the lineup); the large card has it (market, bot page). */
   readonly small = input(false);
   /** Not available (e.g. cannot be traded): toned down, the reason in the foot. */
   readonly dim = input(false);
-  /**
-   * Fills its grid cell (the host must be a block of the cell's height): the bars and the foot
-   * sit at the bottom, so cards of different heights (traits, prestige, POT) line up in a row.
-   */
-  readonly fill = input(false, { transform: booleanAttribute });
-  /** A short line in the foot (e.g. why the bot cannot be traded). */
+  /** As wide as its grid cell (the lineup board) instead of the fixed width. */
+  readonly grow = input(false, { transform: booleanAttribute });
+  /** A short line in the foot (the place, the origin, why the bot cannot be traded). */
   readonly note = input<string | null>(null);
   /** A pill on top of the card (e.g. "Keeper"). */
   readonly badge = input<string | null>(null);
-  /** Development points to give (own bots): a gold plaque, a click opens them. */
+  /** Development points to give (own bots): a gold mark at the level. */
   readonly points = input(0);
-  /** Free prestige points (decision 265): a gold "P" plaque when no development points wait. */
+  /** Free prestige points (decision 265): a gold "P" mark when no development points wait. */
   readonly prestigeFree = input(0);
-  readonly pointsClick = output<void>();
+  /** The five trait slots of every card (decision 441). */
+  protected readonly slotIndex = [0, 1, 2, 3, 4] as const;
   /** Stars as "★3" like everywhere else (a row of stars broke the chip on small cards). */
   protected stars(n: number) {
     return n > 0 ? `★${n}` : '';

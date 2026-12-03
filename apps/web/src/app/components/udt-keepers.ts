@@ -57,13 +57,14 @@ import { SKILL_NAMES, UdtCard, type CardBot } from '../core/udt';
                     [bot]="card(b, k.tag)"
                     [small]="small"
                     [dim]="off && !on"
-                    [note]="note(b)"
+                    [note]="origin(b)"
                     [badge]="on ? ('udt.keep.badge' | t) : null"
                   />
                 </button>
                 <div class="next" [class.on]="on" [id]="'udt-keep-n-' + b.botId">
                   @if (!b.ok) {
-                    {{ 'udt.keep.notOk' | t }}
+                    <!-- The reason in full: the card's foot is one short line (decision 441). -->
+                    {{ b.why ? note(b) : ('udt.keep.notOk' | t) }}
                   } @else {
                     {{
                       (on ? 'udt.keep.nextOn' : 'udt.keep.next')
@@ -274,6 +275,11 @@ export class UdtKeepersPanel {
 
   protected note(b: UdtKeeperBot): string {
     if (b.why) return this.i18n.t(`udt.keep.why.${b.why}`);
+    return b.origin ? this.i18n.t(`udt.academy.origin.${b.origin}`) : '';
+  }
+
+  /** The card's foot: where the bot came from. */
+  protected origin(b: UdtKeeperBot): string {
     return b.origin ? this.i18n.t(`udt.academy.origin.${b.origin}`) : '';
   }
 

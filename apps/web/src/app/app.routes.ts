@@ -154,6 +154,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/udt-club').then((m) => m.UdtClubPage),
       },
       {
+        path: 'udt/finance',
+        title: 'udt.nav.finance',
+        loadComponent: () => import('./pages/udt-finance').then((m) => m.UdtFinancePage),
+      },
+      {
         path: 'udt/academy',
         title: 'udt.nav.academy',
         loadComponent: () => import('./pages/udt-academy').then((m) => m.UdtAcademyPage),

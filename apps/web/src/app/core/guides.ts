@@ -82,6 +82,12 @@ export const GUIDES = {
         ),
       },
       { id: 'points', title: 'guide.team.mPoints', paras: [p('udt.points.explain')] },
+      {
+        // The bot card (decision 441): what each of its rows says.
+        id: 'card',
+        title: 'guide.team.mCard',
+        paras: ['head', 'level', 'slots', 'stamina'].map((x) => p(`guide.team.card.${x}`)),
+      },
     ],
   },
   league: {
