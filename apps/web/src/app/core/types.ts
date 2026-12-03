@@ -165,6 +165,26 @@ export interface ChallengeSide {
   name: string;
   tag: string;
   ai: boolean;
+  /** The human manager's name (decision 440; an AI manager has none). */
+  managerName?: string;
+  crest?: UdtCrest | null;
+}
+
+/** A played challenge's score, challenger first (decision 440). */
+export interface ChallengeScore {
+  /** Frags of the one game, games won in a series, final times of a race in ms. */
+  kind: 'frags' | 'games' | 'time';
+  from: number | null;
+  to: number | null;
+}
+
+/** The format of a challenge. */
+export interface ChallengeFormat {
+  mode: ChallengeMode;
+  teamSize: number;
+  bestOf: number;
+  map: string | null;
+  hardness: ChallengeHardness | null;
 }
 
 export interface UdtChallenge {
@@ -180,6 +200,8 @@ export interface UdtChallenge {
   pot: number;
   prize: number;
   scheduledAt: string;
+  /** When the lineups are fixed and the bets open (decision 440). */
+  lockAt?: string;
   endsAt: string;
   expiresAt: string;
   createdAt: string;
@@ -199,6 +221,18 @@ export interface UdtChallenge {
   mine: boolean;
   /** Decision 383: the own team's bots for it until the lock (picked first). */
   myBots?: MyBots | null;
+  /** Once played on a server: the score (decision 440; none for a game decided without one). */
+  score?: ChallengeScore | null;
+  /** Locked: the phase of its tournament (drawn: the bets are open) and the game on the server. */
+  phase?: Phase;
+  live?: NowMatch;
+  /** Waiting for the viewer's answer: both lineups' strength and the record against the team. */
+  strength?: { mine: number; theirs: number };
+  h2h?: { won: number; lost: number; rival: boolean };
+  /** A counter offer: what the answered challenge had. */
+  previous?: ChallengeFormat & { scheduledAt: string; stake: number };
+  /** Its Monster Hunt run set a season record (evenings and record). */
+  record?: boolean;
 }
 
 export interface UdtChallengeRules {
@@ -241,6 +275,12 @@ export interface UdtChallenges {
   tier: number | null;
   /** The manager's own id (winner of a challenge). */
   me: string;
+  season?: number;
+  /** The viewer has a team this season (decision 440). */
+  team?: boolean;
+  /** Today in the season's time zone and the challenges booked or played on it (decision 440). */
+  today?: string;
+  tonight?: number;
 }
 
 export type ChallengeSlotState = 'free' | 'full' | 'mine' | 'opponent' | 'closed';
@@ -269,6 +309,11 @@ export interface UdtChallengeOpponent {
   mh: number;
   /** Challenges of the pair by day of their start (null: no limit, decision 387). */
   pairByDay: Record<string, number> | null;
+  managerName?: string;
+  crest?: UdtCrest | null;
+  /** Challenges the viewer won and lost against the team (decision 440). */
+  won?: number;
+  lost?: number;
 }
 
 export interface UdtChallengeOpponents {
@@ -289,14 +334,19 @@ export interface UdtChallengeRecord {
   net: number;
   records: number;
   recordNeuro: number;
+  /** The last results in a row: won or lost, and how many (decision 440). */
+  streak?: { won: boolean; games: number } | null;
   rivals: {
     userId: string;
     name: string;
     tag: string;
     ai: boolean;
+    managerName?: string;
     won: number;
     lost: number;
     net: number;
+    /** The last results against the team, oldest first. */
+    form?: ('W' | 'L')[];
     rival: boolean;
   }[];
   history: (UdtChallenge & { net: number; record: boolean })[];
@@ -305,7 +355,20 @@ export interface UdtChallengeRecord {
 
 export interface UdtChallengeEvenings {
   today: string;
-  days: { date: string; main: string | null; items: (UdtChallenge & { record: boolean })[] }[];
+  season?: number;
+  /** The website's time (decision 440; the test mode shifts it). */
+  now?: string;
+  me?: string;
+  window?: { from: string; to: string };
+  servers?: number;
+  mh?: { recordBonus: number; records: UdtChallengeRules['mh']['records'] };
+  days: {
+    date: string;
+    main: string | null;
+    /** Neuro in the pots of the day (decision 440). */
+    pot?: number;
+    items: (UdtChallenge & { record: boolean })[];
+  }[];
 }
 
 /** What the challenge dialog sends (a new one, a counter offer). */

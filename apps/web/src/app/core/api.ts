@@ -615,7 +615,8 @@ export class Api {
       ok: 'ok.udt.challengeWithdrawn',
     });
   udtChallengeRecord = () => this.call<UdtChallengeRecord>('GET', '/udt/challenges/record');
-  udtChallengeEvenings = () => this.call<UdtChallengeEvenings>('GET', '/udt/challenges/evenings');
+  udtChallengeEvenings = (quiet = false) =>
+    this.call<UdtChallengeEvenings>('GET', '/udt/challenges/evenings', undefined, { quiet });
   udtRivalry = (userId: string) =>
     this.call<UdtRivalry>('GET', `/udt/rivalry/${encodeURIComponent(userId)}`, undefined, {
       quiet: true,

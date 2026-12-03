@@ -52,6 +52,8 @@ export type TileTournament = Pick<TournamentSummary, 'id' | 'name' | 'format'> &
           </span>
           @if (playing()) {
             <span class="badge running">{{ 'list.liveNow' | t }}</span>
+          } @else if (state()) {
+            <span class="badge">{{ state() }}</span>
           } @else {
             <span class="badge">{{ 'list.phase.' + (n.live?.phase ?? 'waiting') | t }}</span>
           }
@@ -102,8 +104,16 @@ export type TileTournament = Pick<TournamentSummary, 'id' | 'name' | 'format'> &
           >
           <span class="tag">{{ 'tp.potBets' | t: { n: p.bets } }}</span>
         }
+        @for (x of tags(); track $index) {
+          <span class="tag" [class.neuro]="x.neuro" [class.hl]="x.hl">{{ x.text }}</span>
+        }
         <span class="mt-links">
-          @if (bracket() || !here()) {
+          @if (soon() && t().challenge && !here()) {
+            <!-- A booked challenge on the challenge pages: its own page has lineups and bets. -->
+            @if (t().id) {
+              <a class="mt-go" [routerLink]="['/t', t().id]">{{ 'udt.ch.toPage' | t }} →</a>
+            }
+          } @else if (bracket() || !here()) {
             <a
               class="mt-tl"
               [routerLink]="['/t', t().id]"
@@ -111,7 +121,7 @@ export type TileTournament = Pick<TournamentSummary, 'id' | 'name' | 'format'> &
               >{{ (bracket() ? 'list.toBracket' : 'list.toTournament') | t }}</a
             >
           }
-          @if (n.matchId) {
+          @if (n.matchId && !(soon() && t().challenge && !here())) {
             <!-- The match: its link covers the whole tile. -->
             <a class="mt-go" [routerLink]="['/t', t().id, 'm', n.matchId]"
               >{{ 'list.toMatch' | t }} →</a
@@ -136,6 +146,12 @@ export class MatchTile {
   readonly pot = input<{ amount: number; bets: number } | null>(null);
   /** Not played yet (a league game or challenge before its start): "vs" and its phase. */
   readonly soon = input(false);
+  /** The kicker's parts instead of the usual ones (a challenge on its pages, decision 440). */
+  readonly kick = input<readonly string[] | null>(null);
+  /** The state in words while it is not played (the start of a booked challenge). */
+  readonly state = input('');
+  /** More tags after the usual ones (the pot of a challenge, a record). */
+  readonly tags = input<readonly { text: string; neuro?: boolean; hl?: boolean }[]>([]);
   /** Over: the score and the side that won (null: no winner). */
   readonly result = input<{
     score: [number | string, number | string];
@@ -169,6 +185,8 @@ export class MatchTile {
     const t = this.t();
     const n = this.now();
     const tr = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
+    const own = this.kick();
+    if (own) return [...own];
     if (t.league)
       return [
         this.lead() || tr('list.kind.league'),

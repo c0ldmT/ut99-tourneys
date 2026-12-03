@@ -459,7 +459,9 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             @if (isFixture()) {
               <p class="fx-links">
                 @if (t.challenge) {
-                  <a routerLink="/udt/challenges/evenings">{{ 'tp.ch.toEvening' | t }} →</a>
+                  <a [routerLink]="['/udt/challenges/evenings', t.challenge.day]"
+                    >{{ 'tp.ch.toEvening' | t }} →</a
+                  >
                 } @else {
                   <a routerLink="/udt/league/games">{{ 'tp.league.toDay' | t }} →</a>
                   <a routerLink="/udt/league">{{ 'tp.fx.table' | t }} →</a>
@@ -1939,7 +1941,7 @@ export class TournamentPage {
     const out: { text: string; link?: string }[] = [];
     if (t.challenge) {
       out.push({ text: tr('udt.title'), link: '/udt' });
-      out.push({ text: tr('tp.ch.badge'), link: '/udt/challenges/evenings' });
+      out.push({ text: tr('tp.ch.badge'), link: `/udt/challenges/evenings/${t.challenge.day}` });
       if (t.challenge.main) out.push({ text: tr('udt.ch.ev.main') });
       else if (t.challenge.mode === 'mh') out.push({ text: tr('udt.ch.showcase') });
     } else if (this.leagueMode()) {

@@ -26,6 +26,16 @@ import type {
   UdtRivalry,
 } from '../core/types';
 import { Segment, type Choice } from './choice';
+import { UdtClubMark } from './udt-club-mark';
+import { UdtCrestMark } from './udt-crest';
+
+/** Who the challenge goes to: one team, everybody, the own league tier. */
+type Who = 'team' | 'all' | 'tier';
+
+/** The search field shows from this many teams on. */
+const SEARCH_FROM = 8;
+/** Challenges against a team from which it is a rival (as the API). */
+const RIVAL_FROM = 3;
 
 /** Who is challenged: a manager's team or an open challenge. */
 type Target = { kind: 'team'; userId: string } | { kind: 'open'; scope: 'all' | 'tier' };
@@ -45,7 +55,7 @@ const clock = (ms: number) => {
  */
 @Component({
   selector: 'udt-challenge-dialog',
-  imports: [FormsModule, TPipe, NeuroPipe, Coin, Segment],
+  imports: [FormsModule, TPipe, NeuroPipe, Coin, Segment, UdtClubMark, UdtCrestMark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dialog #dlg class="chd" aria-labelledby="chd-title" (close)="closed.emit()">
@@ -71,55 +81,74 @@ const clock = (ms: number) => {
             @if (fixedName()) {
               <p>
                 <b>{{ fixedName() }}</b>
-                <span class="muted small"
-                  >· {{ (rematchOf() ? 'udt.ch.dlg.rematchTo' : 'udt.ch.dlg.counterTo') | t }}</span
-                >
+                <span class="muted small">{{
+                  (rematchOf() ? 'udt.ch.dlg.rematchTo' : 'udt.ch.dlg.counterTo') | t
+                }}</span>
               </p>
             } @else {
-              <div class="opps">
-                @for (o of opps()?.teams ?? []; track o.userId) {
-                  <button
-                    type="button"
-                    class="opp"
-                    [attr.aria-pressed]="isTeam(o.userId)"
-                    [disabled]="!!why(o)"
-                    (click)="pickTeam(o.userId)"
-                  >
-                    <b
-                      >{{ o.tag }} {{ o.name }}
-                      @if (o.ai) {
-                        <span class="ai">{{ 'udt.ch.ai' | t }}</span>
-                      }
-                    </b>
-                    <span class="meta">{{
-                      'udt.ch.dlg.strength' | t: { n: num(o.strength) }
-                    }}</span>
-                    @if (why(o); as w) {
-                      <span class="why">{{ w }}</span>
-                    }
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="opp"
-                  [attr.aria-pressed]="isOpen('all')"
-                  (click)="target.set({ kind: 'open', scope: 'all' }); rivalry.set(null)"
-                >
-                  <b>{{ 'udt.ch.dlg.openAll' | t }}</b>
-                  <span class="meta">{{ 'udt.ch.dlg.openAllHint' | t }}</span>
-                </button>
-                @if (tier() !== null) {
-                  <button
-                    type="button"
-                    class="opp"
-                    [attr.aria-pressed]="isOpen('tier')"
-                    (click)="target.set({ kind: 'open', scope: 'tier' }); rivalry.set(null)"
-                  >
-                    <b>{{ 'udt.ch.dlg.openTier' | t }}</b>
-                    <span class="meta">{{ 'udt.ch.dlg.openTierHint' | t }}</span>
-                  </button>
+              <div class="ch-find">
+                <na-segment
+                  [options]="whoOptions()"
+                  [value]="who()"
+                  (valueChange)="setWho($event)"
+                  label="udt.ch.dlg.who"
+                />
+                @if (who() === 'team' && (opps()?.teams?.length ?? 0) > searchFrom) {
+                  <input
+                    type="search"
+                    [placeholder]="'udt.ch.dlg.find' | t"
+                    [attr.aria-label]="'udt.ch.dlg.find' | t"
+                    [ngModel]="query()"
+                    (ngModelChange)="query.set($event)"
+                  />
                 }
               </div>
+              @if (who() === 'team') {
+                <div class="ch-opps">
+                  @for (o of shown(); track o.userId) {
+                    <button
+                      type="button"
+                      class="ch-opp"
+                      [attr.aria-pressed]="isTeam(o.userId)"
+                      [disabled]="!!why(o)"
+                      (click)="pickTeam(o.userId)"
+                    >
+                      <span class="nm">
+                        @if (o.crest; as cr) {
+                          <udt-crest [crest]="cr" [tag]="o.tag" [size]="22" />
+                        } @else {
+                          <span class="lg-tag">{{ shortTag(o.tag) }}</span>
+                        }
+                        {{ o.name }}
+                        <udt-club-mark
+                          [club]="{ manager: true, ai: o.ai, managerName: o.managerName }"
+                        />
+                        @if (played(o) >= rivalFrom) {
+                          <span class="ch-riv">{{ 'udt.ch.rival' | t }}</span>
+                        }
+                      </span>
+                      <span class="ch-bar" [style.--w.%]="barOf(o)">
+                        <span>{{ strengthText(o) }}</span>
+                        <i></i>
+                      </span>
+                      <span class="h2h">{{
+                        played(o)
+                          ? ('udt.ch.dlg.wl' | t: { w: o.won ?? 0, l: o.lost ?? 0 })
+                          : ('udt.ch.dlg.new' | t)
+                      }}</span>
+                      @if (why(o); as w) {
+                        <span class="why">{{ w }}</span>
+                      }
+                    </button>
+                  } @empty {
+                    <p class="muted small none">{{ 'udt.ch.dlg.noTeam' | t }}</p>
+                  }
+                </div>
+              } @else {
+                <p class="muted">
+                  {{ (who() === 'all' ? 'udt.ch.dlg.openAllHint' : 'udt.ch.dlg.openTierHint') | t }}
+                </p>
+              }
             }
           </section>
 
@@ -151,7 +180,8 @@ const clock = (ms: number) => {
                   label="udt.ch.dlg.bestOf"
                 />
               } @else {
-                <span class="chip">5v5 · Bo1</span>
+                <span class="chip">5v5</span>
+                <span class="chip">Bo1</span>
               }
               <label class="map">
                 <span class="muted small">{{ 'udt.ch.dlg.map' | t }}</span>
@@ -295,32 +325,51 @@ const clock = (ms: number) => {
         <aside>
           <h3>{{ 'udt.ch.dlg.summary' | t }}</h3>
           <dl class="sum">
-            <dt>{{ 'udt.ch.dlg.opponent' | t }}</dt>
-            <dd>{{ targetName() || '–' }}</dd>
-            <dt>{{ 'udt.ch.dlg.format' | t }}</dt>
-            <dd>{{ formatText() }}</dd>
-            <dt>{{ 'udt.ch.dlg.when' | t }}</dt>
-            <dd>{{ at() ? i18n.when(at(), 'dayTime') : '–' }}</dd>
-            @if (rivalry(); as r) {
-              <dt>{{ 'udt.ch.dlg.h2h' | t }}</dt>
+            <div>
+              <dt>{{ 'udt.ch.dlg.opponent' | t }}</dt>
               <dd>
-                {{
-                  'peek.rivalry'
-                    | t
-                      : {
-                          cw: r.challenges.won,
-                          cl: r.challenges.lost,
-                          lw: r.league.won,
-                          ll: r.league.lost,
-                        }
-                }}
-                @if (r.rival) {
-                  · <span class="riv">{{ 'udt.ch.rival' | t }}</span>
+                {{ targetName() || '–' }}
+                @if (rivalry()?.rival) {
+                  <span class="ch-riv">{{ 'udt.ch.rival' | t }}</span>
                 }
               </dd>
+            </div>
+            @if (strengths(); as st) {
+              <div>
+                <dt>{{ 'udt.ch.of.strength' | t }}</dt>
+                <dd>{{ 'udt.ch.of.strengthV' | t: { a: num(st.theirs), b: num(st.mine) } }}</dd>
+              </div>
             }
-            <dt>{{ 'udt.ch.dlg.stake' | t }}</dt>
-            <dd>{{ stake() ? (stake() | neuro) : ('udt.ch.friendly' | t) }}</dd>
+            @if (rivalry(); as r) {
+              @if (r.challenges.won + r.challenges.lost) {
+                <div>
+                  <dt>{{ 'udt.ch.dlg.h2h' | t }}</dt>
+                  <dd>
+                    {{ 'udt.ch.of.h2h' | t: { w: r.challenges.won, l: r.challenges.lost } }}
+                  </dd>
+                </div>
+              }
+            }
+            <div>
+              <dt>{{ 'udt.ch.dlg.format' | t }}</dt>
+              <dd>{{ formatText() }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'udt.ch.dlg.when' | t }}</dt>
+              <dd>{{ at() ? i18n.when(at(), 'dayTime') : '–' }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'udt.ch.dlg.stake' | t }}</dt>
+              <dd [class.n]="!!stake()">
+                {{ stake() ? (stake() | neuro) : ('udt.ch.friendly' | t) }}
+              </dd>
+            </div>
+            @if (stake()) {
+              <div>
+                <dt>{{ 'udt.ch.dlg.prize' | t }}</dt>
+                <dd class="n">{{ pot().prize | neuro }}</dd>
+              </div>
+            }
           </dl>
           <p class="note small">
             {{
@@ -414,12 +463,6 @@ const clock = (ms: number) => {
       font-size: var(--fs-xs);
       color: var(--chall);
     }
-    .opps {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
-      gap: 8px;
-    }
-    .opp,
     .hd,
     .day {
       display: grid;
@@ -434,34 +477,21 @@ const clock = (ms: number) => {
       background: var(--panel-2);
       color: var(--text);
     }
-    .opp[aria-pressed='true'],
     .hd[aria-pressed='true'],
     .day[aria-pressed='true'] {
       border-color: var(--chall);
       background: color-mix(in srgb, var(--chall) 14%, var(--panel-2));
     }
-    .opp:disabled {
-      opacity: 0.55;
+    .hd span {
+      color: var(--text-2);
+      font-size: var(--fs-sm);
     }
-    .meta,
-    .hd span,
     .day .full {
-      color: var(--hot-text);
+      color: var(--danger);
     }
     .day span {
       font-size: var(--fs-xs);
       color: var(--muted);
-    }
-    .why {
-      font-size: var(--fs-xs);
-      color: var(--danger);
-    }
-    .ai {
-      font-size: var(--fs-2xs);
-      padding: 1px 5px;
-      border-radius: var(--radius-xs);
-      background: var(--panel-3);
-      color: var(--text-2);
     }
     .fmt,
     .stake {
@@ -585,20 +615,22 @@ const clock = (ms: number) => {
     }
     .sum {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      gap: 6px 12px;
+      gap: 10px;
       margin: 0;
     }
     .sum dt {
-      color: var(--muted);
+      font: 700 var(--fs-2xs) var(--font-display);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--faint);
     }
     .sum dd {
-      margin: 0;
-      text-align: right;
+      margin: 2px 0 0;
       font-weight: 600;
+      overflow-wrap: anywhere;
     }
-    .riv {
-      color: var(--hot-text);
+    .sum dd.n {
+      color: var(--neuro-text);
     }
     .note {
       background: var(--panel-2);
@@ -622,8 +654,18 @@ const clock = (ms: number) => {
         border-right: 0;
         border-bottom: 1px solid var(--border);
       }
+      /* The form pattern on a phone: the way on stays in reach, the summary scrolls by. */
       aside {
-        position: static;
+        position: sticky;
+        top: auto;
+        bottom: 0;
+        background: var(--panel);
+        border-top: 1px solid var(--border);
+      }
+      aside h3,
+      .sum,
+      .note {
+        display: none;
       }
     }
   `,
@@ -661,6 +703,37 @@ export class UdtChallengeDialog {
     (this.day()?.starts ?? []).some((s) => s.at === this.at() && s.quick),
   );
   protected readonly busy = signal(false);
+  protected readonly searchFrom = SEARCH_FROM;
+  protected readonly rivalFrom = RIVAL_FROM;
+  /** What the team search holds. */
+  protected readonly query = signal('');
+  /** One team, or an open challenge (decision 440: a choice instead of two more tiles). */
+  protected readonly who = computed<Who>(() => {
+    const t = this.target();
+    return t?.kind === 'open' ? t.scope : 'team';
+  });
+  protected readonly whoOptions = computed((): Choice<Who>[] => [
+    { value: 'team', label: 'udt.ch.dlg.oneTeam' },
+    { value: 'all', label: 'udt.ch.dlg.openAll' },
+    ...(this.tier() !== null ? [{ value: 'tier' as const, label: 'udt.ch.dlg.openTier' }] : []),
+  ]);
+  /** The teams the search leaves (name, tag or manager). */
+  protected readonly shown = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const teams = this.opps()?.teams ?? [];
+    return q
+      ? teams.filter((o) =>
+          [o.name, o.tag, o.managerName ?? ''].some((x) => x.toLowerCase().includes(q)),
+        )
+      : teams;
+  });
+  /** Both lineups' strength once a team is picked. */
+  protected readonly strengths = computed(() => {
+    const o = this.opps();
+    const id = this.opponentId();
+    const team = id ? o?.teams.find((x) => x.userId === id) : null;
+    return o?.me && team ? { mine: o.me.strength, theirs: team.strength } : null;
+  });
   /** The two managers against each other (decision 338). */
   protected readonly rivalry = signal<UdtRivalry | null>(null);
 
@@ -725,8 +798,8 @@ export class UdtChallengeDialog {
   });
   protected readonly formatText = computed(() =>
     this.mode() === 'mh'
-      ? `Monster Hunt · ${this.i18n.t(`udt.ch.hard.${this.hardness()}`)}`
-      : `${this.teamSize()}v${this.teamSize()} · Bo${this.bestOf()}`,
+      ? `${this.i18n.t('udt.ch.mode.mh')}, ${this.i18n.t(`udt.ch.hard.${this.hardness()}`)}`
+      : `${this.teamSize()}v${this.teamSize()}, Bo${this.bestOf()}`,
   );
   protected readonly ready = computed(
     () =>
@@ -737,17 +810,28 @@ export class UdtChallengeDialog {
 
   /** Opens the dialog: a new challenge (to a team, or free) or a counter offer. */
   open(
-    o: { to?: string | null; counter?: UdtChallenge | null; rematch?: UdtChallenge | null } = {},
+    o: {
+      to?: string | null;
+      counter?: UdtChallenge | null;
+      rematch?: UdtChallenge | null;
+      /** A format to start with (chasing a Monster Hunt record, decision 440). */
+      format?: { mode: ChallengeMode; map?: string | null; hardness?: ChallengeHardness | null };
+    } = {},
   ): void {
     const c = o.counter ?? o.rematch ?? null;
+    const f = !c && o.format && this.rules().modes.includes(o.format.mode) ? o.format : null;
+    this.query.set('');
     this.counterOf.set(o.counter ?? null);
     this.rematchOf.set(o.rematch ?? null);
     this.target.set(o.to ? { kind: 'team', userId: o.to } : null);
-    this.mode.set(c?.mode ?? 'dm');
+    this.mode.set(c?.mode ?? f?.mode ?? 'dm');
     this.teamSize.set(c?.teamSize ?? Math.max(...this.rules().teamSizes));
     this.bestOf.set(c?.bestOf ?? Math.min(...this.rules().bestOf));
-    this.map.set(c?.map ?? null);
-    this.hardness.set(c?.hardness ?? 'normal');
+    this.map.set(c?.map ?? (f?.map && this.rules().maps[f.mode]?.includes(f.map) ? f.map : null));
+    this.hardness.set(
+      c?.hardness ??
+        (f?.hardness && this.rules().mh.hardness.includes(f.hardness) ? f.hardness : 'normal'),
+    );
     this.stake.set(c?.stake ?? 0);
     this.message.set('');
     this.at.set(null);
@@ -755,7 +839,12 @@ export class UdtChallengeDialog {
     this.dlg().nativeElement.showModal();
     void this.loadRivalry(o.to ?? this.fixed()?.userId ?? null);
     if (c) void this.loadSlots();
-    else void this.firstSize(o.to ?? null).then(() => this.loadSlots());
+    else if (f?.mode === 'mh') {
+      this.teamSize.set(5);
+      this.bestOf.set(1);
+      void this.loadOpps();
+      void this.loadSlots();
+    } else void this.firstSize(o.to ?? null).then(() => this.loadSlots());
   }
 
   /**
@@ -801,14 +890,45 @@ export class UdtChallengeDialog {
     }
   }
 
+  protected setWho(w: Who) {
+    this.rivalry.set(null);
+    this.target.set(w === 'team' ? null : { kind: 'open', scope: w });
+    void this.loadSlots();
+  }
+
+  /** Challenges played against a team. */
+  protected played(o: UdtChallengeOpponents['teams'][number]): number {
+    return (o.won ?? 0) + (o.lost ?? 0);
+  }
+
+  /** "Strength 5.2, stronger than you". */
+  protected strengthText(o: UdtChallengeOpponents['teams'][number]): string {
+    const mine = this.opps()?.me?.strength;
+    const key =
+      mine === undefined || mine === null
+        ? 'udt.ch.dlg.strength'
+        : o.strength > mine
+          ? 'udt.ch.dlg.strengthMore'
+          : o.strength < mine
+            ? 'udt.ch.dlg.strengthLess'
+            : 'udt.ch.dlg.strengthSame';
+    return this.i18n.t(key, { n: this.num(o.strength) });
+  }
+
+  /** The bar of a strength: against the strongest lineup in the list. */
+  protected barOf(o: UdtChallengeOpponents['teams'][number]): number {
+    const all = this.opps();
+    const max = Math.max(all?.me?.strength ?? 0, ...(all?.teams ?? []).map((x) => x.strength), 1);
+    return Math.round((o.strength / max) * 100);
+  }
+
+  protected shortTag(tag: string): string {
+    return tag.replace(/[[\]]/g, '').slice(0, 3);
+  }
+
   protected isTeam(id: string) {
     const t = this.target();
     return t?.kind === 'team' && t.userId === id;
-  }
-
-  protected isOpen(scope: 'all' | 'tier') {
-    const t = this.target();
-    return t?.kind === 'open' && t.scope === scope;
   }
 
   /** Why a team cannot be challenged in this format (null: it can). */

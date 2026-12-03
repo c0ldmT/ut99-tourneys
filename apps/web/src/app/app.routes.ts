@@ -121,6 +121,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/udt-packs').then((m) => m.UdtPacksPage),
       },
       {
+        path: 'udt/challenges/evenings/:day',
+        title: 'udt.nav.chEvenings',
+        loadComponent: () =>
+          import('./pages/udt-challenge-evenings').then((m) => m.UdtChallengeEveningsPage),
+      },
+      {
         path: 'udt/challenges/evenings',
         title: 'udt.nav.chEvenings',
         loadComponent: () =>

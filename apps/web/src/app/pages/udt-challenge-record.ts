@@ -1,237 +1,196 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ChallengeRow } from '../components/challenge-row';
 import { EmptyState } from '../components/empty-state';
 import { Guide } from '../components/guide';
+import { UdtClub } from '../components/udt-club';
+import { UdtClubMark } from '../components/udt-club-mark';
 import { Api } from '../core/api';
-import { I18n, TPipe, WhenPipe } from '../core/i18n';
+import { I18n, TPipe } from '../core/i18n';
 import { NeuroPipe, formatNeuro } from '../core/neuro';
-import type { UdtChallenge, UdtChallengeRecord, UdtChallengeRules } from '../core/types';
+import { raceTime } from '../core/race';
+import type { UdtChallengeRecord, UdtChallengeRules } from '../core/types';
 import { UdtNav } from '../core/udt';
 
-/** "9:58" from milliseconds. */
-const clock = (ms: number) => {
-  const s = Math.round(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
-
 /**
- * The manager's challenge record (decision 338): won, lost and the Neuro they brought (all
- * seasons), the managers played against (rivals from three games on, with a challenge button),
- * the last results and the season's Monster Hunt records to beat.
+ * The manager's challenge record (decision 440; before: 338): won, lost, the Neuro and the run
+ * as facts in the head; the teams played against as rows with the form against each (rivals
+ * from three games on) and a way to challenge; the season's Monster Hunt records with a way to
+ * chase one; and every result with its score - the one place for results.
  */
 @Component({
   selector: 'app-udt-challenge-record',
-  imports: [RouterLink, EmptyState, Guide, TPipe, WhenPipe, NeuroPipe, UdtNav],
+  imports: [
+    RouterLink,
+    EmptyState,
+    Guide,
+    TPipe,
+    NeuroPipe,
+    UdtNav,
+    ChallengeRow,
+    UdtClub,
+    UdtClubMark,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'ch-page' },
   template: `
     <udt-nav (changed)="load()" />
     @if (data(); as d) {
-      <div class="udt-head">
+      <div class="udt-head ch-head">
         <div>
-          <div class="kpi udt-kick" style="color: var(--chall)">{{ 'udt.area.chall' | t }}</div>
+          <div class="kpi udt-kick">
+            {{ 'udt.area.chall' | t }}
+            <span class="sep" aria-hidden="true">›</span>
+            {{ 'udt.ch.rec.all' | t }}
+          </div>
           <h1 class="disp">{{ 'udt.ch.rec.title' | t }}</h1>
-          <p class="muted">{{ 'udt.ch.rec.lead' | t }}</p>
-        </div>
-        <div class="udt-kpis">
-          <div>
-            <div class="kpi">{{ 'udt.ch.rec.wl' | t }}</div>
-            <div class="v">{{ d.won }}–{{ d.lost }}</div>
-          </div>
-          <div>
-            <div class="kpi">{{ 'udt.ch.rec.net' | t }}</div>
-            <div class="v" [class.pos]="d.net > 0" [class.neg]="d.net < 0">
-              {{ signed(d.net) }}
-            </div>
-          </div>
-          @if (d.records) {
+          <dl class="udt-facts">
             <div>
-              <div class="kpi">{{ 'udt.ch.rec.records' | t }}</div>
-              <div class="v">{{ d.records }} · {{ d.recordNeuro | neuro }}</div>
+              <dt>{{ 'udt.ch.rec.wl' | t }}</dt>
+              <dd>{{ 'udt.ch.dlg.wl' | t: { w: d.won, l: d.lost } }}</dd>
             </div>
-          }
+            <div>
+              <dt>{{ 'udt.ch.rec.net' | t }}</dt>
+              <dd class="ch-net" [class.pos]="d.net > 0" [class.neg]="d.net < 0">
+                {{ signed(d.net) }}
+              </dd>
+            </div>
+            @if (d.streak; as s) {
+              @if (s.games > 1) {
+                <div class="opt">
+                  <dt>{{ 'udt.ch.rec.streak' | t }}</dt>
+                  <dd>
+                    {{ (s.won ? 'udt.ch.rec.streakW' : 'udt.ch.rec.streakL') | t: { n: s.games } }}
+                  </dd>
+                </div>
+              }
+            }
+            @if (d.records) {
+              <div class="opt">
+                <dt>{{ 'udt.ch.rec.records' | t }}</dt>
+                <dd>{{ d.recordNeuro | neuro }}</dd>
+              </div>
+            }
+          </dl>
         </div>
+        <a class="btn ch-go" routerLink="/udt/challenges" [queryParams]="{ new: 1 }">{{
+          'udt.ch.challenge' | t
+        }}</a>
         <na-guide page="challenges" />
       </div>
 
-      <div class="cols">
-        <section class="card">
-          <h2>{{ 'udt.ch.rec.rivals' | t }}</h2>
+      <div class="ch-two" [class.one]="!mhOn()">
+        <section class="ch-sec" aria-labelledby="ch-r-riv">
+          <div class="lg-sech">
+            <h3 id="ch-r-riv">{{ 'udt.ch.rec.rivals' | t }}</h3>
+            @if (d.rivals.length) {
+              <span class="n">{{ d.rivals.length }}</span>
+            }
+          </div>
           @if (d.rivals.length) {
-            <table>
-              <thead>
-                <tr>
-                  <th>{{ 'udt.ch.rec.team' | t }}</th>
-                  <th class="r">{{ 'udt.ch.rec.wl' | t }}</th>
-                  <th class="r">{{ 'udt.ch.rec.net' | t }}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of d.rivals; track r.userId) {
-                  <tr>
-                    <td>
-                      <a [routerLink]="['/udt/squads', r.userId]">{{ r.tag }} {{ r.name }}</a>
-                      @if (r.rival) {
-                        <span class="riv">{{ 'udt.ch.rival' | t }}</span>
+            <div class="card lg-list">
+              @for (r of d.rivals; track r.userId) {
+                <div class="ch-rv">
+                  <span class="nm">
+                    <span class="lg-tag">{{ shortTag(r.tag) }}</span>
+                    <udt-club [club]="r" />
+                    <udt-club-mark
+                      [club]="{ manager: true, ai: r.ai, managerName: r.managerName }"
+                    />
+                    @if (r.rival) {
+                      <span class="ch-riv">{{ 'udt.ch.rival' | t }}</span>
+                    }
+                  </span>
+                  <span class="wl" [title]="'udt.ch.rec.wl' | t">{{
+                    'udt.ch.dlg.wl' | t: { w: r.won, l: r.lost }
+                  }}</span>
+                  <span class="fm">
+                    <span class="lg-form">
+                      @for (f of r.form ?? []; track $index) {
+                        <span [class]="'f-' + f" [title]="'league.form.' + f | t">{{
+                          'league.formShort.' + f | t
+                        }}</span>
                       }
-                      @if (r.ai) {
-                        <span class="muted small">{{ 'udt.ch.ai' | t }}</span>
-                      }
-                    </td>
-                    <td class="r mono">{{ r.won }}–{{ r.lost }}</td>
-                    <td class="r mono" [class.pos]="r.net > 0" [class.neg]="r.net < 0">
-                      {{ signed(r.net) }}
-                    </td>
-                    <td class="r">
-                      <a
-                        class="small"
-                        routerLink="/udt/challenges"
-                        [queryParams]="{ to: r.userId }"
-                        >{{ 'udt.ch.challenge' | t }}</a
-                      >
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+                    </span>
+                  </span>
+                  <span class="ch-net" [class.pos]="r.net > 0" [class.neg]="r.net < 0">{{
+                    signed(r.net)
+                  }}</span>
+                  <span class="act">
+                    <a class="lg-go" routerLink="/udt/challenges" [queryParams]="{ to: r.userId }"
+                      >{{ 'udt.ch.challenge' | t }} →</a
+                    >
+                  </span>
+                </div>
+              }
+            </div>
           } @else {
             <na-empty [text]="'udt.ch.rec.noRivals' | t" />
           }
         </section>
 
-        <section class="card">
-          <h2>{{ 'udt.ch.rec.mh' | t }}</h2>
-          @if (rules()?.mh?.records?.length) {
-            <ul class="recs">
-              @for (r of rules()!.mh.records; track r.map + r.hardness) {
-                <li>
-                  <span>{{ r.map }}</span>
-                  <span class="muted small">{{ 'udt.ch.hard.' + r.hardness | t }}</span>
-                  <b class="mono">{{ time(r.finalMs) }}</b>
-                  <span class="muted small">{{ r.team }}</span>
-                </li>
+        @if (mhOn()) {
+          <section class="ch-sec" aria-labelledby="ch-r-mh">
+            <div class="lg-sech">
+              <h3 id="ch-r-mh">{{ 'udt.ch.rec.mh' | t }}</h3>
+              @if (rules()?.mh?.records?.length) {
+                <span class="n">{{ rules()!.mh.records.length }}</span>
               }
-            </ul>
-            <p class="muted small">
-              {{ 'udt.ch.rec.mhHint' | t: { bonus: rules()!.mh.recordBonus } }}
-            </p>
-          } @else {
-            <na-empty [text]="'udt.ch.rec.noMh' | t" />
-          }
-        </section>
+            </div>
+            @if (rules()?.mh?.records?.length) {
+              <div class="card lg-list">
+                @for (r of rules()!.mh.records; track r.map + r.hardness) {
+                  <div class="ch-rec">
+                    <span class="m"
+                      >{{ r.map }} <span class="lg-t">{{ 'udt.ch.hard.' + r.hardness | t }}</span>
+                    </span>
+                    <b>{{ time(r.finalMs) }}</b>
+                    <a
+                      class="lg-go"
+                      routerLink="/udt/challenges"
+                      [queryParams]="{ mode: 'mh', map: r.map, hard: r.hardness }"
+                      >{{ 'udt.ch.rec.chase' | t }} →</a
+                    >
+                    <small>{{ r.team }}</small>
+                  </div>
+                }
+              </div>
+              <p class="muted small ch-note">
+                {{ 'udt.ch.rec.mhHint' | t: { bonus: rules()!.mh.recordBonus } }}
+              </p>
+            } @else {
+              <na-empty [text]="'udt.ch.rec.noMh' | t" />
+            }
+          </section>
+        }
       </div>
 
-      <section class="card">
-        <h2>{{ 'udt.ch.rec.history' | t }}</h2>
-        @for (c of d.history; track c.id) {
-          <div class="h">
-            <span class="badge" [class.win]="c.winner === d.me" [class.loss]="c.winner !== d.me">{{
-              (c.winner === d.me ? 'udt.ch.won' : 'udt.ch.lost') | t
-            }}</span>
-            <span class="vs">{{ vs(c, d.me) }}</span>
-            <span class="muted small">{{ format(c) }} · {{ c.scheduledAt | when: 'date' }}</span>
-            @if (c.record) {
-              <span class="rec small">{{ 'udt.ch.ev.record' | t }}</span>
-            }
-            <span class="mono grow r" [class.pos]="c.net > 0" [class.neg]="c.net < 0">{{
-              c.stake ? signed(c.net) : ('udt.ch.friendly' | t)
-            }}</span>
-            @if (c.tournamentId) {
-              <a class="small" [routerLink]="['/t', c.tournamentId]">{{ 'udt.ch.toMatch' | t }}</a>
+      @if (d.history.length) {
+        <section class="ch-sec" aria-labelledby="ch-r-all">
+          <div class="lg-sech">
+            <h3 id="ch-r-all">{{ 'udt.ch.rec.history' | t }}</h3>
+            <span class="n">{{ d.history.length }}</span>
+          </div>
+          <div class="card lg-list">
+            @for (c of d.history; track c.id) {
+              <ch-row
+                [c]="c"
+                [me]="d.me"
+                [plain]="true"
+                money="none"
+                [net]="c.stake ? c.net : null"
+                [label]="day(c.scheduledAt)"
+                [when]="clock(c.scheduledAt)"
+              >
+                @if (c.tournamentId) {
+                  <a class="lg-go" [routerLink]="['/t', c.tournamentId]"
+                    >{{ 'udt.ch.toMatch' | t }} →</a
+                  >
+                }
+              </ch-row>
             }
           </div>
-        } @empty {
-          <na-empty [text]="'udt.ch.noRecent' | t" />
-        }
-      </section>
-    }
-  `,
-  styles: `
-    .cols {
-      display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-      gap: 16px;
-      align-items: start;
-      margin-bottom: 16px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    th {
-      text-align: left;
-      font-size: var(--fs-xs);
-      color: var(--muted);
-      padding: 4px 6px;
-      border-bottom: 1px solid var(--line);
-    }
-    td {
-      padding: 8px 6px;
-      border-bottom: 1px solid var(--border);
-    }
-    .r {
-      text-align: right;
-    }
-    .pos {
-      color: var(--live);
-    }
-    .neg {
-      color: var(--danger);
-    }
-    .riv {
-      margin-left: 6px;
-      padding: 1px 8px;
-      border-radius: var(--radius-pill);
-      font-size: var(--fs-xs);
-      font-weight: 700;
-      color: var(--hot-text);
-      background: color-mix(in srgb, var(--hot) 14%, transparent);
-    }
-    .recs {
-      list-style: none;
-      margin: 0 0 8px;
-      padding: 0;
-      display: grid;
-      gap: 4px;
-    }
-    .recs li {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
-      gap: 2px 10px;
-      padding: 6px 10px;
-      border-radius: var(--radius-sm);
-      background: var(--panel-2);
-    }
-    .recs li span:last-child {
-      grid-column: 1 / -1;
-    }
-    .h {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 10px;
-      align-items: center;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .badge.win {
-      color: var(--live);
-    }
-    .badge.loss {
-      color: var(--danger);
-    }
-    .vs {
-      font-weight: 700;
-    }
-    .rec {
-      color: var(--chall);
-      font-weight: 700;
-    }
-    .grow {
-      flex: 1 1 auto;
-    }
-    @media (max-width: 860px) {
-      .cols {
-        grid-template-columns: minmax(0, 1fr);
+        </section>
       }
     }
   `,
@@ -256,22 +215,28 @@ export class UdtChallengeRecordPage {
     }
   }
 
+  /** Monster Hunt challenges are on: the records to chase show. */
+  protected mhOn(): boolean {
+    return !!this.rules()?.modes.includes('mh');
+  }
+
   protected signed(n: number): string {
     return (n > 0 ? '+' : n < 0 ? '−' : '±') + formatNeuro(Math.abs(n), this.i18n.lang());
   }
 
   protected time(ms: number): string {
-    return clock(ms);
+    return raceTime(ms, false);
   }
 
-  protected vs(c: UdtChallenge, me: string): string {
-    const o = c.from.userId === me ? c.to : c.from;
-    return this.i18n.t('udt.ch.vs', { team: o ? `${o.tag} ${o.name}` : '?' });
+  protected day(iso: string): string {
+    return this.i18n.when(iso, 'date');
   }
 
-  protected format(c: UdtChallenge): string {
-    return c.mode === 'mh'
-      ? `MH · ${this.i18n.t(`udt.ch.hard.${c.hardness ?? 'normal'}`)}`
-      : `${c.teamSize}v${c.teamSize} · Bo${c.bestOf}`;
+  protected clock(iso: string): string {
+    return this.i18n.when(iso, 'time');
+  }
+
+  protected shortTag(tag: string): string {
+    return tag.replace(/[[\]]/g, '').slice(0, 3);
   }
 }

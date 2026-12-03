@@ -153,6 +153,11 @@ export const GUIDES = {
     ...base('challenges', 'udt', 4, 4, 'udt.ch.lead'),
     more: [
       {
+        id: 'pages',
+        title: 'guide.challenges.mPages',
+        paras: [p('guide.challenges.p1'), p('guide.challenges.p2'), p('guide.challenges.p3')],
+      },
+      {
         id: 'rules',
         title: 'guide.challenges.mRules',
         paras: [

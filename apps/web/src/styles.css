@@ -3312,13 +3312,13 @@ details.help ul {
 }
 
 /* A lineup as faces (na-bot-faces): the statistics' face (423) with or without the name. */
-:is(.sp-page, .tp-page, .lg-page) .bf {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
-:is(.sp-page, .tp-page, .lg-page) .bf-bot {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf-bot {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -3326,41 +3326,41 @@ details.help ul {
   border-radius: var(--radius-pill);
   background: var(--panel-2);
 }
-:is(.sp-page, .tp-page, .lg-page) .bf-nm {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf-nm {
   font-size: var(--fs-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-:is(.sp-page, .tp-page, .lg-page) .bf-bot.tired .sx-face {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf-bot.tired .sx-face {
   box-shadow: 0 0 0 2px var(--neuro);
 }
-:is(.sp-page, .tp-page, .lg-page) .bf-tired {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf-tired {
   font-size: var(--fs-2xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--neuro-text);
 }
-:is(.sp-page, .tp-page, .lg-page) .bf.stack {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf.stack {
   gap: 0;
   flex-wrap: nowrap;
 }
-:is(.sp-page, .tp-page, .lg-page) .bf.stack .bf-bot {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf.stack .bf-bot {
   padding: 0;
   background: none;
 }
-:is(.sp-page, .tp-page, .lg-page) .bf.stack .bf-bot + .bf-bot {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf.stack .bf-bot + .bf-bot {
   margin-left: -6px;
 }
-:is(.sp-page, .tp-page, .lg-page) .bf.stack .sx-face {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf.stack .sx-face {
   box-shadow: 0 0 0 2px var(--panel);
 }
-:is(.sp-page, .tp-page, .lg-page) .bf.stack .bf-bot.tired .sx-face {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf.stack .bf-bot.tired .sx-face {
   box-shadow:
     0 0 0 2px var(--panel),
     0 0 0 4px var(--neuro);
 }
-:is(.sp-page, .tp-page, .lg-page) .bf-more {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .bf-more {
   margin-left: 6px;
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
@@ -3598,11 +3598,11 @@ details.help ul {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 14px;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-host {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-host {
   display: block;
   min-width: 0;
 }
-:is(.sp-page, .tp-page, .lg-page) .card.mt {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .card.mt {
   display: grid;
   gap: 12px;
   height: 100%;
@@ -3618,19 +3618,19 @@ details.help ul {
     ),
     var(--panel);
 }
-:is(.sp-page, .tp-page, .lg-page) .card.mt:hover {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .card.mt:hover {
   color: var(--text);
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
-:is(.sp-page, .tp-page, .lg-page) .card.mt.mine {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .card.mt.mine {
   border-color: color-mix(in srgb, var(--accent) 65%, transparent);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-top {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-top {
   display: flex;
   align-items: flex-start;
   gap: 8px;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-k {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-k {
   flex: 1;
   font-family: var(--font-display);
   font-weight: 700;
@@ -3641,23 +3641,23 @@ details.help ul {
   color: var(--accent);
   overflow-wrap: anywhere;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt.dt .mt-k {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt.dt .mt-k {
   color: var(--udt);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt.ch .mt-k {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt.ch .mt-k {
   color: var(--chall);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-k .sep {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-k .sep {
   color: var(--muted);
   margin: 0 4px;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-vs {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-vs {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-nm {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-nm {
   font-family: var(--font-display);
   font-weight: 800;
   font-style: italic;
@@ -3667,14 +3667,14 @@ details.help ul {
   overflow-wrap: anywhere;
   padding-right: 3px;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-nm.b {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-nm.b {
   text-align: right;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-nm .lg-chip {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-nm .lg-chip {
   font-style: normal;
   vertical-align: middle;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-sc {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-sc {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3683,30 +3683,30 @@ details.help ul {
   font-size: var(--fs-3xl);
   line-height: 1;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-sc.race {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-sc.race {
   font-size: var(--fs-lg);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-sc .a {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-sc .a {
   color: var(--side-a);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-sc .b {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-sc .b {
   color: var(--side-b);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-sc i {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-sc i {
   color: var(--muted);
   font-style: normal;
   font-size: 0.7em;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-ft {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-ft {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
-:is(.sp-page, .tp-page, .lg-page) .card.mt {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .card.mt {
   position: relative;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-links {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-links {
   display: inline-flex;
   align-items: center;
   gap: 14px;
@@ -3714,50 +3714,50 @@ details.help ul {
   font-size: var(--fs-sm);
   font-weight: 600;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-go {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-go {
   color: var(--accent);
 }
 /* The match link covers the tile; the tournament's links lie above it. */
-:is(.sp-page, .tp-page, .lg-page) .mt-go::after {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-go::after {
   content: '';
   position: absolute;
   inset: 0;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-tl,
-:is(.sp-page, .tp-page, .lg-page) .mt-tk {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-tl,
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-tk {
   position: relative;
   z-index: 1;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-tl {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-tl {
   color: var(--text-2);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-tl:hover,
-:is(.sp-page, .tp-page, .lg-page) .mt-tk:hover {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-tl:hover,
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-tk:hover {
   color: var(--text);
   text-decoration: underline;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-tk {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-tk {
   color: inherit;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-pips {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-pips {
   display: inline-flex;
   gap: 4px;
   margin-right: 2px;
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-pips i {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-pips i {
   width: 9px;
   height: 9px;
   border-radius: var(--radius-xs);
   background: var(--line);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-pips i.a {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-pips i.a {
   background: var(--side-a);
 }
-:is(.sp-page, .tp-page, .lg-page) .mt-pips i.b {
+:is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-pips i.b {
   background: var(--side-b);
 }
 .sp-page .tag,
-:is(.tp-page, .lg-page) .mt .tag {
+:is(.tp-page, .lg-page, .ch-page) .mt .tag {
   display: inline-flex;
   align-items: center;
   height: 22px;
@@ -3773,15 +3773,15 @@ details.help ul {
 }
 /* The tile on the tournament page (decision 436): the pot of the closed bets, a league game or
    challenge before its start ("vs") and once it is over (the loser steps back). */
-:is(.tp-page, .lg-page) .mt .tag.neuro {
+:is(.tp-page, .lg-page, .ch-page) .mt .tag.neuro {
   gap: 6px;
   color: var(--neuro-text);
 }
-:is(.tp-page, .lg-page) .mt-sc.soon i {
+:is(.tp-page, .lg-page, .ch-page) .mt-sc.soon i {
   font-size: var(--fs-xl);
   text-transform: uppercase;
 }
-:is(.tp-page, .lg-page) .mt.done .mt-nm.lost {
+:is(.tp-page, .lg-page, .ch-page) .mt.done .mt-nm.lost {
   color: var(--text-2);
 }
 /* An evening of league games or challenges (294, 340): one tile with its games. */
@@ -4449,7 +4449,7 @@ details.help ul {
   .sp-page .fya-r {
     grid-template-columns: 46px minmax(0, 1fr) auto;
   }
-  :is(.sp-page, .tp-page, .lg-page) .mt-nm {
+  :is(.sp-page, .tp-page, .lg-page, .ch-page) .mt-nm {
     font-size: var(--fs-lg);
   }
   .sp-page .sp-results,
@@ -7667,5 +7667,545 @@ table.sx .badge.bot {
   }
   table.sx .opt {
     display: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Challenges (decision 440): the own challenges, the evenings and the record under the host
+ * class .ch-page. Head, facts, strip, tiles, rows, section heads and the row of evenings are
+ * the league's and the start page's; here is only what challenges add: the answer card, the
+ * main fight, rivals and records, the opponents of the dialog, and the row on a phone.
+ * ------------------------------------------------------------------------------------------ */
+.ch-head .udt-kick {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--chall);
+}
+.ch-head .udt-kick .sep {
+  margin: 0 4px;
+  color: var(--muted);
+}
+.ch-head h1 .badge {
+  vertical-align: middle;
+}
+.ch-head .ch-go {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.ch-head .udt-facts a {
+  color: inherit;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.ch-page .ch-fy-a {
+  flex: none;
+  align-self: center;
+  justify-self: end;
+  width: auto;
+  min-height: 40px;
+}
+.ch-sec {
+  margin-top: 22px;
+}
+.ch-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: start;
+}
+.ch-two.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ch-note {
+  margin: 8px 2px 0;
+}
+/* The row: the league row's columns, the tags and the action a little wider. */
+.lg-g.ch-g,
+.lg-g.ch-g.wide {
+  grid-template-columns: 96px minmax(0, 1fr) minmax(64px, auto) minmax(0, 1fr) 230px minmax(
+      150px,
+      auto
+    );
+}
+.lg-g.ch-g.mine {
+  background: color-mix(in srgb, var(--chall) 5%, transparent);
+  box-shadow: inset 3px 0 0 var(--chall);
+}
+.lg-g.ch-g .when small {
+  margin-bottom: 1px;
+}
+.lg-g.ch-g .sc i {
+  margin: 0 3px;
+  font-style: normal;
+  color: var(--muted);
+}
+.lg-g.ch-g .sc.race {
+  font-size: var(--fs-sm);
+}
+.lg-g.ch-g .side.open {
+  color: var(--muted);
+  font-weight: 500;
+}
+.lg-g.ch-g .meta {
+  align-items: center;
+}
+.lg-g.ch-g .act {
+  gap: 12px;
+  align-items: center;
+  white-space: nowrap;
+}
+.lg-g.ch-g .act button:not(.link) {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+}
+.lg-t.n {
+  color: var(--neuro-text);
+}
+.lg-t.fr {
+  color: var(--live);
+}
+.lg-t.show {
+  font-weight: 700;
+  color: var(--chall-ink);
+  background: linear-gradient(90deg, var(--chall), var(--neuro));
+}
+.lg-t.wait {
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--neuro-text);
+}
+.ch-sub {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 2px 0 4px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ch-sub q {
+  font-style: italic;
+  color: var(--text-2);
+}
+.ch-net {
+  font: 700 var(--fs-sm) var(--font-mono);
+  white-space: nowrap;
+}
+.ch-net.pos {
+  color: var(--live);
+}
+.ch-net.neg {
+  color: var(--danger);
+}
+.ch-riv {
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--hot-text);
+  background: color-mix(in srgb, var(--hot) 14%, transparent);
+}
+/* A challenge waiting for the viewer's answer. */
+.ch-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 12px;
+}
+.ch-offer {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  margin: 0;
+  padding: 16px;
+  border-color: color-mix(in srgb, var(--chall) 45%, var(--border));
+  box-shadow: inset 3px 0 0 var(--chall);
+}
+.ch-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.ch-who b {
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
+.ch-who .k {
+  flex: 1 0 100%;
+  font: 700 var(--fs-2xs) var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--chall);
+}
+.ch-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+.ch-facts dt {
+  font: 700 var(--fs-2xs) var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.ch-facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ch-facts dd.n {
+  color: var(--neuro-text);
+}
+.ch-facts dd s {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--faint);
+}
+.ch-msg {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-style: italic;
+  color: var(--text-2);
+}
+.ch-plays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ch-actions .due {
+  flex: 1 1 140px;
+  font-size: var(--fs-sm);
+  color: var(--neuro-text);
+}
+.ch-actions .quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.ch-actions .quiet:hover {
+  color: var(--text);
+}
+/* The row of evenings holds days, not numbers. */
+.lg-mdbar .ch-days button {
+  font-family: var(--font);
+  font-weight: 600;
+}
+/* The main fight of an evening: the tile, larger and with an edge in the challenges' colour. */
+.ch-main {
+  margin-top: 4px;
+}
+.ch-main .card.mt,
+.ch-main .card.mt.mine {
+  padding: 18px 20px;
+  border-color: color-mix(in srgb, var(--chall) 55%, var(--border));
+  background:
+    radial-gradient(
+      120% 140% at 50% -40%,
+      color-mix(in srgb, var(--chall) 16%, transparent),
+      transparent 60%
+    ),
+    var(--panel);
+}
+.ch-main.mh .card.mt {
+  background:
+    radial-gradient(
+      120% 140% at 50% -40%,
+      color-mix(in srgb, var(--chall) 26%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(90deg, color-mix(in srgb, var(--neuro) 9%, transparent), transparent 40%),
+    var(--panel);
+}
+.ch-main .mt-nm {
+  font-size: var(--fs-2xl);
+}
+.ch-main .mt-sc {
+  font-size: var(--fs-3xl);
+}
+.ch-page .mt .tag.hl {
+  font-weight: 700;
+  color: var(--chall-ink);
+  background: linear-gradient(90deg, var(--chall), var(--neuro));
+}
+/* The teams played against and the records to chase. */
+.ch-rv {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) 70px minmax(0, 1fr) 90px 150px;
+  gap: 0 14px;
+  align-items: center;
+  min-height: 54px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+}
+.ch-rv:first-child {
+  border-top: 0;
+}
+.ch-rv .nm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ch-rv .wl {
+  font: 700 var(--fs-base) var(--font-mono);
+  white-space: nowrap;
+}
+.ch-rv .act,
+.ch-rec .lg-go {
+  text-align: right;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.ch-rec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.ch-rec:first-child {
+  border-top: 0;
+}
+.ch-rec .m {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ch-rec b {
+  font: 700 var(--fs-lg) var(--font-mono);
+  color: var(--chall);
+}
+.ch-rec small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+/* The opponents of the challenge dialog: a list with the strength as a bar. */
+.ch-find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.ch-find input {
+  flex: 1 1 180px;
+  min-height: 38px;
+}
+.ch-opps {
+  display: grid;
+  max-height: 336px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ch-opps .none {
+  margin: 0;
+  padding: 12px;
+}
+.ch-opp {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 72px;
+  gap: 4px 12px;
+  align-items: center;
+  min-height: 52px;
+  padding: 9px 12px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.ch-opp:first-child {
+  border-top: 0;
+}
+.ch-opp:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.ch-opp[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--chall) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--chall);
+}
+.ch-opp:disabled {
+  opacity: 0.6;
+}
+.ch-opp .nm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ch-bar {
+  display: grid;
+  gap: 3px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ch-bar i {
+  display: block;
+  height: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.ch-bar i::after {
+  content: '';
+  display: block;
+  width: var(--w);
+  height: 100%;
+  border-radius: var(--radius-xs);
+  background: var(--text-2);
+}
+.ch-opp .h2h {
+  font: 500 var(--fs-sm) var(--font-mono);
+  color: var(--text-2);
+  text-align: right;
+  white-space: nowrap;
+}
+.ch-opp .why {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+@media (max-width: 900px) {
+  /* The row on a phone: both teams below each other (marks and an action come with them). */
+  .lg-g.ch-g,
+  .lg-g.ch-g.wide {
+    grid-template-columns: 74px minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 14px;
+  }
+  .lg-g.ch-g .when {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+    display: grid;
+    gap: 3px;
+    justify-items: start;
+  }
+  .lg-g.ch-g .side {
+    grid-column: 2;
+  }
+  .lg-g.ch-g .side.h {
+    grid-row: 1;
+    flex-direction: row;
+    text-align: left;
+  }
+  .lg-g.ch-g .side.a {
+    grid-row: 2;
+  }
+  .lg-g.ch-g .sc {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .lg-g.ch-g .sc.vs {
+    display: none;
+  }
+  .lg-g.ch-g .meta {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin-top: 4px;
+  }
+  .ch-sub {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+  .lg-g.ch-g .act {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    justify-content: flex-start;
+    margin-top: 4px;
+  }
+  .lg-g.ch-g .act:empty {
+    display: none;
+  }
+  .lg-g.ch-g .act button:not(.link),
+  .lg-g.ch-g .act .lg-bet {
+    min-height: 40px;
+  }
+  .ch-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ch-rv {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+    padding: 12px 14px;
+  }
+  .ch-rv .fm {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .ch-rv .ch-net {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+  }
+  .ch-rv .act {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .ch-opp {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ch-opp .ch-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .ch-main .mt-nm {
+    font-size: var(--fs-lg);
+  }
+  .ch-main .mt-sc {
+    font-size: var(--fs-2xl);
+  }
+}
+@media (max-width: 700px) {
+  .ch-head {
+    position: relative;
+  }
+  .ch-page .ch-head .gbtn {
+    position: absolute;
+    top: 14px;
+    right: 0;
+  }
+  .ch-head h1 {
+    padding-right: 48px;
+  }
+  .ch-head .udt-facts .opt {
+    display: none;
+  }
+  .ch-head .ch-go {
+    order: 5;
+    width: 100%;
+    text-align: center;
   }
 }

@@ -5,26 +5,46 @@ import {
   inject,
   signal,
   viewChild,
+  type OnDestroy,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ChallengeRow } from '../components/challenge-row';
 import { Confirm } from '../components/confirm-dialog';
 import { EmptyState } from '../components/empty-state';
 import { Guide } from '../components/guide';
+import { MatchTile } from '../components/match-tile';
 import { ReportButton } from '../components/report-button';
+import { TournamentForYou } from '../components/tournament-for-you';
 import { UdtChallengeDialog } from '../components/udt-challenge-dialog';
+import { UdtClub } from '../components/udt-club';
+import { UdtClubMark } from '../components/udt-club-mark';
+import { UdtCrestMark } from '../components/udt-crest';
 import { UdtPickDialog } from '../components/udt-pick-dialog';
 import { Api } from '../core/api';
-import { Coin } from '../core/brand';
-import { I18n, TPipe, WhenPipe } from '../core/i18n';
+import { challengeForYou, challengeState, challengeTile, formatTags } from '../core/challenge-page';
+import { I18n, TPipe } from '../core/i18n';
+import { Loading } from '../core/loading';
 import { NeuroPipe, formatNeuro } from '../core/neuro';
-import type { ChallengeSide, MyBots, UdtChallenge, UdtChallenges } from '../core/types';
+import type {
+  ChallengeHardness,
+  ChallengeMode,
+  ChallengeSide,
+  MyBots,
+  UdtChallenge,
+  UdtChallenges,
+} from '../core/types';
 import { UdtNav } from '../core/udt';
 
+/** Results on this page; the record has all of them. */
+const LAST_RESULTS = 3;
+
 /**
- * Dream Team challenges (decision 337, preview "Challenges-Seite" and "Antworten"): answers
- * waiting, the own challenges, open ones of others, the booked games and the last results; the
- * dialog challenges, answers with a counter offer or books a rematch.
+ * The manager's own challenges (decision 440; before: 337): one column in the order of what
+ * to do. The head has the window and the Neuro free for stakes as facts; "for you" is the next
+ * own challenge (or, while it is on the server, its tile); then the challenges waiting for an
+ * answer as cards with what helps to decide, the booked ones, the sent ones, the open ones of
+ * others and the last three results. Rows and tiles are the ones of the league and the start
+ * page.
  */
 @Component({
   selector: 'app-udt-challenges',
@@ -33,38 +53,65 @@ import { UdtNav } from '../core/udt';
     EmptyState,
     ReportButton,
     RouterLink,
-    NgTemplateOutlet,
     TPipe,
-    WhenPipe,
     NeuroPipe,
-    Coin,
     UdtNav,
     UdtChallengeDialog,
     UdtPickDialog,
+    TournamentForYou,
+    MatchTile,
+    ChallengeRow,
+    UdtClub,
+    UdtClubMark,
+    UdtCrestMark,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'ch-page' },
   template: `
     <udt-nav #nav (changed)="load()" />
     @if (data(); as d) {
-      <div class="udt-head">
+      <div class="udt-head ch-head">
         <div>
-          <div class="kpi udt-kick" style="color: var(--chall)">
+          <div class="kpi udt-kick">
             {{ 'udt.area.chall' | t }}
+            @if (d.season) {
+              <span class="sep" aria-hidden="true">›</span>
+              {{ 'season.label' | t: { n: d.season } }}
+            }
           </div>
           <h1 class="disp">{{ 'udt.ch.title' | t }}</h1>
-          <p class="muted">
-            {{ 'udt.ch.lead' | t: { from: d.rules.from, to: d.rules.to } }}
-          </p>
+          <dl class="udt-facts">
+            <div>
+              <dt>{{ 'udt.ch.f.window' | t }}</dt>
+              <dd>{{ d.rules.from }}–{{ d.rules.to }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'udt.ch.f.free' | t }}</dt>
+              <dd>{{ d.spendable | neuro }}</dd>
+            </div>
+            <div class="opt">
+              <dt>{{ 'udt.ch.f.cap' | t }}</dt>
+              <dd>{{ 'udt.ch.perTeam' | t: { n: neuro(d.rules.stakeCap) } }}</dd>
+            </div>
+            <div class="opt">
+              <dt>{{ 'udt.ch.f.tonight' | t }}</dt>
+              <dd>
+                @if (d.tonight) {
+                  <a routerLink="/udt/challenges/evenings">{{
+                    'udt.ch.f.games' | t: { n: d.tonight }
+                  }}</a>
+                } @else {
+                  {{ 'udt.ch.f.none' | t }}
+                }
+              </dd>
+            </div>
+          </dl>
         </div>
-        <div class="udt-kpis">
-          <div>
-            <div class="kpi">{{ 'udt.ch.free' | t }}</div>
-            <div class="v">{{ d.spendable | neuro }}</div>
-          </div>
-        </div>
-        <button type="button" class="primary go" (click)="dialog().open()">
-          {{ 'udt.ch.challenge' | t }}
-        </button>
+        @if (d.team !== false) {
+          <button type="button" class="primary ch-go" (click)="dialog().open()">
+            {{ 'udt.ch.challenge' | t }}
+          </button>
+        }
         <na-guide
           page="challenges"
           [params]="{
@@ -81,198 +128,290 @@ import { UdtNav } from '../core/udt';
         />
       </div>
 
-      <div class="cols">
-        <div class="stack">
-          <section class="card" id="incoming">
-            <h2>
-              {{ 'udt.ch.incoming' | t }}
-              @if (d.incoming.length) {
-                <span class="udt-badge">{{ d.incoming.length }}</span>
-              }
-            </h2>
+      @if (forYou(); as fy) {
+        <na-tournament-for-you [view]="fy.strip">
+          @if (fy.challenge?.myBots; as mb) {
+            <button type="button" class="btn ch-fy-a" (click)="pickBots(fy.challenge!, mb)">
+              {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
+            </button>
+          } @else if (!fy.challenge && d.team !== false) {
+            <button type="button" class="btn primary ch-fy-a" (click)="dialog().open()">
+              {{ 'udt.ch.challenge' | t }}
+            </button>
+          }
+        </na-tournament-for-you>
+      }
+
+      @if (live().length) {
+        <!-- The own game on the server: the tile of the start page (the rule of 436). -->
+        <section class="ch-sec" aria-labelledby="ch-live">
+          <div class="lg-sech">
+            <span class="badge running">{{ 'list.liveNow' | t }}</span>
+            <h3 id="ch-live">{{ 'udt.ch.sec.live' | t }}</h3>
+          </div>
+          <div class="lg-tiles">
+            @for (c of live(); track c.id) {
+              @let x = tile(c);
+              <na-match-tile
+                [t]="x.t"
+                [now]="x.now"
+                [mine]="true"
+                [kick]="kick(c)"
+                [tags]="potTags(c)"
+              />
+            }
+          </div>
+        </section>
+      }
+
+      @if (d.incoming.length) {
+        <section class="ch-sec" id="incoming" aria-labelledby="ch-in">
+          <div class="lg-sech">
+            <h3 id="ch-in">{{ 'udt.ch.incoming' | t }}</h3>
+            <span class="n">{{ d.incoming.length }}</span>
+          </div>
+          <div class="ch-offers">
             @for (c of d.incoming; track c.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{ $implicit: c, kind: 'in' }"
-              />
-            } @empty {
-              <na-empty [text]="'udt.ch.noIncoming' | t" />
-            }
-          </section>
-
-          <section class="card">
-            <h2>{{ 'udt.ch.outgoing' | t }}</h2>
-            @for (c of d.outgoing; track c.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{ $implicit: c, kind: 'out' }"
-              />
-            } @empty {
-              <na-empty [text]="'udt.ch.noOutgoing' | t" />
-            }
-          </section>
-
-          @if (d.open.length) {
-            <section class="card">
-              <h2>{{ 'udt.ch.openOnes' | t }}</h2>
-              @for (c of d.open; track c.id) {
-                <ng-container
-                  [ngTemplateOutlet]="row"
-                  [ngTemplateOutletContext]="{ $implicit: c, kind: 'open' }"
-                />
-              }
-            </section>
-          }
-        </div>
-
-        <div class="stack">
-          <section class="card">
-            <h2>{{ 'udt.ch.upcoming' | t }}</h2>
-            @for (c of d.upcoming; track c.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{ $implicit: c, kind: 'up' }"
-              />
-            } @empty {
-              <na-empty [text]="'udt.ch.noUpcoming' | t" />
-            }
-          </section>
-          <section class="card">
-            <h2>{{ 'udt.ch.recent' | t }}</h2>
-            @for (c of d.recent; track c.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{ $implicit: c, kind: 'done' }"
-              />
-            } @empty {
-              <na-empty [text]="'udt.ch.noRecent' | t" />
-            }
-          </section>
-        </div>
-      </div>
-
-      <ng-template #row let-c let-kind="kind">
-        <div class="ch" [class.in]="kind === 'in'">
-          <div class="what">
-            @if (c.mode === 'mh') {
-              <span class="show">{{ 'udt.ch.showcase' | t }}</span>
-            }
-            <span class="vs"
-              >{{ kind === 'open' ? side(c.from) : vsText(c) }}
-              @if (other(c)?.ai) {
-                <span class="ai">{{ 'udt.ch.ai' | t }}</span>
-              }
-            </span>
-            @if (kind === 'done') {
-              <span class="badge" [class.win]="c.winner === me()" [class.loss]="lost(c)">{{
-                result(c)
-              }}</span>
-            } @else if (c.status === 'locked') {
-              <span class="badge live">{{ 'udt.ch.st.locked' | t }}</span>
+              <article class="card ch-offer">
+                <div class="ch-who">
+                  <span class="k">{{
+                    (c.round > 1 ? 'udt.ch.of.counter' : 'udt.ch.of.new') | t: { n: c.round }
+                  }}</span>
+                  @if (c.from.crest; as cr) {
+                    <udt-crest [crest]="cr" [tag]="c.from.tag" [size]="26" />
+                  } @else {
+                    <span class="lg-tag">{{ shortTag(c.from) }}</span>
+                  }
+                  <b><udt-club [club]="c.from" /></b>
+                  <udt-club-mark [club]="markOf(c.from)" />
+                  @if (c.h2h?.rival) {
+                    <span class="ch-riv">{{ 'udt.ch.rival' | t }}</span>
+                  }
+                </div>
+                <dl class="ch-facts">
+                  <div>
+                    <dt>{{ 'udt.ch.dlg.when' | t }}</dt>
+                    <dd>
+                      @if (c.previous && c.previous.scheduledAt !== c.scheduledAt) {
+                        <s>{{ whenText(c.previous.scheduledAt) }}</s>
+                      }
+                      {{ whenText(c.scheduledAt) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'udt.ch.dlg.format' | t }}</dt>
+                    <dd>
+                      @if (c.previous && formatText(c.previous) !== formatText(c)) {
+                        <s>{{ formatText(c.previous) }}</s>
+                      }
+                      {{ formatText(c) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'udt.ch.dlg.stake' | t }}</dt>
+                    <dd [class.n]="!!c.stake">
+                      @if (c.previous && c.previous.stake !== c.stake) {
+                        <s>{{ stakeText(c.previous.stake) }}</s>
+                      }
+                      {{ stakeText(c.stake) }}
+                    </dd>
+                  </div>
+                  @if (c.stake) {
+                    <div>
+                      <dt>{{ 'udt.ch.dlg.prize' | t }}</dt>
+                      <dd class="n">{{ c.prize | neuro }}</dd>
+                    </div>
+                  }
+                  @if (c.map) {
+                    <div>
+                      <dt>{{ 'udt.ch.dlg.map' | t }}</dt>
+                      <dd>
+                        @if (c.previous && c.previous.map !== c.map && c.previous.map) {
+                          <s>{{ c.previous.map }}</s>
+                        }
+                        {{ c.map }}
+                      </dd>
+                    </div>
+                  }
+                  @if (c.strength; as s) {
+                    <div>
+                      <dt>{{ 'udt.ch.of.strength' | t }}</dt>
+                      <dd>
+                        {{ 'udt.ch.of.strengthV' | t: { a: num(s.theirs), b: num(s.mine) } }}
+                      </dd>
+                    </div>
+                  }
+                  @if (c.h2h; as h) {
+                    @if (h.won + h.lost) {
+                      <div>
+                        <dt>{{ 'udt.ch.dlg.h2h' | t }}</dt>
+                        <dd>{{ 'udt.ch.of.h2h' | t: { w: h.won, l: h.lost } }}</dd>
+                      </div>
+                    }
+                  }
+                </dl>
+                @if (c.message) {
+                  <p class="ch-msg">
+                    “{{ c.message }}”
+                    <na-report kind="challenge" [ref]="c.id" [label]="'mod.kind.challenge' | t" />
+                  </p>
+                }
+                @if (c.myBots; as mb) {
+                  <p class="ch-plays">
+                    {{ playsText(mb) }}
+                    <button type="button" class="link small" (click)="pickBots(c, mb)">
+                      {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
+                    </button>
+                  </p>
+                }
+                <div class="ch-actions">
+                  <span class="due">{{ 'udt.ch.until' | t: { when: relShort(c.expiresAt) } }}</span>
+                  <button type="button" class="quiet" [disabled]="busy()" (click)="decline(c)">
+                    {{ 'udt.ch.decline' | t }}
+                  </button>
+                  @if (c.round < d.rules.maxRounds) {
+                    <button
+                      type="button"
+                      [disabled]="busy()"
+                      (click)="dialog().open({ counter: c })"
+                    >
+                      {{ 'udt.ch.counter' | t }}
+                    </button>
+                  }
+                  <button type="button" class="primary" [disabled]="busy()" (click)="accept(c)">
+                    {{ 'udt.ch.accept' | t }}
+                  </button>
+                </div>
+              </article>
             }
           </div>
-          <div class="facts">
-            <span>{{ formatText(c) }}</span>
-            <span>{{ c.scheduledAt | when: 'dayTime' }}</span>
-            @if (c.stake) {
-              <span class="n"
-                ><na-coin [size]="12" /> {{ 'udt.ch.perTeam' | t: { n: neuro(c.stake) } }}</span
-              >
-            } @else {
-              <span class="fr">{{ 'udt.ch.friendly' | t }}</span>
-            }
-            @if (c.map) {
-              <span>{{ c.map }}</span>
-            }
-            @if (c.round > 1) {
-              <span>{{ 'udt.ch.round' | t: { n: c.round } }}</span>
-            }
+        </section>
+      }
+
+      @if (booked().length) {
+        <section class="ch-sec" aria-labelledby="ch-up">
+          <div class="lg-sech">
+            <h3 id="ch-up">{{ 'udt.ch.upcoming' | t }}</h3>
+            <span class="n">{{ booked().length }}</span>
+            <a class="go" routerLink="/udt/challenges/evenings"
+              >{{ 'udt.ch.sec.evenings' | t }} →</a
+            >
           </div>
-          @if (c.message) {
-            <p class="msg">
-              “{{ c.message }}”
-              @if (!c.mine) {
-                <na-report kind="challenge" [ref]="c.id" [label]="'mod.kind.challenge' | t" />
-              }
-            </p>
-          }
-          @if (c.myBots; as mb) {
-            <!-- Who plays for the own team (decision 383): picked bots, else the lineup. -->
-            <div class="plays small">
-              <span class="muted">{{ 'udt.pick.plays' | t }}:</span>
-              @for (n of mb.names; track $index) {
-                <span class="bchip" [class.tired]="mb.tired.includes(n)">{{ n }}</span>
-              }
-              <span class="muted">{{
-                (mb.picked ? 'udt.pick.picked' : 'udt.pick.lineup') | t
-              }}</span>
-              <button type="button" class="link small pk" (click)="pickBots(c, mb)">
-                {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
-              </button>
-            </div>
-          }
-          <div class="act">
-            @switch (kind) {
-              @case ('in') {
-                <span class="due small grow">{{
-                  'udt.ch.until' | t: { when: (c.expiresAt | when: 'relShort') }
-                }}</span>
-                <button type="button" [disabled]="busy()" (click)="decline(c)">
-                  {{ 'udt.ch.decline' | t }}
-                </button>
-                @if (c.round < data()!.rules.maxRounds) {
-                  <button type="button" [disabled]="busy()" (click)="dialog().open({ counter: c })">
-                    {{ 'udt.ch.counter' | t }}
+          <div class="card lg-list">
+            @for (c of booked(); track c.id) {
+              <ch-row [c]="c" [me]="d.me" [label]="dayText(c.scheduledAt)" [when]="time(c)">
+                @if (c.tournamentId) {
+                  <a class="lg-go" [routerLink]="['/t', c.tournamentId]"
+                    >{{ 'udt.ch.toPage' | t }} →</a
+                  >
+                } @else if (c.myBots; as mb) {
+                  <button type="button" (click)="pickBots(c, mb)">
+                    {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
                   </button>
                 }
-                <button type="button" class="primary" [disabled]="busy()" (click)="accept(c)">
-                  {{ 'udt.ch.accept' | t }}
-                </button>
-              }
-              @case ('open') {
-                <span class="due small grow">{{
-                  'udt.ch.until' | t: { when: (c.expiresAt | when: 'relShort') }
-                }}</span>
-                <button type="button" class="primary" [disabled]="busy()" (click)="accept(c)">
-                  {{ 'udt.ch.take' | t }}
-                </button>
-              }
-              @case ('out') {
-                <span class="due small grow">{{
-                  (c.open ? 'udt.ch.waitOpen' : 'udt.ch.waitAnswer')
-                    | t: { when: (c.expiresAt | when: 'relShort') }
+                @if (c.myBots; as mb) {
+                  <div chSub class="ch-sub">{{ playsText(mb) }}</div>
+                } @else if (c.tournamentId) {
+                  <div chSub class="ch-sub">{{ 'udt.ch.fy.drawn' | t }}</div>
+                }
+              </ch-row>
+            }
+          </div>
+        </section>
+      }
+
+      @if (d.outgoing.length) {
+        <section class="ch-sec" aria-labelledby="ch-out">
+          <div class="lg-sech">
+            <h3 id="ch-out">{{ 'udt.ch.outgoing' | t }}</h3>
+            <span class="n">{{ d.outgoing.length }}</span>
+          </div>
+          <div class="card lg-list">
+            @for (c of d.outgoing; track c.id) {
+              <ch-row [c]="c" [me]="d.me" [label]="dayText(c.scheduledAt)" [when]="time(c)">
+                <span chTag class="lg-t wait">{{
+                  'udt.ch.row.waits' | t: { when: relShort(c.expiresAt) }
                 }}</span>
                 <button type="button" [disabled]="busy()" (click)="withdraw(c)">
                   {{ 'udt.ch.withdraw' | t }}
                 </button>
-              }
-              @case ('up') {
-                <span class="muted small grow">{{
-                  'udt.ch.prize' | t: { n: neuro(c.prize) }
+                @if (c.myBots; as mb) {
+                  <div chSub class="ch-sub">
+                    {{ playsText(mb) }}
+                    <button type="button" class="link small" (click)="pickBots(c, mb)">
+                      {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
+                    </button>
+                  </div>
+                }
+              </ch-row>
+            }
+          </div>
+        </section>
+      }
+
+      @if (d.open.length) {
+        <section class="ch-sec" aria-labelledby="ch-open">
+          <div class="lg-sech">
+            <h3 id="ch-open">{{ 'udt.ch.openOnes' | t }}</h3>
+            <span class="n">{{ d.open.length }}</span>
+          </div>
+          <div class="card lg-list">
+            @for (c of d.open; track c.id) {
+              <ch-row [c]="c" [me]="d.me" [label]="dayText(c.scheduledAt)" [when]="time(c)">
+                <span chTag class="lg-t wait">{{
+                  'udt.ch.row.until' | t: { when: relShort(c.expiresAt) }
                 }}</span>
-                @if (c.tournamentId) {
-                  <a class="btn" [routerLink]="['/t', c.tournamentId]">{{
-                    'udt.ch.toMatch' | t
-                  }}</a>
+                <button type="button" class="primary" [disabled]="busy()" (click)="accept(c)">
+                  {{ 'udt.ch.take' | t }}
+                </button>
+                @if (c.message) {
+                  <div chSub class="ch-sub">
+                    <q>{{ c.message }}</q>
+                    <na-report kind="challenge" [ref]="c.id" [label]="'mod.kind.challenge' | t" />
+                  </div>
                 }
-              }
-              @case ('done') {
-                <span class="muted small grow">{{ c.decidedAt | when: 'relShort' }}</span>
-                @if (c.tournamentId) {
-                  <a class="btn" [routerLink]="['/t', c.tournamentId]">{{
-                    'udt.ch.toMatch' | t
-                  }}</a>
-                }
-                @if (c.status === 'played' && c.to) {
-                  <button type="button" (click)="dialog().open({ rematch: c })">
+              </ch-row>
+            }
+          </div>
+        </section>
+      }
+
+      @if (nothing()) {
+        <na-empty [text]="'udt.ch.nothing' | t" />
+      }
+
+      @if (last().length) {
+        <section class="ch-sec" aria-labelledby="ch-last">
+          <div class="lg-sech">
+            <h3 id="ch-last">{{ 'udt.ch.sec.last' | t }}</h3>
+            <a class="go" routerLink="/udt/challenges/record">{{ 'udt.ch.sec.record' | t }} →</a>
+          </div>
+          <div class="card lg-list">
+            @for (c of last(); track c.id) {
+              <ch-row
+                [c]="c"
+                [me]="d.me"
+                [plain]="true"
+                money="none"
+                [net]="netOf(c)"
+                [label]="dayText(c.scheduledAt)"
+                [when]="time(c)"
+              >
+                @if (c.to) {
+                  <button type="button" class="link" (click)="dialog().open({ rematch: c })">
                     {{ 'udt.ch.rematch' | t }}
                   </button>
                 }
-              }
+                @if (c.tournamentId) {
+                  <a class="lg-go" [routerLink]="['/t', c.tournamentId]"
+                    >{{ 'udt.ch.toMatch' | t }} →</a
+                  >
+                }
+              </ch-row>
             }
           </div>
-        </div>
-      </ng-template>
+        </section>
+      }
 
       <udt-challenge-dialog
         [rules]="d.rules"
@@ -283,154 +422,100 @@ import { UdtNav } from '../core/udt';
       <udt-pick-dialog (saved)="load()" />
     }
   `,
-  styles: `
-    .plays {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      margin: 6px 0 0;
-    }
-    .plays .pk {
-      margin-left: auto;
-    }
-    .go {
-      min-height: 44px;
-    }
-    .cols {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-      gap: 16px;
-      align-items: start;
-    }
-    .stack {
-      display: grid;
-      gap: 16px;
-    }
-    h2 {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .ch {
-      display: grid;
-      gap: 6px;
-      padding: 12px;
-      border-radius: var(--radius);
-      background: var(--panel-2);
-    }
-    .ch + .ch {
-      margin-top: 8px;
-    }
-    .ch.in {
-      box-shadow: inset 3px 0 0 var(--chall);
-    }
-    .what,
-    .facts,
-    .act {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 8px;
-      align-items: center;
-    }
-    .vs {
-      font-weight: 700;
-    }
-    .show {
-      padding: 2px 10px;
-      border-radius: var(--radius-pill);
-      font-weight: 700;
-      font-size: var(--fs-xs);
-      color: var(--chall-ink);
-      background: linear-gradient(90deg, var(--chall), var(--neuro));
-    }
-    .ai {
-      font-size: var(--fs-2xs);
-      padding: 1px 5px;
-      border-radius: var(--radius-xs);
-      background: var(--panel-3);
-      color: var(--text-2);
-    }
-    .facts > span {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 2px 10px;
-      border-radius: var(--radius-pill);
-      background: var(--panel);
-      color: var(--text-2);
-      font-size: var(--fs-sm);
-      white-space: nowrap;
-    }
-    .facts > .n {
-      color: var(--neuro);
-    }
-    .facts > .fr {
-      color: var(--live);
-    }
-    .badge.win {
-      color: var(--live);
-    }
-    .badge.loss {
-      color: var(--danger);
-    }
-    .msg {
-      margin: 0;
-      font-style: italic;
-      color: var(--text-2);
-    }
-    .due {
-      color: var(--neuro);
-    }
-    .grow {
-      flex: 1 1 auto;
-    }
-    @media (max-width: 860px) {
-      .cols {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-  `,
 })
-export class UdtChallengesPage {
+export class UdtChallengesPage implements OnDestroy {
   private readonly api = inject(Api);
   private readonly i18n = inject(I18n);
   private readonly confirm = inject(Confirm);
+  private readonly loading = inject(Loading);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly dialog = viewChild.required(UdtChallengeDialog);
   private readonly pickDlg = viewChild.required(UdtPickDialog);
-
-  /** Picks who plays a challenge for the own team (decision 383). */
-  protected pickBots(c: UdtChallenge, mb: MyBots): void {
-    void this.pickDlg().open({
-      kind: 'challenge',
-      id: c.id,
-      title: `${this.formatText(c)} · ${this.vsText(c)}`,
-      teamSize: c.teamSize,
-      mode: c.mode,
-      picks: mb.picked ? mb.ids : null,
-    });
-  }
   private readonly nav = viewChild.required<UdtNav>('nav');
 
   protected readonly data = signal<UdtChallenges | null>(null);
   protected readonly busy = signal(false);
-  /** The manager's id (the winner of a challenge). */
-  protected readonly me = computed(() => this.data()?.me ?? null);
+  private timer?: ReturnType<typeof setInterval>;
+
+  private readonly tr = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
+
+  /** The own challenges on the server now. */
+  protected readonly live = computed(() =>
+    (this.data()?.upcoming ?? []).filter((c) => challengeState(c) === 'live'),
+  );
+
+  /** Booked and not on the server, by start. */
+  protected readonly booked = computed(() =>
+    (this.data()?.upcoming ?? []).filter((c) => challengeState(c) !== 'live'),
+  );
+
+  protected readonly last = computed(() =>
+    (this.data()?.recent ?? []).filter((c) => c.status === 'played').slice(0, LAST_RESULTS),
+  );
+
+  protected readonly forYou = computed(() => {
+    const d = this.data();
+    return d
+      ? challengeForYou(
+          d,
+          this.tr,
+          (iso) => this.i18n.when(iso, 'relShort'),
+          (n) => this.neuro(n),
+        )
+      : null;
+  });
+
+  /** Nothing to act on and no first step shown: one sentence instead of an empty page. */
+  protected readonly nothing = computed(() => {
+    const d = this.data();
+    return (
+      !!d &&
+      !this.forYou() &&
+      !d.incoming.length &&
+      !d.outgoing.length &&
+      !d.open.length &&
+      !d.upcoming.length
+    );
+  });
 
   constructor() {
     void this.load(true);
+    // A booked game starts, a game ends, an answer arrives: the page follows quietly.
+    this.timer = setInterval(() => {
+      if (this.data()?.upcoming.length || this.data()?.outgoing.length)
+        this.loading.background(() => void this.load(false, true));
+    }, 30_000);
   }
 
-  async load(first = false) {
+  ngOnDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  async load(first = false, quiet = false) {
     try {
-      const d = await this.api.udtChallenges();
+      const d = await this.api.udtChallenges(quiet);
       this.set(d);
-      // From a team page: the dialog opens with that team (?to=<userId>).
-      const to = this.route.snapshot.queryParamMap.get('to');
-      if (first && to) {
-        setTimeout(() => this.dialog().open({ to }));
+      // From a team page, the record, a Monster Hunt record or the other challenge pages: the
+      // dialog opens, filled in (?to=<userId>, ?mode=mh&map=…&hard=…, ?new=1).
+      const q = this.route.snapshot.queryParamMap;
+      const to = q.get('to');
+      const mode = q.get('mode');
+      if (first && (to || mode || q.has('new'))) {
+        setTimeout(() =>
+          this.dialog().open({
+            ...(to ? { to } : {}),
+            ...(mode === 'mh' || mode === 'dm'
+              ? {
+                  format: {
+                    mode: mode as ChallengeMode,
+                    map: q.get('map'),
+                    hardness: q.get('hard') as ChallengeHardness | null,
+                  },
+                }
+              : {}),
+          }),
+        );
         void this.router.navigate([], { queryParams: {}, replaceUrl: true });
       }
     } catch {
@@ -447,39 +532,100 @@ export class UdtChallengesPage {
     this.set(d);
   }
 
+  /** Picks who plays a challenge for the own team (decision 383). */
+  protected pickBots(c: UdtChallenge, mb: MyBots): void {
+    const other = c.mine ? c.to : c.from;
+    void this.pickDlg().open({
+      kind: 'challenge',
+      id: c.id,
+      title: [
+        ...formatTags(c, this.tr),
+        other ? this.tr('udt.ch.vs', { team: other.name }) : this.tr('udt.ch.openAllTo'),
+      ].join(', '),
+      teamSize: c.teamSize,
+      mode: c.mode,
+      picks: mb.picked ? mb.ids : null,
+    });
+  }
+
+  protected tile(c: UdtChallenge) {
+    return challengeTile(c, this.data()?.me ?? null);
+  }
+
+  /** The kicker of a challenge's tile: what it is and its format. */
+  protected kick(c: UdtChallenge): string[] {
+    return [this.tr('list.kind.challenge'), ...formatTags(c, this.tr)];
+  }
+
+  protected potTags(c: UdtChallenge) {
+    return c.stake
+      ? [{ text: this.tr('udt.ch.ev.pot', { n: this.neuro(c.pot) }), neuro: true }]
+      : [{ text: this.tr('udt.ch.friendly') }];
+  }
+
   protected neuro(n: number): string {
     return formatNeuro(n, this.i18n.lang());
   }
 
-  protected side(s: ChallengeSide | null): string {
-    return s ? `${s.tag} ${s.name}` : '';
+  protected num(n: number): string {
+    return n.toLocaleString(this.i18n.locale(), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
   }
 
-  /** The other team (null: an open challenge without a taker). */
-  protected other(c: UdtChallenge): ChallengeSide | null {
-    return c.mine ? c.to : c.from;
+  protected shortTag(s: ChallengeSide): string {
+    return s.tag.replace(/[[\]]/g, '').slice(0, 3);
   }
 
-  protected vsText(c: UdtChallenge): string {
-    const o = this.other(c);
-    if (o) return this.i18n.t('udt.ch.vs', { team: this.side(o) });
-    return this.i18n.t(c.open?.scope === 'tier' ? 'udt.ch.openTierTo' : 'udt.ch.openAllTo');
+  protected markOf(s: ChallengeSide) {
+    return { manager: true, ai: s.ai, managerName: s.managerName ?? null };
   }
 
-  protected formatText(c: UdtChallenge): string {
-    if (c.mode === 'mh')
-      return `Monster Hunt · ${this.i18n.t(`udt.ch.hard.${c.hardness ?? 'normal'}`)}`;
-    return `${c.teamSize}v${c.teamSize} · Bo${c.bestOf}`;
+  /** "Heute" for a start today, else "Sa., 05.12.". */
+  protected dayText(iso: string): string {
+    const d = this.data();
+    const today = d?.today ? this.i18n.whenDay(d.today, 'date') : '';
+    return this.i18n.when(iso, 'date') === today
+      ? this.tr('when.today')
+      : this.i18n.when(iso, 'day');
   }
 
-  protected lost(c: UdtChallenge): boolean {
-    return c.status === 'played' && !!c.winner && c.winner !== this.me();
+  protected time(c: UdtChallenge): string {
+    return this.i18n.when(c.scheduledAt, 'time');
   }
 
-  protected result(c: UdtChallenge): string {
-    if (c.status !== 'played') return this.i18n.t(`udt.ch.st.${c.status}`);
-    const key = c.winner === this.me() ? 'udt.ch.won' : 'udt.ch.lost';
-    return this.i18n.t(c.reason === 'forfeit' ? key + 'Forfeit' : key);
+  protected whenText(iso: string): string {
+    return this.i18n.when(iso, 'relShort');
+  }
+
+  protected relShort(iso: string): string {
+    return this.i18n.when(iso, 'relShort');
+  }
+
+  protected formatText(c: Parameters<typeof formatTags>[0]): string {
+    return formatTags(c, this.tr).join(', ');
+  }
+
+  protected stakeText(n: number): string {
+    return n ? this.tr('udt.ch.perTeam', { n: this.neuro(n) }) : this.tr('udt.ch.friendly');
+  }
+
+  /** "Plays: Nova, Blitz (picked) – one is tired". */
+  protected playsText(mb: MyBots): string {
+    const base = this.tr(mb.picked ? 'udt.ch.fy.picked' : 'udt.ch.fy.lineup', {
+      bots: mb.names.join(', '),
+      n: mb.names.length,
+    });
+    return mb.tired.length
+      ? `${base} ${this.tr('udt.ch.row.tired', { n: mb.tired.length })}`
+      : base;
+  }
+
+  /** What a played challenge brought the viewer: the prize less the own stake, or the stake lost. */
+  protected netOf(c: UdtChallenge): number | null {
+    if (!c.stake || !c.winner) return null;
+    return c.winner === this.data()?.me ? c.prize - c.stake : -c.stake;
   }
 
   protected async accept(c: UdtChallenge) {
