@@ -219,6 +219,15 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                       </p>
                     }
                   } @else {
+                    @if (b.playing) {
+                      <!-- Decision 431: no upgrade while the bot plays, rest stays open. -->
+                      <p class="locked small" role="note">
+                        <span>{{ 'udt.points.why.playing' | t }}</span>
+                        <button type="button" class="link" (click)="pickTab('stamina')">
+                          {{ 'udt.panel.rest' | t }}
+                        </button>
+                      </p>
+                    }
                     @if (xp(); as x) {
                       <p class="muted small">
                         {{
@@ -238,7 +247,12 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                         } @else {
                           <button
                             type="button"
-                            [disabled]="busy() || (spendable() !== null && c.price > spendable()!)"
+                            [disabled]="
+                              b.playing ||
+                              busy() ||
+                              (spendable() !== null && c.price > spendable()!)
+                            "
+                            [attr.title]="b.playing ? ('udt.points.why.playing' | t) : null"
                             (click)="train(b)"
                           >
                             {{ 'udt.camp.go' | t: { xp: c.xp } }} · {{ c.price | neuro }}
@@ -349,7 +363,8 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                             <button
                               type="button"
                               class="primary"
-                              [disabled]="busy() || x.why !== null"
+                              [disabled]="b.playing || busy() || x.why !== null"
+                              [attr.title]="b.playing ? ('udt.points.why.playing' | t) : null"
                               (click)="breakthrough(b, x)"
                             >
                               {{ 'udt.bt.button' | t: { to: x.to } }}
@@ -409,6 +424,11 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                   }
                 }
                 @case ('traits') {
+                  @if (!view() && b.playing) {
+                    <p class="locked small" role="note">
+                      <span>{{ 'udt.points.why.playing' | t }}</span>
+                    </p>
+                  }
                   <div class="slots">
                     @for (i of slotList(b); track i) {
                       @if (b.udtTraits[i]; as tr) {
@@ -422,8 +442,10 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                               type="button"
                               class="tx"
                               [attr.aria-label]="'udt.traits.remove' | t"
-                              [title]="'udt.traits.remove' | t"
-                              [disabled]="busy()"
+                              [title]="
+                                (b.playing ? 'udt.points.why.playing' : 'udt.traits.remove') | t
+                              "
+                              [disabled]="b.playing || busy()"
                               (click)="unassign(tr)"
                             >
                               ×
@@ -437,7 +459,7 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
                       }
                     }
                   </div>
-                  @if (!view() && b.udtTraits.length < b.slots) {
+                  @if (!view() && !b.playing && b.udtTraits.length < b.slots) {
                     <p class="muted small">{{ 'udt.points.noTraits' | t }}</p>
                   }
                   @if (b.signature; as sg) {
@@ -892,6 +914,20 @@ export type PanelTab = 'dev' | 'traits' | 'stamina' | 'use' | 'admin';
       color: inherit;
       line-height: 1;
     }
+    /* A playing bot (decision 431): why the upgrades wait, with the way to rest. */
+    .locked {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 0 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--info);
+      border-radius: var(--radius-sm);
+      background: var(--panel-2);
+    }
     .camp {
       display: flex;
       flex-wrap: wrap;
@@ -999,10 +1035,12 @@ export class UdtBotPanel {
   /** Tabs with something to do: development points or prestige points, a free slot to fill. */
   private dots(b: UdtRosterBot): Record<PanelTab, boolean> {
     const view = this.view();
+    // A playing bot has nothing to do here until its tournament is over (decision 431).
+    const later = view || !!b.playing;
     const prestige = b.own?.prestige?.free ?? b.prestige?.free ?? 0;
     return {
-      dev: !view && ((b.own?.points ?? 0) > 0 || prestige > 0),
-      traits: !view && b.udtTraits.length < b.slots && this.traitCards() > 0,
+      dev: !later && ((b.own?.points ?? 0) > 0 || prestige > 0),
+      traits: !later && b.udtTraits.length < b.slots && this.traitCards() > 0,
       stamina: !view && this.tiredNow(b),
       use: false,
       admin: false,
@@ -1174,13 +1212,13 @@ export class UdtBotPanel {
   protected whyNot(b: UdtRosterBot, s: Stat): 'points' | 'potential' | 'max' | 'playing' | null {
     if (!b.own) return 'points';
     if (s === 'skill' && Math.round(b.skill) >= b.own.potential[1]) return 'potential';
-    // Decision 430: the skill stays as drawn until the tournament the bot plays is over.
-    if (s === 'skill' && b.playing) return 'playing';
-    return cannotDevelop(
+    const why = cannotDevelop(
       s,
       { skill: b.skill, potential: b.own.potential[1], values: b.traits },
       b.own.points,
     );
+    // Decisions 430, 431: the bot stays as drawn until the tournament it plays is over.
+    return why !== 'max' && b.playing ? 'playing' : why;
   }
 
   /** A development tile: the value now and after the step, the bar (0-100, skill 0-7). */

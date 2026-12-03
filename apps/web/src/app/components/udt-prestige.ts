@@ -44,6 +44,8 @@ const STATS: readonly UdtPrestigeStat[] = [
   template: `
     @let p = prestige();
     @let b = bot();
+    <!-- A bot of a running tournament stays as it is until it is over (decision 431). -->
+    @let lock = !!b.playing;
     <section class="pres" [class.has]="p.free > 0" aria-labelledby="pres-title">
       <div class="phead">
         <div class="col">
@@ -86,7 +88,8 @@ const STATS: readonly UdtPrestigeStat[] = [
             <button
               type="button"
               class="add"
-              [disabled]="busy() || !s.can"
+              [attr.title]="lock ? ('udt.points.why.playing' | t) : null"
+              [disabled]="lock || busy() || !s.can"
               [attr.aria-label]="('udt.pres.stat.' + s.key | t) + ' +1'"
               (click)="allocate(s.key)"
             >
@@ -102,7 +105,8 @@ const STATS: readonly UdtPrestigeStat[] = [
           <button
             type="button"
             class="primary"
-            [disabled]="busy() || p.prices.point === null || tooDear(p.prices.point)"
+            [attr.title]="lock ? ('udt.points.why.playing' | t) : null"
+            [disabled]="lock || busy() || p.prices.point === null || tooDear(p.prices.point)"
             (click)="buy()"
           >
             {{
@@ -114,7 +118,8 @@ const STATS: readonly UdtPrestigeStat[] = [
         }
         <button
           type="button"
-          [disabled]="busy() || p.prices.respec === null || tooDear(p.prices.respec)"
+          [attr.title]="lock ? ('udt.points.why.playing' | t) : null"
+          [disabled]="lock || busy() || p.prices.respec === null || tooDear(p.prices.respec)"
           (click)="reset()"
         >
           {{
@@ -146,8 +151,13 @@ const STATS: readonly UdtPrestigeStat[] = [
         <button
           type="button"
           class="primary"
+          [attr.title]="lock ? ('udt.points.why.playing' | t) : null"
           [disabled]="
-            busy() || p.ascend !== null || p.prices.ascend === null || tooDear(p.prices.ascend)
+            lock ||
+            busy() ||
+            p.ascend !== null ||
+            p.prices.ascend === null ||
+            tooDear(p.prices.ascend)
           "
           (click)="ascend()"
         >
@@ -171,7 +181,8 @@ const STATS: readonly UdtPrestigeStat[] = [
         <button
           type="button"
           class="primary"
-          [disabled]="busy() || p.prices.star === null || tooDear(p.prices.star)"
+          [attr.title]="lock ? ('udt.points.why.playing' | t) : null"
+          [disabled]="lock || busy() || p.prices.star === null || tooDear(p.prices.star)"
           (click)="star()"
         >
           {{

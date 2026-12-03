@@ -2528,6 +2528,7 @@ const en = {
   'udt.mentor.not.skill':
     '{name}: skill {skill} – an apprentice needs a lower skill than {mentor}.',
   'udt.mentor.not.nominated': '{name} is nominated for the graduation.',
+  'udt.mentor.not.playing': '{name} plays in a running tournament – it learns after it.',
   'udt.academy.inherited': 'The apprentice inherited the trait {trait}!',
   'udt.academy.own': 'Own bots',
   'udt.academy.gradText':
@@ -3656,7 +3657,7 @@ const en = {
   'udt.pot.left1': '+{a} skill possible',
   'udt.points.skillMax': 'Potential reached',
   'udt.points.why.max': 'At its maximum (100)',
-  'udt.points.why.playing': 'Plays in a running tournament: the skill can rise after it',
+  'udt.points.why.playing': 'Plays in a running tournament: upgrades after it, rest stays open',
   'udt.points.playingShort': 'After the tournament',
   'udt.points.bought':
     'Bought bots do not get development points: they get stronger with traits (more places from level 5 and 10).',
@@ -7576,6 +7577,7 @@ const de: Record<TKey, string> = {
   'udt.mentor.not.skill':
     '{name}: Skill {skill} – ein Lehrling braucht einen niedrigeren Skill als {mentor}.',
   'udt.mentor.not.nominated': '{name} ist für den Abschluss nominiert.',
+  'udt.mentor.not.playing': '{name} spielt gerade ein Turnier – lernen erst danach.',
   'udt.academy.inherited': 'Der Lehrling hat den Trait {trait} geerbt!',
   'udt.academy.own': 'Eigene Bots',
   'udt.academy.gradText':
@@ -8717,7 +8719,7 @@ const de: Record<TKey, string> = {
   'udt.pot.left1': 'Noch +{a} Skill möglich',
   'udt.points.skillMax': 'Potenzial erreicht',
   'udt.points.why.max': 'Schon am Maximum (100)',
-  'udt.points.why.playing': 'Spielt gerade ein Turnier: Skill erst danach',
+  'udt.points.why.playing': 'Spielt gerade ein Turnier: Upgrades erst danach, Erholen geht',
   'udt.points.playingShort': 'Nach dem Turnier',
   'udt.points.bought':
     'Gekaufte Bots bekommen keine Entwicklungspunkte: Sie werden mit Traits stärker (mehr Plätze ab Level 5 und 10).',

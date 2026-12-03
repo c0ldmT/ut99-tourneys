@@ -3010,7 +3010,10 @@ export interface UdtMentor {
   /** Its apprentice of this season. */
   apprentice?: { botId: string; name: string; here: boolean } | null;
   /** The other roster bots and why they cannot learn from it. */
-  notPupils?: { botId: string; why: 'bought' | 'mentored' | 'skill' | 'nominated' }[];
+  notPupils?: {
+    botId: string;
+    why: 'bought' | 'mentored' | 'skill' | 'nominated' | 'playing';
+  }[];
   /** Traits that can be passed on and the chance that one is. */
   traits: string[];
   inheritChance: number;
