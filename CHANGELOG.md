@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Tournament page: the bracket right below the live match; the next matches with their bets as a strip of cards below it (Bet opens the form of that match), the pot of the live match as a line of tags, the server box as a fold for spectators (decision 433).
 - Bracket as a grid of match cards: readable names that wrap, rounds by their names (quarter final, winners final, losers round 2 …), open places that say who comes, every match a link; on a phone one round per screen width with round tabs, a winners/losers switch and a jump to the own match; `?m=<match>` shows a match in the bracket. The same round names on the match page and the start page (`RoundTag.of`, decision 432).
 - Start page: the live tiles link the tournament page with the bracket again (tournament name and Bracket), the tile itself still opens the match (decision 429).
 - Start page polished: For you with the next thing large and an agenda, rows in fixed columns with the lineup as bot faces and one action box, results and archive with the final as two lines, series cards with a week strip (`myBots.bots`, decision 427).

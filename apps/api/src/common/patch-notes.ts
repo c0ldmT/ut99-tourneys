@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 433,
+    date: '2026-12-03',
+    en: {
+      title: 'Tournament page: bracket first, bets below',
+      items: [
+        'The bracket now stands right below the live match on every tournament page.',
+        'Below it “Up next” shows the next matches as cards with their round and how many bets they have. “Bet” on a card opens the form of that match; your own bet stands on its card.',
+        'The bets of the match being played show as its pot; who bet what is on the match page.',
+        'The server box under the live match is open for who plays and folded for spectators and Dream Team managers.',
+      ],
+    },
+    de: {
+      title: 'Turnierseite: erst der Baum, darunter die Wetten',
+      items: [
+        'Der Turnierbaum steht jetzt auf jeder Turnierseite direkt unter dem Live-Match.',
+        'Darunter zeigt „Als Nächstes“ die nächsten Matches als Karten mit ihrer Runde und der Zahl der Wetten. „Wetten“ an einer Karte öffnet das Formular dieses Matchs; deine eigene Wette steht an ihrer Karte.',
+        'Die Wetten des laufenden Matchs stehen als Topf da; wer was gesetzt hat, steht auf der Matchseite.',
+        'Der Kasten „Auf den Server“ unter dem Live-Match ist für Spieler offen und für Zuschauer und Dream-Team-Manager eingeklappt.',
+      ],
+    },
+  },
+  {
     id: 432,
     date: '2026-12-03',
     en: {
