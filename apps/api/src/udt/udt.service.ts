@@ -404,6 +404,22 @@ export class UdtService {
     if (!this.enabled()) throw forbidden('the Dream Team is switched off');
   }
 
+  /**
+   * Throws 409 for a bot of the manager that plays in a seeded or running Dream Team tournament
+   * (decision 431): no upgrade of any kind until that one is over - only rest stays open.
+   */
+  assertNotPlaying(userId: string, botId: string): void {
+    if (!playingBots(this.db, this.events, userId).has(botId)) return;
+    const name =
+      this.db.select({ name: bots.name }).from(bots).where(eq(bots.id, botId)).get()?.name ?? botId;
+    throw conflict('{name} plays in a running Dream Team tournament: upgrades after it', { name });
+  }
+
+  /** The manager's bots that play in a seeded or running Dream Team tournament. */
+  playingBots(userId: string): Set<string> {
+    return playingBots(this.db, this.events, userId);
+  }
+
   /** The running season, or 409. */
   /** The running season's number, null out of season. */
   seasonNumber(): number | null {
@@ -803,6 +819,7 @@ export class UdtService {
       )
       .get();
     if (!r) throw notFound('bot in your roster');
+    this.assertNotPlaying(user.id, botId);
     const ref = campRef(season, this.today(), botId);
     if (this.ledger.has(ref)) throw conflict('the bot was in the training camp today');
     const xp = Math.round(
@@ -1041,7 +1058,7 @@ export class UdtService {
     const team = this.team(user.id, season.number);
     // First: a talent's hidden trait that came free shows in this very view (decision 267).
     if (team) this.grantAnlagen(season.number, user.id);
-    // Bots in a seeded or running Dream Team tournament: no skill step until it ends (430).
+    // Bots in a seeded or running Dream Team tournament: no upgrade until it ends (430, 431).
     const playing = team ? playingBots(this.db, this.events, user.id) : new Set<string>();
     const roster = team
       ? this.roster(user.id, season.number).map((r) => ({ ...r, playing: playing.has(r.botId) }))

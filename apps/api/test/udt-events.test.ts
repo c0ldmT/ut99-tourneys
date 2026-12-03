@@ -198,7 +198,7 @@ describe('Unreal Dream Team: events', () => {
     expect(after.bot.skill).toBe(drawn.bot.skill);
   });
 
-  it('a bot in a drawn cup keeps its skill until the cup is over; values stay open (decision 430)', async () => {
+  it('a bot in a drawn cup takes no upgrade until the cup is over; rest stays open (decisions 430, 431)', async () => {
     const { admin, mario } = await setup();
     const marioId = (await mario.get('/me')).body.id as string;
     const mira = (await mario.get('/udt')).body.roster[0].botId as string;
@@ -223,15 +223,37 @@ describe('Unreal Dream Team: events', () => {
     const drawnSkill = async () =>
       (await admin.get(`/tournaments/${id}`)).body.projection.entrants[`udt-${marioId}`].bot.skill;
     expect(await drawnSkill()).toBe(3);
-    // While it plays: no skill step (it would show 5 in a cup up to 4); a value still develops.
+    // While it plays: no upgrade of any kind (a skill step would show 5 in a cup up to 4).
     expect(await miraOf()).toMatchObject({ playing: true });
-    const step = await mario.post(`/udt/roster/${mira}/develop`, { stat: 'skill' });
-    expect(step.status).toBe(409);
-    expect(step.body.key).toBe(
-      '{name} plays in a running Dream Team tournament: raise the skill after it',
-    );
-    const value = await mario.post(`/udt/roster/${mira}/develop`, { stat: 'accuracy' });
-    expect(value.status, JSON.stringify(value.body)).toBe(200);
+    const locked = '{name} plays in a running Dream Team tournament: upgrades after it';
+    for (const stat of ['skill', 'accuracy']) {
+      const step = await mario.post(`/udt/roster/${mira}/develop`, { stat });
+      expect(step.status).toBe(409);
+      expect(step.body.key).toBe(locked);
+    }
+    db.insert(udtTraits)
+      .values({
+        id: 'tL',
+        season: 1,
+        userId: marioId,
+        code: 'steady-hand',
+        source: 'pack',
+        createdAt: 'x',
+      })
+      .run();
+    for (const res of [
+      await mario.post(`/udt/roster/${mira}/camp`),
+      await mario.post(`/udt/roster/${mira}/breakthrough`),
+      await mario.post(`/udt/roster/${mira}/prestige/buy`),
+      await mario.post('/udt/traits/tL/assign', { botId: mira }),
+    ]) {
+      expect(res.status, JSON.stringify(res.body)).toBe(409);
+      expect(res.body.key).toBe(locked);
+    }
+    // Rest stays open.
+    db.update(udtRoster).set({ stamina: 50 }).where(eq(udtRoster.botId, mira)).run();
+    const rest = await mario.post(`/udt/roster/${mira}/rest`, { points: 5 });
+    expect(rest.status, JSON.stringify(rest.body)).toBe(201);
     expect((await miraOf()).skill).toBe(3);
     // The log the game server plays from keeps the drawn bot.
     expect(await drawnSkill()).toBe(3);
@@ -241,6 +263,7 @@ describe('Unreal Dream Team: events', () => {
     const after = await mario.post(`/udt/roster/${mira}/develop`, { stat: 'skill' });
     expect(after.status, JSON.stringify(after.body)).toBe(200);
     expect((await miraOf()).skill).toBe(4);
+    expect((await mario.post('/udt/traits/tL/assign', { botId: mira })).status).toBe(200);
   });
 
   it('skill and rating caps per bot: the skill on the card, the rating of the match; fillers too', async () => {

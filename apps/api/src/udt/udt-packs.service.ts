@@ -347,6 +347,7 @@ export class UdtPacksService {
       )
       .get();
     if (!r) throw notFound('bot in your roster');
+    this.udt.assertNotPlaying(user.id, body.botId);
     const def = traitDef(card.code);
     if (!def || !isTraitCode(card.code)) throw badRequest('unknown trait');
     if (def.needsWeapon && !this.bots.assets().weapons.some((w) => w.name === body.weapon))
@@ -376,6 +377,7 @@ export class UdtPacksService {
     const season = this.udt.season().number;
     const card = this.card(season, user.id, cardId);
     if (!card.botId) throw conflict('the trait is not on a bot');
+    this.udt.assertNotPlaying(user.id, card.botId);
     this.destroy(season, user.id, card.id, card.code);
     return this.udt.view(user);
   }

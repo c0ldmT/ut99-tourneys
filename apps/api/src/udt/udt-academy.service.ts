@@ -50,8 +50,6 @@ import { DB, type Db } from '../db/database.js';
 import { bots, udtBlueprints, udtBots, udtRoster, udtScouts, udtTraits } from '../db/schema.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { ROSTER_MAX } from './udt-market.service.js';
-import { playingBots } from './udt-playing.js';
-import { EventLogService } from '../tournaments/event-log.service.js';
 import {
   BotLookBody,
   gameName,
@@ -119,7 +117,6 @@ export class UdtAcademyService {
     @Inject(BotsService) private readonly bots: BotsService,
     @Inject(LedgerService) private readonly ledger: LedgerService,
     @Inject(UdtService) private readonly udt: UdtService,
-    @Inject(EventLogService) private readonly events: EventLogService,
   ) {}
 
   private now() {
@@ -161,6 +158,8 @@ export class UdtAcademyService {
     const own = this.udt.ownBots(season, user.id);
     const s = this.scout(season, user.id);
     const mentorships = this.mentorships(season, user.id, roster);
+    // A bot of a seeded or running Dream Team tournament learns after it (decision 431).
+    const playing = team ? this.udt.playingBots(user.id) : new Set<string>();
     return {
       hasTeam: !!team,
       tag: team?.tag ?? '',
@@ -205,11 +204,14 @@ export class UdtAcademyService {
           apprentice: mentorships.find((x) => x.mentor.botId === r.botId)?.apprentice ?? null,
           /** The other roster bots and why they cannot learn from it. */
           notPupils: roster
-            .filter((p) => p.botId !== r.botId && !canLearn(p, r, own))
-            .map((p) => ({ botId: p.botId, why: whyNotPupil(p, r, own) })),
+            .filter((p) => p.botId !== r.botId && (!canLearn(p, r, own) || playing.has(p.botId)))
+            .map((p) => ({
+              botId: p.botId,
+              why: canLearn(p, r, own) ? ('playing' as const) : whyNotPupil(p, r, own),
+            })),
           /** Bots the team made that could learn from it, with their values before and after. */
           pupils: roster
-            .filter((p) => canLearn(p, r, own))
+            .filter((p) => canLearn(p, r, own) && !playing.has(p.botId))
             .map((p) => ({
               botId: p.botId,
               name: p.name,
@@ -461,6 +463,7 @@ export class UdtAcademyService {
       throw conflict('{name} has an apprentice this season', { name: m.name });
     const p = roster.find((r) => r.botId === body.apprenticeId);
     if (!p) throw notFound('apprentice in your roster');
+    this.udt.assertNotPlaying(user.id, p.botId);
     const own = this.udt.ownBots(season, user.id);
     const row = own.get(p.botId);
     if (p.botId === m.botId) throw badRequest('mentor and apprentice are two bots');
@@ -610,13 +613,10 @@ export class UdtAcademyService {
     if (why === 'potential')
       throw conflict('the potential is skill {potential}', { potential: own.potential });
     if (why === 'max') throw conflict('the value is at its maximum');
-    // A bot in a seeded or running Dream Team tournament keeps its skill until that one is over
-    // (decision 430): a cup with a skill cap must not be finished by a stronger bot, and its card
-    // would show a skill the game does not play. Values stay open.
-    if (stat === 'skill' && playingBots(this.db, this.events, user.id).has(botId))
-      throw conflict('{name} plays in a running Dream Team tournament: raise the skill after it', {
-        name: r.name,
-      });
+    // A bot in a seeded or running Dream Team tournament stays as it is until that one is over
+    // (decisions 430, 431): a cup with a skill cap must not be finished by a stronger bot, and
+    // its card would show what the game does not play.
+    this.udt.assertNotPlaying(user.id, botId);
     if (stat === 'skill') this.bots.update(botId, { skill: Math.round(r.skill) + 1 });
     else this.bots.update(botId, { traits: { ...r.traits, [stat]: developValue(r.traits[stat]) } });
     this.db
@@ -637,6 +637,7 @@ export class UdtAcademyService {
     const own = this.udt.ownBots(season, user.id).get(botId);
     const r = this.udt.roster(user.id, season).find((x) => x.botId === botId);
     if (!own || !r) throw notFound('own bot in your roster');
+    this.udt.assertNotPlaying(user.id, botId);
     const level = levelOf(r.xp);
     const points = developPoints(level, own.pointsSpent);
     const step = breakthroughStep(r.skill);
@@ -689,6 +690,7 @@ export class UdtAcademyService {
     const own = this.udt.ownBots(season, user.id).get(botId);
     const r = this.udt.roster(user.id, season).find((x) => x.botId === botId);
     if (!own || !r) throw notFound('own bot in your roster');
+    this.udt.assertNotPlaying(user.id, botId);
     const p = r.own?.prestige;
     if (!p) throw conflict('prestige starts when the bot reached its potential (level 5)');
     return { season, own, r, p };
@@ -703,6 +705,7 @@ export class UdtAcademyService {
     const season = this.udt.season().number;
     const r = this.udt.roster(user.id, season).find((x) => x.botId === botId);
     if (!r) throw notFound('bot in your roster');
+    this.udt.assertNotPlaying(user.id, botId);
     if (r.own) {
       const { p } = this.prestigeBot(user, botId);
       const save = (alloc: PrestigeAlloc) =>

@@ -478,13 +478,16 @@ export class UdtAiService implements OnModuleInit {
    */
   private assignTraits(user: User, season: number, rng: () => number, n: number) {
     const v = this.packs.view(user);
+    // Bots of a seeded or running Dream Team tournament take no trait until it ends (431).
+    const playing = this.udt.playingBots(user.id);
     for (const card of v.inventory) {
       const def = traitDef(card.code);
       const roster = this.udt
         .roster(user.id, season)
         .map((r) => ({ r, k: rng() }))
         .sort((a, b) => a.k - b.k)
-        .map((x) => x.r);
+        .map((x) => x.r)
+        .filter((r) => !playing.has(r.botId));
       for (const r of roster) {
         const codes: string[] = r.udtTraits.map((t) => t.code);
         if (codes.includes(card.code) || codes.length >= traitSlots(levelOf(r.xp))) continue;
@@ -520,8 +523,10 @@ export class UdtAiService implements OnModuleInit {
   private develop(user: User, season: number) {
     // The AI knows its bots' potential (a human sees it from level 5).
     let exact = this.udt.ownBots(season, user.id);
+    // A playing bot develops after its tournament (decision 431).
+    const playing = this.udt.playingBots(user.id);
     for (const r of this.udt.roster(user.id, season)) {
-      if (!r.own) continue;
+      if (!r.own || playing.has(r.botId)) continue;
       const potential = exact.get(r.botId)?.potential ?? r.own.potential[1];
       const bt = cannotBreakthrough(
         {
@@ -626,10 +631,11 @@ export class UdtAiService implements OnModuleInit {
     };
     const budget = () => this.spendable(user) * Math.min(0.9, share);
     let bought = 0;
+    const playing = this.udt.playingBots(user.id);
     const bots = this.udt
       .roster(user.id, season)
-      // Own bots and settled bought ones (decision 269).
-      .filter((r) => r.prestige)
+      // Own bots and settled bought ones (decision 269); a playing bot after its tournament (431).
+      .filter((r) => r.prestige && !playing.has(r.botId))
       .sort((a, b) => b.skill - a.skill);
     for (const r of bots) {
       place(r.botId);
