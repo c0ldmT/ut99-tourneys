@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Start page Matches renewed: For you (check-in, your match, registrations with the cup bots), a live tile per match like the match page's scoreboard, coming up for a week with register in the row and planned series editions, result cards with the final and your place, a series strip; one filter row with the worlds Tournaments and Dream Team (`myMatch`, `checkIn`, `final`, `myPlace` in the list, archive `kind=dt`, decision 426).
 - Match page in one column: the live map, feed and bets over the full width, traits in the game as timelines per trait, facts as labelled values instead of dotted lines, names never cut (decision 425).
 - Match page as a match centre: one scoreboard with round and stage, a tile per game of a series, two columns with a side rail (players live, feed, bets placed right on the page, the path in the bracket), a head to head before the match and the player of the match with three facts after it (`GET /tournaments/:id/matches/:matchId/preview`, decision 424).
 - Statistics in three worlds - Tournaments, Dream Team, Bets: you strip, podium, 7-day trend and form in the ranking, column sets, and a Dream Team world with bots, teams, trait meta and records (`GET /stats/udt`, decision 423).

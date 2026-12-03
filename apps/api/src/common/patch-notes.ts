@@ -22,6 +22,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 426,
+    date: '2026-12-03',
+    en: {
+      title: 'Matches: a new start page',
+      items: [
+        'For you at the top: your check-in, your next match, your registrations - and in Dream Team cups you pick your bots right there.',
+        'Live: a tile per match with round and score like on the match page; a click opens the match.',
+        'Coming up shows the next seven days with the planned series editions, and you register right in the row.',
+        'Results show the final and your place; the series sit in one strip that opens their archive.',
+        'Filters: All, Tournaments or Dream Team plus Only mine - search, mode and outcome are in the archive.',
+      ],
+    },
+    de: {
+      title: 'Matches: eine neue Startseite',
+      items: [
+        'Für dich ganz oben: dein Check-in, dein nächstes Match, deine Anmeldungen – und in Dream-Team-Cups wählst du dort gleich deine Bots.',
+        'Live: eine Kachel je Match mit Runde und Stand wie auf der Matchseite; ein Klick öffnet das Match.',
+        '„Als Nächstes“ zeigt die nächsten sieben Tage samt geplanter Serien-Ausgaben, angemeldet wird direkt in der Zeile.',
+        'Ergebnisse zeigen das Finale und deinen Platz; die Serien stehen in einer Leiste, die ihr Archiv öffnet.',
+        'Filter: Alle, Turniere oder Dream Team plus „Nur meine“ – Suche, Modus und Ausgang stehen im Archiv.',
+      ],
+    },
+  },
+  {
     id: 425,
     date: '2026-12-03',
     en: {
