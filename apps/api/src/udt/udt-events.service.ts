@@ -12,6 +12,7 @@ import {
   type TournamentSettings,
 } from '@tourney/protocol';
 import {
+  botRarity,
   bracketOf,
   effectiveValues,
   modCodes,
@@ -54,6 +55,20 @@ import { EventLogService } from '../tournaments/event-log.service.js';
 import { botsOf, lockedTournaments, playingIn, type LockedTournament } from './udt-playing.js';
 import { estimateMs } from '../tournaments/server-calendar.js';
 import { ServerActivity } from '../common/activity.js';
+
+/** A bot of a cup lineup as the start page shows it (decision 427). */
+export interface CupBot {
+  id: string;
+  name: string;
+  skill: number;
+  rarity: string;
+  level: number | null;
+  tired: boolean;
+}
+
+function cupBot(r: RosterBot, tired: boolean): CupBot {
+  return { id: r.botId, name: r.name, skill: r.skill, rarity: r.rarity, level: r.level, tired };
+}
 
 export interface Lineup {
   bots: RosterBot[];
@@ -1545,6 +1560,8 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
     tired: string[];
     /** Decision 393: where the team stands if the cup were drawn now (only with more players than places). */
     standing?: { rank: number; inNow: boolean; size: number };
+    /** The bots as faces (decision 427): skill, rarity, level, tired. */
+    bots: CupBot[];
   } | null {
     const rules = this.rules(t);
     const season = this.udt.seasonNumber();
@@ -1572,17 +1589,32 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
         picked: !!picks,
         tired: l.bots.filter((b) => b.stamina < tiredBelow).map((b) => b.name),
         ...(rank ? { standing: { rank, inNow: rank <= s.size, size: s.size } } : {}),
+        bots: l.bots.map((b) => cupBot(b, b.stamina < tiredBelow)),
       };
     }
     const e = this.log.projection(t.id)?.entrants[udtEntrantId(userId)];
     if (!e) return null;
     const specs = e.kind === 'team' ? e.bots : e.kind === 'bot' ? [e.bot] : [];
     const strip = (n: string) => (n.startsWith(team.tag) ? n.slice(team.tag.length) : n);
+    const roster = new Map(this.udt.roster(userId, season).map((r) => [r.botId, r]));
     return {
       names: specs.map((b) => strip(b.name)),
       ids: specs.flatMap((b) => (b.id ? [b.id] : [])),
       picked: !!picks,
       tired: [],
+      bots: specs.map((b) => {
+        const r = b.id ? roster.get(b.id) : undefined;
+        return r
+          ? { ...cupBot(r, false), name: strip(b.name) }
+          : {
+              id: b.id ?? '',
+              name: strip(b.name),
+              skill: b.skill,
+              rarity: botRarity(b.skill),
+              level: null,
+              tired: false,
+            };
+      }),
     };
   }
 

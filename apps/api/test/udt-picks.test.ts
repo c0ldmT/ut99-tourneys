@@ -84,12 +84,20 @@ describe('Dream Team bots picked per cup (decision 383)', () => {
     const row = ((await mario.get('/tournaments')).body as { id: string; myBots?: unknown }[]).find(
       (x) => x.id === id,
     );
-    expect(row?.myBots).toEqual({
+    expect(row?.myBots).toMatchObject({
       names: ['Lib1', 'Mira'],
       ids: [lib1, mira],
       picked: true,
       tired: ['Lib1'],
     });
+    // The faces of the start page (decision 427): skill, rarity, level, tired.
+    expect((row?.myBots as { bots: unknown[] }).bots).toMatchObject([
+      { id: lib1, name: 'Lib1', tired: true },
+      { id: mira, name: 'Mira', tired: false },
+    ]);
+    expect((row?.myBots as { bots: { rarity: string; level: number }[] }).bots[0]).toHaveProperty(
+      'rarity',
+    );
     expect((await mario.get(`/tournaments/${id}`)).body.signup.myBots.names).toEqual([
       'Lib1',
       'Mira',
