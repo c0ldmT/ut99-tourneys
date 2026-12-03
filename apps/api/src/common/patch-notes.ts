@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 427,
+    date: '2026-12-03',
+    en: {
+      title: 'Matches: the start page polished',
+      items: [
+        'For you shows what is next large - with the start time, how long until it and your bots - and the rest as an agenda beside it.',
+        'Every row has the same height: kind over the name, the facts in columns, your bots as faces with Pick bots, one box for register or status.',
+        'Results show the final as two lines with the winner first and your result; the archive the same.',
+        'Series cards show the week at a glance: the days, the times, the next start and the last winner.',
+      ],
+    },
+    de: {
+      title: 'Matches: die Startseite aufpoliert',
+      items: [
+        '„Für dich“ zeigt das Nächste groß – mit Startzeit, wie lange es noch dauert und deinen Bots – und den Rest als Agenda daneben.',
+        'Jede Zeile ist gleich hoch: die Art über dem Namen, die Fakten in Spalten, deine Bots als Gesichter mit „Bots wählen“, ein Feld für Anmelden oder den Status.',
+        'Ergebnisse zeigen das Finale in zwei Zeilen, den Sieger zuerst und dein Ergebnis; das Archiv genauso.',
+        'Serien-Karten zeigen die Woche auf einen Blick: die Tage, die Uhrzeiten, den nächsten Start und den letzten Sieger.',
+      ],
+    },
+  },
+  {
     id: 426,
     date: '2026-12-03',
     en: {
