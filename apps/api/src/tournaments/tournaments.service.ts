@@ -61,6 +61,7 @@ import { BetsService } from '../bets/bets.service.js';
 import { EventLogService } from './event-log.service.js';
 import { matchDetail, type MatchDetail } from './match-detail.js';
 import { LiveHub } from './hub.js';
+import { finalOf, myEntrantIds, myMatch, roundTag, type FinalView } from './list-view.js';
 import {
   ServerCalendar,
   estimateMs,
@@ -111,7 +112,7 @@ export const ArchiveQuerySchema = z.object({
    * classic: not Dream Team; season: counts for the season; udt: Dream Team cups (not the
    * league); league: the Dream Team league's games.
    */
-  kind: z.enum(['classic', 'udt', 'league', 'season', 'event']).optional(),
+  kind: z.enum(['classic', 'udt', 'league', 'season', 'event', 'dt']).optional(),
   mode: z.enum(['1v1', 'team', 'mh']).optional(),
   status: z.enum(['finished', 'aborted']).optional(),
   series: z.string().max(64).optional(),
@@ -137,6 +138,8 @@ function kindMatches(
   // Events: the Neuro Brawl (decision 404).
   if (kind === 'event') return brawl;
   if (kind === 'season') return t.seasonal;
+  // The Dream Team world of the start page (decision 426): cups, league, challenges, events.
+  if (kind === 'dt') return t.kind === 'udt';
   return t.kind !== 'udt';
 }
 
@@ -1016,10 +1019,20 @@ export class TournamentsService {
   brawlOf: (t: TournamentRow, userId: string) => BrawlTag | null = () => null;
   /** The Neuro Brawl's block of the tournament page (decision 406): rules, field, places. */
   brawlDetailOf: (t: TournamentRow, userId: string) => unknown = () => null;
-  /** Winner names of finished tournaments by log head (the list and the archive search). */
+  /**
+   * Finished tournaments by log head (the list and the archive search): the winner, the final
+   * and every entrant's place (decision 426: the start page's results).
+   */
   private readonly champions = new Map<
     string,
-    { head: number; id: string | undefined; entrant: Entrant | undefined }
+    {
+      head: number;
+      id: string | undefined;
+      entrant: Entrant | undefined;
+      final: FinalView | null;
+      places: Map<string, number>;
+      entrants: Record<string, Entrant>;
+    }
   >();
   registerSignupProvider(kind: TournamentKind, provider: SignupProvider): void {
     this.signupProviders.set(kind, provider);
@@ -2682,18 +2695,90 @@ export class TournamentsService {
    * in when asking for many tournaments.
    */
   championName(t: TournamentRow, names?: Map<string, string>): string | undefined {
-    let hit = this.champions.get(t.id);
-    if (!hit || hit.head !== t.headSeq) {
-      const proj = t.phase === 'finished' ? this.log.projection(t.id) : undefined;
-      const id = proj?.championId;
-      hit = { head: t.headSeq, id, entrant: id ? proj.entrants[id] : undefined };
-      this.champions.set(t.id, hit);
-    }
+    const hit = this.finished(t);
     const e = hit.entrant;
     if (!e || !hit.id) return undefined;
     // Dream Team lineups play under their manager's tag and team name.
     if (e.kind !== 'bot' || !e.bot.id || udtManagerOf(hit.id)) return e.displayName;
     return (names ?? this.bots.gameNames()).get(e.bot.id) ?? e.displayName;
+  }
+
+  /** A finished tournament's winner, final and places (cached by log head). */
+  private finished(t: TournamentRow) {
+    let hit = this.champions.get(t.id);
+    if (!hit || hit.head !== t.headSeq) {
+      const loaded = t.phase === 'finished' ? this.log.projection(t.id) : undefined;
+      const proj = loaded ? this.withCurrentBotNames(loaded) : undefined;
+      const id = proj?.championId;
+      hit = {
+        head: t.headSeq,
+        id,
+        entrant: id ? proj.entrants[id] : undefined,
+        final: proj ? finalOf(proj) : null,
+        places: new Map(
+          (proj?.bracket?.standings ?? [])
+            .filter((x) => x.placement !== null)
+            .map((x) => [x.entrantId, x.placement!]),
+        ),
+        entrants: proj?.entrants ?? {},
+      };
+      this.champions.set(t.id, hit);
+    }
+    return hit;
+  }
+
+  /**
+   * The start page's results (decision 426): the final with the viewer's side, and the viewer's
+   * place. Nothing for tournaments not finished.
+   */
+  private resultView(t: TournamentRow, user: User) {
+    if (t.phase !== 'finished') return {};
+    const hit = this.finished(t);
+    const mine = myEntrantIds(hit.entrants, user.id);
+    const places = mine.map((id) => hit.places.get(id)).filter((x): x is number => !!x);
+    const f = hit.final;
+    const side = f ? f.ids.findIndex((id) => mine.includes(id)) : -1;
+    return {
+      ...(f
+        ? {
+            final: {
+              matchId: f.matchId,
+              names: f.names,
+              score: f.score,
+              ...(side >= 0 ? { mine: side } : {}),
+            },
+          }
+        : {}),
+      ...(places.length ? { myPlace: Math.min(...places) } : {}),
+    };
+  }
+
+  /**
+   * The viewer's own match in a tournament on now (decision 426, "for you"): the one being
+   * played or next, and during check-in until when and whether they are in.
+   */
+  private myView(t: TournamentRow, user: User, mine: boolean) {
+    if (!mine || !['seeded', 'checkIn', 'running', 'paused'].includes(t.phase)) return {};
+    const loaded = this.log.projection(t.id);
+    if (!loaded) return {};
+    const proj = this.withCurrentBotNames(loaded);
+    const match = t.phase === 'running' || t.phase === 'paused' ? myMatch(proj, user.id) : null;
+    let checkIn: { until: string; done: boolean } | undefined;
+    const own = myEntrantIds(proj.entrants, user.id);
+    // Players check in on the server; Dream Team lineups (bots) do not.
+    const plays = own.some((id) => !udtManagerOf(id));
+    if (t.phase === 'checkIn' && plays) {
+      const opened = [...this.log.load(t.id)].reverse().find((e) => e.type === 'checkin.opened');
+      if (opened)
+        checkIn = {
+          until: new Date(
+            Date.parse(opened.at) + proj.settings.checkInWindowMin * 60_000,
+          ).toISOString(),
+          done:
+            proj.checkedInUsers.includes(user.id) || own.some((id) => proj.checkedIn.includes(id)),
+        };
+    }
+    return { ...(match ? { myMatch: match } : {}), ...(checkIn ? { checkIn } : {}) };
   }
 
   /** A tournament in the list (with the match being played, for running ones). */
@@ -2764,6 +2849,10 @@ export class TournamentsService {
       ...(now ? { now } : {}),
       /** Parallel matches (decision 291): the other matches being played at the same time. */
       ...(alsoNow.length ? { alsoNow } : {}),
+      /** The viewer's match and check-in (decision 426). */
+      ...this.myView(t, user, mine > 0),
+      /** The final and the viewer's place (decision 426). */
+      ...this.resultView(t, user),
     };
   }
 
@@ -2842,6 +2931,11 @@ export class TournamentsService {
           names: [name(m.entrants[0]), name(m.entrants[1])] as [string, string],
           wins: [wins(m.entrants[0]), wins(m.entrants[1])] as [number, number],
           bestOf: proj.bracket?.byId[m.matchId]?.bestOf ?? 1,
+          /** Its round (the kicker of a live tile, decision 426); none for fixtures. */
+          ...(() => {
+            const round = roundTag(proj.bracket, m.matchId);
+            return round ? { round } : {};
+          })(),
           /** Monster Hunt: finished runs of the game. */
           ...(m.runs?.length ? { runs: m.runs } : {}),
           /** Telemetry of the game in progress (frags, run clock), if any. */
