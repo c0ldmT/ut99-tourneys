@@ -3193,9 +3193,11 @@ details.help ul {
 }
 
 /*
- * The start page "Matches" (decision 426): the head row of filters, "for you", the live tiles
- * (the match page's scoreboard in small), the rows of what comes up and of the archive (label
- * over value, no dotted lines – guideline 9), the result cards and the series strip.
+ * The start page "Matches" (decisions 426, 427): the filter row, "for you" (the most urgent
+ * thing large, then an agenda), the live tiles (the match page's scoreboard in small), the rows
+ * of what comes up and of the archive (fixed columns: time, kind over name, facts, lineup,
+ * action – every row the same height), the result cards (the final as two lines) and the
+ * series cards (a week strip). One type scale: kicker 2xs display, names base, facts sm.
  */
 .sp-bar {
   display: flex;
@@ -3219,7 +3221,7 @@ details.help ul {
   display: none;
 }
 .sp-sec {
-  margin-top: 28px;
+  margin-top: 30px;
 }
 .sp-h {
   display: flex;
@@ -3249,85 +3251,350 @@ details.help ul {
   font-size: var(--fs-sm);
 }
 
-/* "For you": the cards of the Dream Team hub (decision 311), shared since 426. */
-.fy-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.fy-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px 14px 14px 18px;
-  overflow: hidden;
-}
-.fy-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--ac);
-}
-.fy-card.urgent {
-  border-color: color-mix(in srgb, var(--hot) 45%, transparent);
-  background: color-mix(in srgb, var(--hot) 7%, var(--panel));
-}
-.fy-what {
-  color: var(--ac);
-  font-size: var(--fs-xs);
+/* The small kicker over a name: what it is, in its world's colour. */
+.rk {
+  display: block;
+  font-family: var(--font-display);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  overflow-wrap: anywhere;
-}
-.fy-t {
+  font-size: var(--fs-2xs);
   line-height: 1.3;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+.rk.dt {
+  color: var(--udt);
+}
+.rk.ch,
+.rk.chall {
+  color: var(--chall);
+}
+.rk.br {
+  color: var(--brawl);
+}
+.rk.mh {
+  color: var(--neuro-text);
+}
+.rk.hot {
+  color: var(--hot-text);
+}
+
+/* A state or an action at the end of a row: every one the same box. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-2);
+  text-align: center;
+}
+button.pill.btn-p {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.pill.ok {
+  color: var(--live);
+  border-color: color-mix(in srgb, var(--live) 40%, transparent);
+  background: color-mix(in srgb, var(--live) 7%, transparent);
+}
+.pill.warn {
+  color: var(--neuro-text);
+  border-color: color-mix(in srgb, var(--neuro) 40%, transparent);
+  background: color-mix(in srgb, var(--neuro) 7%, transparent);
+}
+.pill.me {
+  width: auto;
+  min-height: 26px;
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.pill.dashed {
+  border-style: dashed;
+  color: var(--muted);
+}
+.pill.ghost {
+  border-color: transparent;
+}
+
+/* A lineup as faces (na-bot-faces): the statistics' face (423) with or without the name. */
+.bf {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.bf-bot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 12px 3px 3px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+}
+.bf-nm {
+  font-size: var(--fs-sm);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
-.fy-s {
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+.bf-bot.tired .sx-face {
+  box-shadow: 0 0 0 2px var(--neuro);
 }
-.fy-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-}
-.fy-facts div {
-  display: grid;
-}
-.fy-facts dt {
+.bf-tired {
   font-size: var(--fs-2xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  color: var(--neuro-text);
+}
+.bf.stack {
+  gap: 0;
+  flex-wrap: nowrap;
+}
+.bf.stack .bf-bot {
+  padding: 0;
+  background: none;
+}
+.bf.stack .bf-bot + .bf-bot {
+  margin-left: -6px;
+}
+.bf.stack .sx-face {
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.bf.stack .bf-bot.tired .sx-face {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px var(--neuro);
+}
+.bf-more {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
-.fy-facts dd {
-  margin: 0;
-  font-size: var(--fs-sm);
-  overflow-wrap: anywhere;
+
+/* For you: the most urgent thing large (hero), the next ones as an agenda beside it. */
+.fy2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
 }
-.sp-sec .fy-more {
-  margin-top: 8px;
+.fy2.solo {
+  grid-template-columns: minmax(0, 1fr);
 }
-.fy-row {
+.card.fyh {
+  --tone: var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-color: color-mix(in srgb, var(--tone) 45%, transparent);
+  background:
+    radial-gradient(
+      130% 150% at 0% 0%,
+      color-mix(in srgb, var(--tone) 14%, transparent),
+      transparent 55%
+    ),
+    var(--panel);
+}
+.card.fyh.t-hot {
+  --tone: var(--hot);
+}
+.card.fyh.t-dt {
+  --tone: var(--udt);
+}
+.card.fyh.t-chall {
+  --tone: var(--chall);
+}
+.fyh-top {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 6px;
+  gap: 10px;
 }
-@media (max-width: 900px) {
-  .fy-cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.fyh-l {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--tone);
+}
+.fyh-in {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  white-space: nowrap;
+}
+.fyh-main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.fyh-time {
+  display: grid;
+  flex: none;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--fs-4xl);
+  line-height: 1;
+}
+.fyh-time small {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fyh-tt {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
+}
+.fyh-time + .fyh-tt {
+  padding-left: 18px;
+}
+.fyh-main > .fyh-tt:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.fyh-tt b {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fyh-hint {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  max-width: 52ch;
+}
+.fyh-tt span {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.fyh-score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.fyh-score .a,
+.fyh-score .b {
+  font-style: italic;
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
+.fyh-score .b {
+  text-align: right;
+}
+.fyh-score b {
+  font-size: var(--fs-3xl);
+  line-height: 1;
+}
+.fyh-score .sa {
+  color: var(--side-a);
+}
+.fyh-score .sb {
+  color: var(--side-b);
+}
+.fyh-score i {
+  font-style: normal;
+  color: var(--muted);
+}
+.fyh-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fyh-bots {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.fyh-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: auto;
+}
+.fyh-act .small {
+  font-weight: 600;
+}
+.card.fya {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.fya-h {
+  padding: 12px 16px 6px;
+}
+.fya-r {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.fya-h + .fya-r {
+  border-top: 0;
+}
+.fya-r .when {
+  font-family: var(--font-mono);
+  font-size: var(--fs-md);
+  color: var(--text-2);
+}
+.fya-tt {
+  display: grid;
+  min-width: 0;
+}
+.fya-tt a {
+  color: var(--text);
+  font-weight: 600;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+button.fya-a {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--accent);
+  background: transparent;
+  white-space: nowrap;
+}
+.fya-more {
+  justify-content: flex-start;
+  margin-top: auto;
+  padding: 10px 16px 12px;
+  text-align: left;
+  border-top: 1px solid var(--border);
 }
 
 /* Live: one tile per match (na-match-tile), an evening or a brawl as one tile. */
@@ -3475,10 +3742,13 @@ details.help ul {
   background: var(--panel-2);
   white-space: nowrap;
 }
+.tag.mono {
+  font-family: var(--font-mono);
+}
 /* An evening of league games or challenges (294, 340): one tile with its games. */
 .card.ev-tile {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   align-content: start;
   padding: 14px 16px;
   border-color: color-mix(in srgb, var(--udt) 45%, transparent);
@@ -3515,6 +3785,11 @@ details.help ul {
   line-height: 1;
   text-transform: uppercase;
   color: var(--text);
+}
+.ev-sub {
+  margin: -2px 0 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
 }
 .ev-row {
   display: grid;
@@ -3573,7 +3848,7 @@ details.help ul {
   color: var(--text);
 }
 
-/* Rows (coming up and archive): time, title, facts (label over value), action. */
+/* Rows (coming up and archive): fixed columns, so every row lines up and has the same height. */
 .tlist {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -3596,15 +3871,18 @@ details.help ul {
 .trow {
   position: relative;
   display: grid;
-  grid-template-columns: 64px minmax(0, 1.3fr) minmax(0, 1.5fr) auto;
+  grid-template-columns: 56px minmax(0, 1fr) 360px 168px 150px;
+  grid-template-areas: 'when ttl facts lu act';
   align-items: center;
-  gap: 6px 16px;
-  padding: 12px 16px;
+  gap: 0 18px;
+  min-height: 66px;
+  padding: 10px 16px;
   border-top: 1px solid var(--border);
   color: var(--text);
   transition: background 0.15s;
 }
 .gttl + .trow,
+.gttl + .tl-ev .trow,
 .trow:first-child {
   border-top: 0;
 }
@@ -3623,6 +3901,7 @@ details.help ul {
   color: var(--text-2);
 }
 .trow .when {
+  grid-area: when;
   font-family: var(--font-mono);
   font-size: var(--fs-md);
   color: var(--text-2);
@@ -3633,14 +3912,15 @@ details.help ul {
   color: var(--faint);
 }
 .trow .ttl {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+  grid-area: ttl;
+  display: grid;
+  gap: 1px;
   min-width: 0;
-  font-weight: 700;
 }
 .trow .nm {
+  font-size: var(--fs-base);
+  font-weight: 700;
+  line-height: 1.3;
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -3651,25 +3931,29 @@ details.help ul {
   inset: 0;
 }
 .trow .act,
-.trow .tbots,
+.trow .lu,
 .trow .res a {
   position: relative;
   z-index: 1;
 }
-.trow .ttl .badge {
-  flex: none;
-  height: 19px;
-  padding: 0 7px;
-  font-size: var(--fs-2xs);
-}
 .trow .facts {
+  grid-area: facts;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
+  gap: 4px 16px;
   margin: 0;
 }
 .trow .facts div {
   display: grid;
+  flex: none;
+  width: 80px;
+}
+.trow .facts div:nth-child(2) {
+  width: 140px;
+}
+.trow .facts div:last-child {
+  flex: 1;
+  width: auto;
+  min-width: 0;
 }
 .trow .facts dt {
   font-family: var(--font-display);
@@ -3687,7 +3971,7 @@ details.help ul {
 .trow .meter {
   display: block;
   width: 64px;
-  height: 4px;
+  height: 3px;
   margin-top: 4px;
   border-radius: var(--radius-xs);
   background: var(--panel-3);
@@ -3698,85 +3982,66 @@ details.help ul {
   height: 100%;
   background: var(--accent);
 }
-.trow .act {
+.trow.udt .meter span {
+  background: var(--udt);
+}
+.trow .lu {
+  grid-area: lu;
   display: flex;
-  justify-content: flex-end;
+  min-width: 0;
+}
+/* The cup's bots (383): faces, and the dialog to pick them (decision 427). */
+.lu-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
 }
-.trow .act .lg-chip {
-  white-space: nowrap;
+button.lu-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--udt) 60%, transparent);
+  background: color-mix(in srgb, var(--udt) 8%, transparent);
 }
-.trow .act .lg-chip.ok {
-  color: var(--live);
-  border-color: color-mix(in srgb, var(--live) 45%, transparent);
+.lu-btn.static {
+  border-color: transparent;
 }
-.trow .act .lg-chip.ci {
-  color: var(--neuro-text);
-  border-color: color-mix(in srgb, var(--neuro) 45%, transparent);
+.lu-t {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
 }
-.trow .act button {
-  min-height: 34px;
-  padding: 4px 14px;
-}
-/* A cup's bots under its row (decision 383): the lineup, picked or not. */
-.trow .tbots {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  font-size: var(--fs-sm);
-}
-.tbots .lbl {
+.lu-s {
   font-size: var(--fs-2xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--muted);
 }
-.tbots .src {
-  color: var(--muted);
+.lu-a {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--udt);
 }
-.tbots .pick {
-  margin-left: auto;
+.trow .act {
+  grid-area: act;
+  display: flex;
+  justify-content: flex-end;
 }
 .trow .res {
+  grid-column: facts-start / lu-end;
+  grid-row: 1;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: flex-end;
-  gap: 4px 14px;
-  font-size: var(--fs-sm);
-  text-align: right;
+  min-width: 0;
 }
-.trow .champ,
-.tl-evlist .champ,
-.rc .champ {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.trow .champ svg,
-.rc .champ svg {
-  flex: none;
-}
-.fin {
-  color: var(--text-2);
-}
-.fin b {
-  font-family: var(--font-mono);
-  color: var(--text);
-}
-.mep {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  font-weight: 500;
+.trow .res .sb2 {
+  width: min(100%, 360px);
 }
 .trow.aborted .nm {
   color: var(--text-2);
@@ -3801,18 +4066,13 @@ details.help ul {
 }
 .tl-evhead {
   width: 100%;
+  min-height: 66px;
   border: 0;
   border-radius: 0;
   background: none;
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-.tl-evhead .act {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text-2);
-  gap: 6px;
 }
 .tl-evhead svg {
   transition: transform 0.25s;
@@ -3834,10 +4094,10 @@ details.help ul {
 }
 .tl-evlist .h {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
-  padding: 7px 16px;
+  gap: 18px;
+  padding: 8px 16px;
   border-top: 1px solid var(--border);
   font-size: var(--fs-sm);
   color: var(--text);
@@ -3866,109 +4126,218 @@ details.help ul {
   font-weight: 600;
 }
 
-/* Results: a card per tournament with the final and the viewer's place. */
+/* A final as two lines, the winner first (result cards, archive rows). */
+.sb2 {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+.sb2-l {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.sb2-l.win {
+  color: var(--text);
+  font-weight: 700;
+}
+.sb2-i {
+  display: inline-flex;
+}
+.sb2-n {
+  overflow-wrap: anywhere;
+}
+.sb2-n .lg-chip {
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+.sb2-s {
+  font-family: var(--font-mono);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  text-align: right;
+  min-width: 2ch;
+}
+
+/* Results: a card per tournament, the final as two lines and the viewer's place. */
 .sp-results {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 .card.rc {
-  display: grid;
-  gap: 8px;
-  align-content: start;
+  --tone: var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 14px 16px;
   color: var(--text);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tone) 70%, transparent);
+}
+.card.rc.dt {
+  --tone: var(--udt);
+}
+.card.rc.ch {
+  --tone: var(--chall);
 }
 .card.rc:hover {
   color: var(--text);
-  border-color: var(--line);
-}
-.card.rc.udt {
-  border-color: color-mix(in srgb, var(--udt) 40%, transparent);
-}
-.card.rc.aborted .rc-nm {
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--danger) 50%, transparent);
+  border-color: color-mix(in srgb, var(--tone) 45%, transparent);
 }
 .rc-top {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 8px;
 }
-.rc-top .d {
+.rc-top .rk {
   flex: 1;
-  font-family: var(--font-mono);
+}
+.rc-d {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rc-nm {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.rc-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
   font-size: var(--fs-xs);
   color: var(--muted);
 }
-.rc-nm {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-lg);
-  line-height: 1.15;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  overflow-wrap: anywhere;
-}
-.rc .fin {
-  font-size: var(--fs-sm);
-}
 
-/* Series: one strip of tiles; a tile opens the archive of the series. */
+/* Series: a card each - name, the days of the week, times, the next start, the last winner. */
 .sp-series {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-.sst {
-  flex: 1 0 230px;
-  scroll-snap-align: start;
   display: grid;
-  gap: 4px;
-  align-content: start;
-  justify-content: stretch;
-  justify-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+}
+button.card.ss {
+  --tone: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 12px;
   min-height: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  border-radius: var(--radius);
   background: var(--panel);
-  color: var(--text);
+  font-weight: 400;
   text-align: left;
-  font: inherit;
+  color: var(--text);
 }
-.sst:hover {
-  border-color: var(--line);
-  background: var(--panel-2);
+button.card.ss.dt {
+  --tone: var(--udt);
 }
-.sst.udt {
-  border-color: color-mix(in srgb, var(--udt) 40%, transparent);
+button.card.ss:hover:not(:disabled) {
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--tone) 50%, transparent);
 }
-.sst b {
-  font-family: var(--font-display);
+.ss-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ss-top .rk {
+  flex: none;
+  padding-top: 2px;
+}
+.ss-nm {
   font-size: var(--fs-md);
-  line-height: 1.2;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.sst .l {
-  display: flex;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
+.ss-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
 }
-.sst .l em {
-  flex: none;
-  min-width: 64px;
+.ss-week i {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  background: var(--panel-2);
   font-style: normal;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--faint);
+}
+.ss-week i.on {
+  background: color-mix(in srgb, var(--tone) 20%, transparent);
+  box-shadow: inset 0 -2px 0 var(--tone);
+  color: var(--text);
+}
+.ss-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ss-next {
+  display: grid;
+  gap: 1px;
+}
+.ss-next b {
+  font-size: var(--fs-lg);
+  line-height: 1.2;
+}
+.ss-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+.ss-champ {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ss-champ svg {
+  flex: none;
+}
+.ss-n {
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
 }
 
-@media (max-width: 640px) {
+/* Narrower screens: the format goes, the columns shrink. */
+@media (max-width: 1180px) {
+  .trow {
+    grid-template-columns: 56px minmax(0, 1fr) 210px 150px 140px;
+  }
+  .trow .facts .opt {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .fy2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
   .sp-bar > na-segment {
     flex: 1 1 100%;
   }
@@ -3983,51 +4352,78 @@ details.help ul {
   }
   .trow {
     grid-template-columns: 48px minmax(0, 1fr) auto;
-    gap: 6px 10px;
+    grid-template-areas:
+      'when ttl ttl'
+      '. facts act'
+      '. lu lu';
+    gap: 8px 10px;
     padding: 12px;
-  }
-  .trow .ttl,
-  .trow .tbots {
-    grid-column: 2 / -1;
-  }
-  .trow .facts,
-  .trow .res {
-    grid-column: 2;
+    align-items: start;
   }
   .trow .act {
-    grid-column: 3;
     align-self: end;
   }
-  .trow .when {
-    align-self: start;
-    padding-top: 2px;
+  .trow .act .pill {
+    width: auto;
+    min-width: 112px;
   }
-  .trow .facts .opt {
+  .trow .lu:empty {
     display: none;
   }
+  .trow .lu {
+    align-self: center;
+  }
+  .lu-btn {
+    width: auto;
+  }
+  .trow .when {
+    padding-top: 2px;
+  }
   .trow .res {
-    justify-content: flex-start;
-    text-align: left;
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .trow .res .sb2 {
+    width: 100%;
+  }
+  .trow.done .act:empty {
+    display: none;
   }
   .tl-evlist .h {
     grid-template-columns: 48px minmax(0, 1fr) auto;
-    padding: 7px 12px;
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  .fyh-main {
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .fyh-time {
+    font-size: var(--fs-3xl);
+  }
+  .fyh-tt b {
+    font-size: var(--fs-lg);
+  }
+  .fya-r .fya-a {
+    display: none;
+  }
+  .fya-r {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
   }
   .mt-nm {
     font-size: var(--fs-lg);
   }
-  .sp-results {
+  .sp-results,
+  .sp-series {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
   }
-  .sp-results .rc {
-    flex: 0 0 78%;
+  .sp-results .rc,
+  .sp-series .ss {
+    flex: 0 0 80%;
     scroll-snap-align: start;
-  }
-  .sst {
-    flex-basis: 78%;
   }
 }
 

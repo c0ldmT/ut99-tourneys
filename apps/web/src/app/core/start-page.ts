@@ -1,4 +1,10 @@
-import type { RoundTag, SeriesOverview, TournamentFilter, TournamentSummary } from './types';
+import type {
+  CupBot,
+  RoundTag,
+  SeriesOverview,
+  TournamentFilter,
+  TournamentSummary,
+} from './types';
 
 /**
  * The start page "Matches" (decision 426): pure helpers for its filters, the order of what comes
@@ -109,77 +115,114 @@ export function plannedEditions(
   return series.filter((s) => s.active && s.next && !s.next.id && !beyond(s.next.at, nowMs, days));
 }
 
-/** One card of "for you". */
+/** The kind of a tournament as the rows' small kicker line (decision 427): one label each. */
+export function kindKey(
+  t: Pick<TournamentSummary, 'kind' | 'league' | 'challenge' | 'brawl' | 'game'>,
+): string {
+  if (t.brawl) return 'list.kind.brawl';
+  if (t.challenge) return 'list.kind.challenge';
+  if (t.league) return 'list.kind.league';
+  if (t.kind === 'udt') return 'list.kind.cup';
+  return t.game === 'mh' ? 'list.kind.mh' : 'list.kind.tournament';
+}
+
+/** "now", "in 12 min", "in 2 h 5 min", "in 3 days" until a time (nothing once it is past). */
+export function untilText(at: string, nowMs: number, tr: Tr): string | null {
+  const min = Math.round((Date.parse(at) - nowMs) / 60_000);
+  if (min < 0) return null;
+  if (min < 1) return tr('list.in.now');
+  if (min < 60) return tr('list.in.min', { m: min });
+  if (min < 24 * 60) {
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return m ? tr('list.in.hm', { h, m }) : tr('list.in.h', { h });
+  }
+  return tr('list.in.days', { n: Math.round(min / 1440) });
+}
+
+/** One thing for the viewer (decision 426, redone in 427): the first one is shown large. */
 export interface ForYou {
   id: string;
-  /** Colour of the card's edge: urgent, the tournaments' or the Dream Team's. */
+  kind: 'checkIn' | 'live' | 'next' | 'waiting' | 'entry';
+  /** Colour: urgent, the tournaments' or the Dream Team's. */
   tone: 'hot' | 't' | 'dt' | 'chall';
-  /** The top line: what it is about (tournament name, league, cup). */
-  what: string;
+  /** The small line on top ("Check-in is on", "Your next match"). */
+  label: string;
+  /** The time it is about (check-in end, start); null: now or unknown. */
+  at: string | null;
+  /** The main line: the tournament, or the opponent ("against Brock"). */
   title: string;
-  /** Small facts: a label and a value each (no dotted lines, guideline 9). */
-  facts: { label: string; value: string }[];
+  /** The tournament when the title is the opponent. */
+  context: string | null;
+  /** Small tags: round, best of, mode, server. */
+  tags: string[];
+  /** The Dream Team lineup, as faces. */
+  bots: CupBot[];
+  /** The tournament (for the live score and the pick dialog). */
+  tid: string;
+  matchId: string | null;
   action: string;
   link: unknown[];
-  /** The Dream Team cup's bots: opens the pick dialog instead of a link. */
+  /** A Dream Team cup's bots can still be picked: the action opens the dialog. */
   pick?: boolean;
 }
 
 /**
  * What needs the viewer, most urgent first (decision 426): check-in on now, the own match being
- * played or next, then registrations starting within two days (Dream Team cups: their bots).
+ * played or next, then registrations starting within two days by start (Dream Team cups with
+ * their bots, decision 427).
  */
-export function forYou(
-  active: readonly TournamentSummary[],
-  nowMs: number,
-  tr: Tr,
-  when: (iso: string) => string,
-): ForYou[] {
+export function forYou(active: readonly TournamentSummary[], nowMs: number, tr: Tr): ForYou[] {
   const out: ForYou[] = [];
   const tone = (t: TournamentSummary): ForYou['tone'] =>
     t.challenge ? 'chall' : t.kind === 'udt' ? 'dt' : 't';
-  const what = (t: TournamentSummary) =>
-    t.league
-      ? t.league.matchday
-        ? tr('list.ev.matchday', { n: t.league.matchday })
-        : tr(`league.kind.${t.league.kind}`)
-      : t.challenge
-        ? tr('list.kind.challenge')
-        : t.name;
+  const name = (t: TournamentSummary) => {
+    const pair = t.league ?? t.challenge;
+    return pair ? `${pair.home} – ${pair.away}` : t.name;
+  };
+  const mode = (t: TournamentSummary) =>
+    t.teamSize > 1 ? tr('team.mode', { k: t.teamSize }) : '1v1';
+  const bots = (t: TournamentSummary) => t.myBots?.bots ?? [];
   for (const t of active)
     if (t.checkIn && !t.checkIn.done)
       out.push({
         id: 'ci-' + t.id,
+        kind: 'checkIn',
         tone: 'hot',
-        what: t.name,
-        title: tr('list.fy.checkIn'),
-        facts: [
-          { label: tr('list.fy.until'), value: when(t.checkIn.until) },
-          ...(t.server ? [{ label: tr('list.fy.server'), value: t.server }] : []),
-        ],
+        label: tr('list.fy.checkIn'),
+        at: t.checkIn.until,
+        title: t.name,
+        context: null,
+        tags: t.server ? [t.server] : [],
+        bots: [],
+        tid: t.id,
+        matchId: null,
         action: 'list.fy.connect',
         link: ['/t', t.id],
       });
-  const matches = active.filter((t) => t.myMatch);
   const order = { live: 0, next: 1, waiting: 2 };
-  matches.sort((a, b) => order[a.myMatch!.state] - order[b.myMatch!.state]);
+  const matches = active
+    .filter((t) => t.myMatch)
+    .sort((a, b) => order[a.myMatch!.state] - order[b.myMatch!.state]);
   for (const t of matches) {
     const m = t.myMatch!;
-    const facts = roundParts(m.round, tr).map((r, i) => ({
-      label: tr(
-        i === 0 && m.round?.double && m.round.side !== 'GF' ? 'list.fy.side' : 'list.fy.round',
-      ),
-      value: r,
-    }));
-    if (m.bestOf > 1) facts.push({ label: tr('list.fy.format'), value: 'Bo' + m.bestOf });
-    const pair = t.league ?? t.challenge;
-    if (pair) facts.unshift({ label: tr('list.fy.vs'), value: `${pair.home} – ${pair.away}` });
+    const fixture = !!(t.league || t.challenge);
     out.push({
       id: 'm-' + t.id,
+      kind: m.state,
       tone: tone(t),
-      what: what(t),
-      title: m.opponent ? tr(`list.fy.${m.state}`, { opp: m.opponent }) : tr('list.fy.waitingOpen'),
-      facts,
+      label: tr(`list.fy.${m.state}`),
+      at: null,
+      title: fixture
+        ? name(t)
+        : m.opponent
+          ? tr('list.fy.against', { opp: m.opponent })
+          : tr('list.fy.openOpp'),
+      context: fixture ? tr(kindKey(t)) : t.name,
+      tags: [...roundParts(m.round, tr), ...(m.bestOf > 1 ? ['Bo' + m.bestOf] : [])],
+      bots: bots(t),
+      tid: t.id,
+      matchId: m.matchId,
       action: m.state === 'live' ? 'list.fy.watch' : 'list.fy.toMatch',
       link: ['/t', t.id, 'm', m.matchId],
     });
@@ -194,26 +237,23 @@ export function forYou(
       t.scheduledAt &&
       Date.parse(t.scheduledAt) <= soon
     ) {
-      const facts = [{ label: tr('list.fy.start'), value: when(t.scheduledAt) }];
-      if (t.league)
-        facts.unshift({ label: tr('list.fy.vs'), value: `${t.league.home} – ${t.league.away}` });
-      if (t.myBots?.names.length)
-        facts.push({ label: tr('list.fy.bots'), value: t.myBots.names.join(', ') });
       const pick = !!t.myBots && t.phase === 'draft';
       out.push({
         id: 'r-' + t.id,
+        kind: 'entry',
         tone: tone(t),
-        what: what(t),
-        title: t.league
-          ? tr('list.fy.league')
-          : t.challenge
-            ? tr('list.fy.challenge')
-            : tr('list.fy.entered', { name: t.name }),
-        facts,
+        label: tr(kindKey(t)),
+        at: t.scheduledAt,
+        title: name(t),
+        context: null,
+        tags: [mode(t), ...(t.league || t.challenge ? [] : [tr('format.' + t.format)])],
+        bots: bots(t),
+        tid: t.id,
+        matchId: null,
         action: pick
           ? t.myBots!.picked
-            ? 'udt.pick.change'
-            : 'udt.pick.open'
+            ? 'list.fy.change'
+            : 'list.fy.pick'
           : t.league
             ? 'list.fy.lineup'
             : 'list.fy.details',

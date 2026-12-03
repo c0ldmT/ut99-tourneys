@@ -2385,8 +2385,20 @@ export interface UdtEvent {
   } | null;
 }
 
+/** A bot of a cup lineup as a face (decision 427). */
+export interface CupBot {
+  id: string;
+  name: string;
+  skill: number;
+  rarity: string;
+  level: number | null;
+  tired: boolean;
+}
+
 /** The bots a manager's team plays a cup with (decision 383): picked ones first, tired ones. */
 export interface MyBots {
+  /** The bots as faces (decision 427; missing from older servers). */
+  bots?: CupBot[];
   names: string[];
   ids: string[];
   picked: boolean;

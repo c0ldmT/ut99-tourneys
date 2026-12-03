@@ -15,6 +15,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { BotFaces } from '../components/bot-faces';
 import { MatchTile } from '../components/match-tile';
 import { UdtPickDialog } from '../components/udt-pick-dialog';
 import { brawlColor } from '../core/brawl';
@@ -22,18 +23,19 @@ import { challengeLabel } from '../core/live-items';
 import { Api } from '../core/api';
 import { Loading } from '../core/loading';
 import { Auth } from '../core/auth';
-import { UdtMark } from '../core/brand';
 import { I18n, TPipe } from '../core/i18n';
 import { Guide } from '../components/guide';
-import { scheduleText } from '../core/series-text';
+import { scheduleText, weekdayNames } from '../core/series-text';
 import {
   beyond,
   byStart,
   forYou,
   inWorld,
+  kindKey,
   kindOfWorld,
   plannedEditions,
   readFilter,
+  untilText,
   worldOf,
   type ForYou,
   type World,
@@ -83,6 +85,8 @@ const STORE = 'tourney.listFilter';
 const RUNNING = ['running', 'paused'];
 /** Result cards on the overview. */
 const RESULTS = 4;
+/** "For you": the agenda beside the first thing (decision 427). */
+const AGENDA = 4;
 
 /**
  * The start page "Matches" (decisions 170, 426). Overview: for you, what is on now (a tile per
@@ -100,9 +104,9 @@ const RESULTS = 4;
     EmptyState,
     RouterLink,
     TPipe,
-    UdtMark,
     FormsModule,
     NgTemplateOutlet,
+    BotFaces,
     MatchTile,
     UdtPickDialog,
   ],
@@ -185,21 +189,9 @@ const RESULTS = 4;
       >
     </div>
 
-    <ng-template #badges let-t>
-      @if (t.brawl) {
-        <span class="badge brawl"
-          ><span aria-hidden="true">⚡</span>{{ 'list.kind.brawl' | t }}</span
-        >
-      } @else if (t.challenge) {
-        <span class="badge chall">{{ 'list.kind.challenge' | t }}</span>
-      } @else if (t.league) {
-        <span class="badge udt"><na-udt-mark [size]="14" />{{ 'list.kind.league' | t }}</span>
-      } @else if (t.kind === 'udt') {
-        <span class="badge udt"><na-udt-mark [size]="14" />{{ 'list.kind.cup' | t }}</span>
-      }
-      @if (t.game === 'mh') {
-        <span class="badge mh">{{ 'list.mode.mh' | t }}</span>
-      }
+    <!-- The small kicker over a name: what it is, in its world's colour (decision 427). -->
+    <ng-template #kind let-t>
+      <span class="rk" [class]="'rk ' + kindClass(t)">{{ kindKey(t) | t }}</span>
     </ng-template>
 
     <ng-template #facts let-list>
@@ -219,7 +211,7 @@ const RESULTS = 4;
     </ng-template>
 
     <ng-template #trophy>
-      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+      <svg class="trophy" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
         <path
           d="M7 4h10v5a5 5 0 0 1-10 0zM5 5H3v2a4 4 0 0 0 4 4M19 5h2v2a4 4 0 0 1-4 4M12 14v4M8 21h8"
           fill="none"
@@ -230,14 +222,28 @@ const RESULTS = 4;
       </svg>
     </ng-template>
 
-    <!-- The viewer's part of a result: the place, or the own league game's outcome. -->
-    <ng-template #me let-t>
-      @if (meText(t); as m) {
-        <span class="mep"
-          ><span class="lg-chip me">{{ 'league.you' | t }}</span
-          >{{ m }}</span
-        >
-      }
+    <!-- The final as two lines, the winner first (results and archive, decision 427). -->
+    <ng-template #board let-lines>
+      <span class="sb2">
+        @for (l of lines; track $index) {
+          <span class="sb2-l" [class.win]="l.win">
+            <span class="sb2-i">
+              @if (l.win) {
+                <ng-container *ngTemplateOutlet="trophy" />
+              }
+            </span>
+            <span class="sb2-n"
+              >{{ l.name }}
+              @if (l.me) {
+                <span class="lg-chip me">{{ 'league.you' | t }}</span>
+              }
+            </span>
+            @if (l.score !== null) {
+              <b class="sb2-s">{{ l.score }}</b>
+            }
+          </span>
+        }
+      </span>
     </ng-template>
 
     <ng-template #result let-t>
@@ -252,23 +258,23 @@ const RESULTS = 4;
           >{{ time(at(t)) }}<small>{{ shortDate(at(t)) }}</small></span
         >
         <span class="ttl"
-          ><a class="nm" [routerLink]="['/t', t.id]">{{ rowName(t) }}</a
-          ><ng-container *ngTemplateOutlet="badges; context: { $implicit: t }"
-        /></span>
+          ><ng-container *ngTemplateOutlet="kind; context: { $implicit: t }" /><a
+            class="nm"
+            [routerLink]="['/t', t.id]"
+            >{{ rowName(t) }}</a
+          ></span
+        >
         <span class="res">
           @if (t.phase === 'aborted') {
-            <span class="badge aborted">{{ 'phase.aborted' | t }}</span>
-          } @else {
-            @if (t.champion && !t.league && !t.challenge) {
-              <span class="champ"><ng-container *ngTemplateOutlet="trophy" />{{ t.champion }}</span>
-            }
-            @if (finalText(t); as f) {
-              <span class="fin"
-                >{{ f.label }} <b>{{ f.score }}</b></span
-              >
-            }
+            <span class="muted small">{{ 'phase.aborted' | t }}</span>
+          } @else if (lines(t); as ls) {
+            <ng-container *ngTemplateOutlet="board; context: { $implicit: ls }" />
           }
-          <ng-container *ngTemplateOutlet="me; context: { $implicit: t }" />
+        </span>
+        <span class="act">
+          @if (meText(t); as m) {
+            <span class="pill me">{{ m }}</span>
+          }
         </span>
       </div>
     </ng-template>
@@ -291,26 +297,35 @@ const RESULTS = 4;
             }
           </span>
           <span class="ttl"
+            ><span
+              class="rk"
+              [class.ch]="e.type === 'challenge'"
+              [class.dt]="e.type !== 'challenge'"
+              >{{ (e.type === 'challenge' ? 'list.kind.challenge' : 'list.kind.league') | t }}</span
             ><span class="nm">{{
               (e.type === 'challenge' ? 'list.ev.chTitle' : 'list.ev.title') | t
-            }}</span>
-            @if (e.type === 'challenge') {
-              <span class="badge chall">{{ 'list.kind.challenge' | t }}</span>
-            } @else {
-              <span class="badge udt"><na-udt-mark [size]="14" />{{ 'list.kind.league' | t }}</span>
-            }
-          </span>
-          <ng-container *ngTemplateOutlet="facts; context: { $implicit: eveningFacts(e) }" />
+            }}</span></span
+          >
+          @if (done && lines(evGame(e)); as ls) {
+            <!-- Over: the viewer's game (else the main fight) as the final's two lines. -->
+            <span class="res"
+              ><ng-container *ngTemplateOutlet="board; context: { $implicit: ls }"
+            /></span>
+          } @else {
+            <ng-container *ngTemplateOutlet="facts; context: { $implicit: eveningFacts(e) }" />
+            <span class="lu"></span>
+          }
           <span class="act"
-            >{{ 'list.ev.games' | t: { n: e.games.length } }}
-            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="m6 9 6 6 6-6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              /></svg
+            ><span class="pill ghost"
+              >{{ 'list.ev.games' | t: { n: e.games.length } }}
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="m6 9 6 6 6-6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                /></svg></span
           ></span>
         </button>
         <div class="tl-evlist" [id]="e.id + '-list'" [attr.inert]="isOpen(e.id) ? null : ''">
@@ -320,11 +335,9 @@ const RESULTS = 4;
                 <span class="d">{{ time(at(g)) }}</span>
                 <span class="tl-evvs">{{ vs(g).home }} – {{ vs(g).away }}</span>
                 @if (g.phase === 'aborted') {
-                  <span class="badge aborted">{{ 'phase.aborted' | t }}</span>
-                } @else if (finalText(g); as f) {
-                  <span class="fin"
-                    ><b>{{ f.score }}</b></span
-                  >
+                  <span class="muted">{{ 'phase.aborted' | t }}</span>
+                } @else if (g.final?.score; as sc) {
+                  <b class="mono">{{ sc[0] }} : {{ sc[1] }}</b>
                 } @else if (vs(g).note; as n) {
                   <span class="muted">{{ n }}</span>
                 }
@@ -343,52 +356,109 @@ const RESULTS = 4;
     </ng-template>
 
     @if (tab() === 'now') {
-      @if (fyItems().length) {
+      @if (fyHero(); as h) {
         <section class="sp-sec" aria-labelledby="sp-fy">
           <div class="sp-h">
             <h2 id="sp-fy">{{ 'list.fy.title' | t }}</h2>
           </div>
-          <div class="fy-cards">
-            @for (i of fyShown(); track i.id; let first = $first) {
-              <article class="fy-card" [class.urgent]="i.tone === 'hot'" [style.--ac]="tone(i)">
-                <span class="fy-what">{{ i.what }}</span>
-                <b class="fy-t">{{ i.title }}</b>
-                @if (i.facts.length) {
-                  <dl class="fy-facts">
-                    @for (f of i.facts; track f.label) {
-                      <div>
-                        <dt>{{ f.label }}</dt>
-                        <dd>{{ f.value }}</dd>
-                      </div>
-                    }
-                  </dl>
+          <div class="fy2" [class.solo]="!fyRest().length">
+            <article class="card fyh" [class]="'card fyh t-' + h.tone">
+              <span class="fyh-top">
+                <span class="fyh-l">{{ h.label }}</span>
+                @if (h.kind === 'live') {
+                  <span class="badge running">{{ 'list.liveNow' | t }}</span>
+                } @else if (h.at && until(h.at); as u) {
+                  <span class="fyh-in">{{ u }}</span>
                 }
-                <div class="fy-row">
-                  @if (i.pick) {
-                    <button
-                      type="button"
-                      [class.primary]="first"
-                      [class.udt]="first"
-                      (click)="pickFor(i)"
-                    >
-                      {{ i.action | t }}
-                    </button>
-                  } @else {
-                    <a class="btn" [class.primary]="first" [routerLink]="i.link">{{
-                      i.action | t
-                    }}</a>
+              </span>
+              <span class="fyh-main">
+                @if (h.at) {
+                  <span class="fyh-time">
+                    @if (h.kind === 'checkIn') {
+                      <small>{{ 'list.fy.until' | t }}</small>
+                    }
+                    {{ time(h.at) }}
+                  </span>
+                }
+                <span class="fyh-tt">
+                  <b>{{ h.title }}</b>
+                  @if (h.context) {
+                    <span>{{ h.context }}</span>
                   }
-                </div>
-              </article>
+                </span>
+              </span>
+              @if (heroScore(); as sc) {
+                <span class="fyh-score"
+                  ><span class="a">{{ sc.a }}</span
+                  ><b class="sa">{{ sc.x }}</b
+                  ><i>:</i><b class="sb">{{ sc.y }}</b
+                  ><span class="b">{{ sc.b }}</span></span
+                >
+              }
+              @if (h.kind === 'checkIn') {
+                <span class="fyh-hint">{{ 'list.fy.ciHint' | t }}</span>
+              }
+              @if (h.tags.length) {
+                <span class="fyh-tags">
+                  @for (g of h.tags; track $index) {
+                    <span class="tag">{{ g }}</span>
+                  }
+                </span>
+              }
+              @if (h.bots.length) {
+                <span class="fyh-bots">
+                  <span class="kpi">{{ 'list.fy.yourBots' | t }}</span>
+                  <na-bot-faces [bots]="h.bots" />
+                </span>
+              }
+              <span class="fyh-act">
+                @if (h.pick) {
+                  <button type="button" class="primary" (click)="pickFor(h)">
+                    {{ h.action | t }}
+                  </button>
+                  <a class="small" [routerLink]="['/t', h.tid]">{{ 'list.fy.details' | t }} →</a>
+                } @else {
+                  <a class="btn primary" [routerLink]="h.link">{{ h.action | t }}</a>
+                }
+              </span>
+            </article>
+            @if (fyRest().length) {
+              <div class="card fya">
+                <span class="kpi fya-h">{{ 'list.fy.then' | t }}</span>
+                @for (i of fyRest(); track i.id) {
+                  <div class="fya-r">
+                    @if (i.kind === 'live') {
+                      <span class="when"><span class="badge running">Live</span></span>
+                    } @else {
+                      <span class="when">{{ i.at ? time(i.at) : '–' }}</span>
+                    }
+                    <span class="fya-tt"
+                      ><span class="rk" [class]="'rk ' + i.tone">{{ i.label }}</span
+                      ><a [routerLink]="i.link">{{ i.title }}</a></span
+                    >
+                    @if (i.bots.length) {
+                      <na-bot-faces [bots]="i.bots" variant="stack" [max]="3" />
+                    }
+                    @if (i.pick) {
+                      <button
+                        type="button"
+                        class="fya-a"
+                        [title]="i.action | t"
+                        (click)="pickFor(i)"
+                      >
+                        {{ i.action | t }}
+                      </button>
+                    }
+                  </div>
+                }
+                @if (fyMore() > 0) {
+                  <button type="button" class="link fya-more" (click)="set({ mine: true })">
+                    {{ 'list.fy.all' | t: { n: fyItems().length } }} →
+                  </button>
+                }
+              </div>
             }
           </div>
-          @if (fyItems().length > fyMax) {
-            <button type="button" class="link fy-more" (click)="fyAll.set(!fyAll())">
-              {{
-                fyAll() ? ('udt.fd.less' | t) : ('udt.fd.more' | t: { n: fyItems().length - fyMax })
-              }}
-            </button>
-          }
         </section>
       }
 
@@ -416,12 +486,8 @@ const RESULTS = 4;
                         >{{ (e.type === 'challenge' ? 'list.ev.chTitle' : 'list.ev.title') | t }}</a
                       >
                       <span class="badge running">{{ 'list.liveNow' | t }}</span>
-                      @if (e.type === 'challenge') {
-                        <span class="badge chall">{{ e.label }}</span>
-                      } @else {
-                        <span class="badge udt">{{ e.label }}</span>
-                      }
                     </div>
+                    <span class="ev-sub">{{ e.label }}</span>
                     @for (g of e.games; track g.id) {
                       <a
                         class="ev-row"
@@ -510,16 +576,17 @@ const RESULTS = 4;
                 <div class="trow plan" [class.udt]="s.kind === 'udt'">
                   <span class="when">{{ time(s.next!.at) }}</span>
                   <span class="ttl"
-                    ><span class="nm">{{ s.next!.name }}</span
                     ><ng-container
                       *ngTemplateOutlet="
-                        badges;
+                        kind;
                         context: { $implicit: { kind: s.kind, game: s.game } }
                       "
-                  /></span>
+                    /><span class="nm">{{ s.next!.name }}</span></span
+                  >
                   <ng-container *ngTemplateOutlet="facts; context: { $implicit: planFacts(s) }" />
+                  <span class="lu"></span>
                   <span class="act"
-                    ><span class="lg-chip">{{ 'list.planned' | t }}</span></span
+                    ><span class="pill dashed">{{ 'list.planned' | t }}</span></span
                   >
                 </div>
               } @else if (r.t; as t) {
@@ -531,60 +598,68 @@ const RESULTS = 4;
                 >
                   <span class="when">{{ t.scheduledAt ? time(t.scheduledAt) : '–' }}</span>
                   <span class="ttl"
-                    ><a class="nm" [routerLink]="link(t)">{{ rowName(t) }}</a
-                    ><ng-container *ngTemplateOutlet="badges; context: { $implicit: t }"
-                  /></span>
+                    ><ng-container *ngTemplateOutlet="kind; context: { $implicit: t }" /><a
+                      class="nm"
+                      [routerLink]="link(t)"
+                      >{{ rowName(t) }}</a
+                    ></span
+                  >
                   <ng-container *ngTemplateOutlet="facts; context: { $implicit: rowFacts(t) }" />
+                  <span class="lu">
+                    @if (t.myBots; as mb) {
+                      <!-- The team's bots for the cup (383), picked right here (decision 427). -->
+                      @if (t.phase === 'draft') {
+                        <button
+                          type="button"
+                          class="lu-btn"
+                          [title]="(mb.picked ? 'list.fy.change' : 'list.fy.pick') | t"
+                          (click)="pick(t, mb)"
+                        >
+                          <na-bot-faces [bots]="mb.bots ?? []" variant="stack" [max]="3" />
+                          <span class="lu-t">
+                            <span class="lu-s">{{
+                              (mb.picked ? 'udt.pick.picked' : 'udt.pick.lineup') | t
+                            }}</span>
+                            <span class="lu-a">{{
+                              (mb.picked ? 'list.fy.change' : 'list.fy.pick') | t
+                            }}</span>
+                          </span>
+                        </button>
+                      } @else {
+                        <span class="lu-btn static">
+                          <na-bot-faces [bots]="mb.bots ?? []" variant="stack" [max]="3" />
+                        </span>
+                      }
+                    }
+                  </span>
                   <span class="act">
                     @switch (action(t)) {
                       @case ('register') {
-                        <button type="button" [disabled]="busy()" (click)="register(t)">
+                        <button
+                          type="button"
+                          class="pill btn-p"
+                          [disabled]="busy()"
+                          (click)="register(t)"
+                        >
                           {{ 'list.register' | t }}
                         </button>
                       }
                       @case ('in') {
-                        <span class="lg-chip ok">✓ {{ inText(t) }}</span>
-                      }
-                      @case ('checkIn') {
-                        <span class="lg-chip ci">{{ 'list.stateCheckIn' | t }}</span>
+                        <span class="pill ok" [title]="standingText(t)">✓ {{ inText(t) }}</span>
                       }
                       @case ('wait') {
-                        <span class="lg-chip">{{ 'list.waitlist' | t }}</span>
+                        <span class="pill warn" [title]="standingText(t)">{{
+                          'list.act.wait' | t: { n: (t.myBots?.standing?.rank ?? 0) - t.size }
+                        }}</span>
+                      }
+                      @case ('checkIn') {
+                        <span class="pill warn">{{ 'list.stateCheckIn' | t }}</span>
                       }
                       @case ('closed') {
-                        <span class="lg-chip">{{ closedText(t) }}</span>
+                        <span class="pill">{{ closedText(t) }}</span>
                       }
                     }
                   </span>
-                  @if (t.myBots; as mb) {
-                    <!-- The team's bots for the cup (383, 393), picked here (decision 426). -->
-                    <span class="tbots">
-                      <span class="lbl">{{ 'udt.pick.plays' | t }}</span>
-                      @for (n of mb.names; track $index) {
-                        <span class="bchip" [class.tired]="mb.tired.includes(n)">{{ n }}</span>
-                      }
-                      <span class="src">{{
-                        (mb.picked ? 'udt.pick.picked' : 'udt.pick.lineup') | t
-                      }}</span>
-                      @if (mb.tired.length) {
-                        <span class="sta-tired">{{
-                          'udt.pick.tired' | t: { n: mb.tired.length }
-                        }}</span>
-                      }
-                      @if (mb.standing; as f) {
-                        <span class="dchip" [class.in]="f.inNow">{{
-                          f.inNow
-                            ? ('udt.draw.in' | t: { n: f.rank, size: f.size })
-                            : ('udt.draw.wait' | t: { n: f.rank - f.size })
-                        }}</span>
-                      }
-                      @if (t.phase === 'draft') {
-                        <button type="button" class="pick" (click)="pick(t, mb)">
-                          {{ (mb.picked ? 'udt.pick.change' : 'udt.pick.open') | t }}
-                        </button>
-                      }
-                    </span>
-                  }
                 </div>
               }
             }
@@ -606,64 +681,65 @@ const RESULTS = 4;
           <div class="sp-results">
             @for (r of resultRows(); track r.id) {
               @if (r.ev; as e) {
-                <a
-                  class="card rc udt"
-                  [routerLink]="
-                    e.type === 'challenge'
-                      ? '/udt/challenges/evenings'
-                      : ['/t', (mineOf(e) ?? e.games[0]).id]
-                  "
-                >
-                  <span class="rc-top"
-                    ><span class="d">{{ dayTime(e.at) }}</span>
-                    @if (e.type === 'challenge') {
-                      <span class="badge chall">{{ 'list.kind.challenge' | t }}</span>
-                    } @else {
-                      <span class="badge udt"
-                        ><na-udt-mark [size]="14" />{{ 'list.kind.league' | t }}</span
-                      >
-                    }
-                  </span>
-                  <span class="rc-nm"
-                    >{{ (e.type === 'challenge' ? 'list.ev.chTitle' : 'list.ev.title') | t }}
-                    {{ e.label }}</span
+                @if (evGame(e); as m) {
+                  <a
+                    class="card rc"
+                    [class.dt]="e.type !== 'challenge'"
+                    [class.ch]="e.type === 'challenge'"
+                    [routerLink]="['/t', m.id]"
                   >
-                  <span class="muted small">{{ 'list.ev.games' | t: { n: e.games.length } }}</span>
-                  @if (mineOf(e); as m) {
-                    @if (finalText(m); as f) {
-                      <span class="fin"
-                        >{{ 'list.yourGame' | t }}: {{ vs(m).home }} <b>{{ f.score }}</b>
-                        {{ vs(m).away }}</span
-                      >
+                    <span class="rc-top"
+                      ><span
+                        class="rk"
+                        [class.ch]="e.type === 'challenge'"
+                        [class.dt]="e.type !== 'challenge'"
+                        >{{
+                          (e.type === 'challenge' ? 'list.kind.challenge' : 'list.kind.league') | t
+                        }}</span
+                      ><span class="rc-d">{{ dayTime(e.at) }}</span></span
+                    >
+                    <span class="rc-nm"
+                      >{{ (e.type === 'challenge' ? 'list.ev.chTitle' : 'list.ev.title') | t }}
+                      @if (e.type === 'league') {
+                        {{ e.label }}
+                      }
+                    </span>
+                    @if (lines(m); as ls) {
+                      <ng-container *ngTemplateOutlet="board; context: { $implicit: ls }" />
                     }
-                    <ng-container *ngTemplateOutlet="me; context: { $implicit: m }" />
-                  }
-                </a>
+                    <span class="rc-ft">
+                      <span>{{ 'list.ev.games' | t: { n: e.games.length } }}</span>
+                      @if (meText(m); as me) {
+                        <span class="pill me">{{ me }}</span>
+                      }
+                    </span>
+                  </a>
+                }
               } @else if (r.t; as t) {
                 <a
                   class="card rc"
-                  [class.udt]="t.kind === 'udt'"
-                  [class.aborted]="t.phase === 'aborted'"
-                  [routerLink]="['/t', t.id]"
+                  [class.dt]="t.kind === 'udt' && !t.challenge"
+                  [class.ch]="!!t.challenge"
+                  [routerLink]="t.final ? ['/t', t.id, 'm', t.final.matchId] : ['/t', t.id]"
                 >
                   <span class="rc-top"
-                    ><span class="d">{{ dayTime(at(t)) }}</span
-                    ><ng-container *ngTemplateOutlet="badges; context: { $implicit: t }"
-                  /></span>
+                    ><ng-container *ngTemplateOutlet="kind; context: { $implicit: t }" /><span
+                      class="rc-d"
+                      >{{ dayTime(at(t)) }}</span
+                    ></span
+                  >
                   <span class="rc-nm">{{ rowName(t) }}</span>
                   @if (t.phase === 'aborted') {
-                    <span class="badge aborted">{{ 'phase.aborted' | t }}</span>
-                  } @else if (t.champion) {
-                    <span class="champ"
-                      ><ng-container *ngTemplateOutlet="trophy" />{{ t.champion }}</span
-                    >
+                    <span class="muted small">{{ 'phase.aborted' | t }}</span>
+                  } @else if (lines(t); as ls) {
+                    <ng-container *ngTemplateOutlet="board; context: { $implicit: ls }" />
                   }
-                  @if (finalText(t); as f) {
-                    <span class="fin"
-                      >{{ f.label }} <b>{{ f.score }}</b> {{ f.vs }}</span
-                    >
-                  }
-                  <ng-container *ngTemplateOutlet="me; context: { $implicit: t }" />
+                  <span class="rc-ft">
+                    <span>{{ (t.league || t.challenge ? 'list.score' : 'list.final') | t }}</span>
+                    @if (meText(t); as me) {
+                      <span class="pill me">{{ me }}</span>
+                    }
+                  </span>
                 </a>
               }
             }
@@ -683,24 +759,54 @@ const RESULTS = 4;
             @for (s of seriesShown(); track s.id) {
               <button
                 type="button"
-                class="sst"
-                [class.udt]="s.kind === 'udt'"
-                [title]="'list.seriesAll' | t: { n: s.finished + s.aborted }"
+                class="card ss"
+                [class.dt]="s.kind === 'udt'"
+                [attr.aria-label]="s.name"
                 (click)="openSeries(s)"
               >
-                <b>{{ s.name }}</b>
-                <span class="l"
-                  ><em>{{ 'list.seriesWhen' | t }}</em
-                  >{{ schedule(s) }}</span
-                >
-                <span class="l"
-                  ><em>{{ 'list.seriesNext' | t }}</em
-                  >{{ s.next ? dayTime(s.next.at) : '–' }}</span
-                >
-                <span class="l"
-                  ><em>{{ 'list.seriesLast' | t }}</em
-                  >{{ s.recent[0]?.champion ?? '–' }}</span
-                >
+                <span class="ss-top"
+                  ><b class="ss-nm">{{ s.name }}</b
+                  ><ng-container
+                    *ngTemplateOutlet="
+                      kind;
+                      context: { $implicit: { kind: s.kind, game: s.game } }
+                    "
+                /></span>
+                <span class="ss-week" [title]="schedule(s)">
+                  @for (d of weekdays(); track $index) {
+                    <i [class.on]="s.days.includes($index + 1) || !!s.every">{{ d }}</i>
+                  }
+                </span>
+                <span class="ss-times">
+                  @if (s.everyWeeks > 1) {
+                    <span class="tag">{{ 'list.ss.weeks' | t: { n: s.everyWeeks } }}</span>
+                  }
+                  @for (x of s.times; track x) {
+                    <span class="tag mono">{{ x }}</span>
+                  }
+                  @if (s.every; as e) {
+                    <span class="tag">{{ 'list.ss.hours' | t: { n: e.hours } }}</span>
+                  }
+                </span>
+                <span class="ss-next">
+                  <span class="kpi">{{ 'list.seriesNext' | t }}</span>
+                  @if (s.next; as n) {
+                    <b>{{ dayTime(n.at) }}</b>
+                    @if (until(n.at); as u) {
+                      <span class="muted small">{{ u }}</span>
+                    }
+                  } @else {
+                    <b class="muted">–</b>
+                  }
+                </span>
+                <span class="ss-ft">
+                  @if (s.recent[0]?.champion; as c) {
+                    <span class="ss-champ"><ng-container *ngTemplateOutlet="trophy" />{{ c }}</span>
+                  } @else {
+                    <span class="muted">{{ 'list.ss.noWinner' | t }}</span>
+                  }
+                  <span class="ss-n">{{ 'list.ss.played' | t: { n: s.finished } }} →</span>
+                </span>
               </button>
             }
           </div>
@@ -931,16 +1037,23 @@ export class TournamentListPage {
       (this.active() ?? []).filter((t) => inWorld(t, this.serverFilter().kind)),
       this.nowMs(),
       (k, p) => this.i18n.t(k, p),
-      (iso) => this.i18n.when(iso, 'relative'),
     ),
   );
+  /** The most urgent thing, shown large; then up to four as an agenda (decision 427). */
+  protected readonly fyHero = computed(() => this.fyItems()[0] ?? null);
+  protected readonly fyRest = computed(() => this.fyItems().slice(1, 1 + AGENDA));
+  protected readonly fyMore = computed(() => this.fyItems().length - 1 - AGENDA);
 
-  /** Cards shown before "n more" (as on the hub). */
-  protected readonly fyMax = 3;
-  protected readonly fyAll = signal(false);
-  protected readonly fyShown = computed(() =>
-    this.fyAll() ? this.fyItems() : this.fyItems().slice(0, this.fyMax),
-  );
+  /** The live score of the hero's match: names and frags of the game being played. */
+  protected readonly heroScore = computed(() => {
+    const h = this.fyHero();
+    if (h?.kind !== 'live') return null;
+    const t = this.activeById().get(h.tid);
+    const n = [t?.now, ...(t?.alsoNow ?? [])].find((x) => x?.matchId === h.matchId);
+    if (!n) return null;
+    const sc = (i: 0 | 1) => n.live?.scores?.[n.entrants[i]] ?? '–';
+    return { a: n.names[0], b: n.names[1], x: sc(0), y: sc(1) };
+  });
 
   /** Running tournaments. */
   protected readonly live = computed(() =>
@@ -1164,7 +1277,7 @@ export class TournamentListPage {
 
   /** "For you": a cup's bots open the pick dialog. */
   protected pickFor(i: ForYou): void {
-    const t = this.activeById().get(String(i.link[1]));
+    const t = this.activeById().get(i.tid);
     if (t?.myBots) this.pick(t, t.myBots);
   }
 
@@ -1204,15 +1317,27 @@ export class TournamentListPage {
     return brawlColor(slot);
   }
 
-  protected tone(i: ForYou): string {
-    return i.tone === 'hot'
-      ? 'var(--hot)'
-      : i.tone === 'dt'
-        ? 'var(--udt)'
-        : i.tone === 'chall'
-          ? 'var(--chall)'
-          : 'var(--accent)';
+  /** The rows' small kicker: what it is (decision 427). */
+  protected kindKey(
+    t: Pick<TournamentSummary, 'kind' | 'league' | 'challenge' | 'brawl' | 'game'>,
+  ) {
+    return kindKey(t);
   }
+
+  protected kindClass(t: Pick<TournamentSummary, 'kind' | 'challenge' | 'brawl' | 'game'>): string {
+    if (t.brawl) return 'br';
+    if (t.challenge) return 'ch';
+    if (t.kind === 'udt') return 'dt';
+    return t.game === 'mh' ? 'mh' : 't';
+  }
+
+  /** "in 2 h 5 min" until a time (nothing once past). */
+  protected until(at: string): string | null {
+    return untilText(at, this.nowMs(), (k, p) => this.i18n.t(k, p));
+  }
+
+  /** Monday first, short ("Mo"). */
+  protected readonly weekdays = computed(() => weekdayNames(this.i18n));
 
   /** Where a row leads: the tournament, a planned Neuro Brawl to its event page. */
   protected link(t: TournamentSummary): unknown[] {
@@ -1320,27 +1445,30 @@ export class TournamentListPage {
   /** A planned series edition: the series, mode and places. */
   protected planFacts(s: SeriesOverview): Fact[] {
     const tr = (k: string) => this.i18n.t(k);
+    // The name says the series already; the places stay in their column (the format is open).
     return [
-      { label: tr('list.f.series'), value: s.name },
       { label: tr('list.f.mode'), value: this.modeText(s.game, s.teamSize) },
+      { label: '', value: '', opt: true },
+      { label: tr('list.f.places'), value: String(s.size) },
     ];
   }
 
   /** An evening row: its matchdays (or main fight) and the viewer's game. */
   protected eveningFacts(e: Evening): Fact[] {
-    const out: Fact[] = [
-      {
-        label: this.i18n.t(e.type === 'league' ? 'list.f.round' : 'list.f.main'),
-        value: e.label,
-      },
-    ];
     const m = this.mineOf(e);
+    // A challenge evening: the own game, else the main fight - one fact, the wide column.
+    const out: Fact[] =
+      e.type === 'league'
+        ? [{ label: this.i18n.t('list.f.round'), value: e.label }]
+        : m
+          ? []
+          : [{ label: this.i18n.t('list.f.main'), value: e.label }];
     if (m) {
       const v = this.vs(m);
-      const f = this.finalText(m);
+      const sc = m.final?.score;
       out.push({
         label: this.i18n.t('list.yourGame'),
-        value: f ? `${v.home} ${f.score} ${v.away}` : `${v.home} – ${v.away}`,
+        value: sc ? `${v.home} ${sc[0]} : ${sc[1]} ${v.away}` : `${v.home} – ${v.away}`,
       });
     }
     return out;
@@ -1352,50 +1480,62 @@ export class TournamentListPage {
     return game === 'mh' ? `${tr('list.mode.mh')} ${mode}` : mode;
   }
 
-  /** What the row offers: register, registered, check-in, waiting list, closed. */
+  /** What the row offers: register, registered, waiting list, check-in, closed. */
   protected action(t: TournamentSummary): 'register' | 'in' | 'checkIn' | 'wait' | 'closed' | '' {
     if (t.phase === 'checkIn') return 'checkIn';
     if (t.brawl) return t.brawl.mine ? 'in' : t.brawl.planned ? '' : 'closed';
-    if (t.registeredMe) return 'in';
+    // Dream Team cups with more teams than places draw (decision 393): out of the draw now.
+    if (t.registeredMe) return t.myBots?.standing && !t.myBots.standing.inNow ? 'wait' : 'in';
     if (t.league || t.challenge) return '';
-    if (t.phase === 'draft' && t.registrationOpen) {
-      const n = t.teamSize > 1 ? t.teams : t.registered;
-      // Dream Team cups take more teams than places and draw (decision 393).
-      return n >= t.size && t.kind === 'udt' ? 'wait' : 'register';
-    }
+    // A full Dream Team cup still takes entries (it draws); a full tournament does not.
+    if (t.phase === 'draft' && t.registrationOpen) return 'register';
     return 'closed';
   }
 
+  /** The draw standing as a tooltip (decision 393). */
+  protected standingText(t: TournamentSummary): string {
+    const f = t.myBots?.standing;
+    if (!f) return '';
+    return f.inNow
+      ? this.i18n.t('udt.draw.in', { n: f.rank, size: f.size })
+      : this.i18n.t('udt.draw.wait', { n: f.rank - f.size });
+  }
+
+  /** An evening's game for its result card: the viewer's, else the main fight, else the first. */
+  protected evGame(e: Evening): TournamentSummary {
+    return this.mineOf(e) ?? e.games.find((g) => g.challenge?.main) ?? e.games[0]!;
+  }
+
+  /**
+   * A final as two lines, the winner first with the trophy (decision 427): names, scores (when
+   * played) and the viewer's side.
+   */
+  protected lines(
+    t: TournamentSummary,
+  ): { name: string; score: number | null; win: boolean; me: boolean }[] | null {
+    const f = t.final;
+    if (!f) return t.champion ? [{ name: t.champion, score: null, win: true, me: false }] : null;
+    const sc = f.score;
+    let win = t.champion === f.names[1] ? 1 : 0;
+    if (!t.champion && sc) win = sc[1] > sc[0] ? 1 : 0;
+    const draw = !!sc && sc[0] === sc[1] && !t.champion;
+    const line = (i: 0 | 1) => ({
+      name: f.names[i],
+      score: sc ? sc[i] : null,
+      win: !draw && i === win,
+      me: f.mine === i,
+    });
+    return win === 1 ? [line(1), line(0)] : [line(0), line(1)];
+  }
+
   protected inText(t: TournamentSummary): string {
-    return this.i18n.t(t.brawl ? 'list.brawlIn' : t.kind === 'udt' ? 'list.youEntered' : 'list.in');
+    return this.i18n.t(t.kind === 'udt' && !t.brawl ? 'list.act.teamIn' : 'list.in');
   }
 
   protected closedText(t: TournamentSummary): string {
     return this.i18n.t(
       t.phase === 'seeded' ? 'phase.seeded' : t.brawl ? 'list.brawlSet' : 'list.closed',
     );
-  }
-
-  /** The final of a result: "Final 3 : 1 against Tim" (fixtures: the score). */
-  protected finalText(t: TournamentSummary): { label: string; score: string; vs: string } | null {
-    const f = t.final;
-    if (!f?.score) return null;
-    const fixture = !!(t.league || t.challenge);
-    const win = t.champion
-      ? f.names[0] === t.champion
-        ? 0
-        : f.names[1] === t.champion
-          ? 1
-          : 0
-      : 0;
-    const lose = 1 - win;
-    // The winner's score first ("3 : 1 against the loser"); fixtures as played (home first).
-    const [a, b] = fixture ? f.score : [f.score[win]!, f.score[lose]!];
-    return {
-      label: this.i18n.t(fixture ? 'list.score' : 'list.final'),
-      score: `${a} : ${b}`,
-      vs: fixture ? '' : this.i18n.t('list.against', { name: f.names[lose]! }),
-    };
   }
 
   /** The viewer's part of a result: the place, or the own game won or lost. */
@@ -1412,8 +1552,8 @@ export class TournamentListPage {
     }
     if (!t.myPlace) return null;
     return t.myPlace === 1
-      ? this.i18n.t(t.kind === 'udt' ? 'list.me.teamWon' : 'list.me.won1')
-      : this.i18n.t(t.kind === 'udt' ? 'list.me.teamPlace' : 'list.me.place', { n: t.myPlace });
+      ? this.i18n.t('list.me.won1')
+      : this.i18n.t('list.me.place', { n: t.myPlace });
   }
 
   /**

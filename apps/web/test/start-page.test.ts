@@ -4,9 +4,11 @@ import {
   byStart,
   forYou,
   inWorld,
+  kindKey,
   plannedEditions,
   readFilter,
   roundParts,
+  untilText,
 } from '../src/app/core/start-page';
 import type { SeriesOverview, TournamentSummary } from '../src/app/core/types';
 
@@ -93,6 +95,7 @@ describe('the start page (decision 426)', () => {
   });
 
   it('lists the check-in first, then the own match, then registrations within two days', () => {
+    const fyx = { id: 'b1', name: 'Nova', skill: 5, rarity: 'rare', level: 7, tired: false };
     const items = forYou(
       [
         t({
@@ -100,11 +103,12 @@ describe('the start page (decision 426)', () => {
           registeredMe: true,
           scheduledAt: new Date(NOW + 20 * H).toISOString(),
           kind: 'udt',
-          myBots: { names: ['Nova'], ids: ['b1'], picked: false, tired: [] },
+          myBots: { names: ['Nova'], ids: ['b1'], picked: false, tired: [], bots: [fyx] },
         }),
         t({ id: 'far', registeredMe: true, scheduledAt: new Date(NOW + 90 * H).toISOString() }),
         t({
           id: 'run',
+          name: 'Friday Cup',
           phase: 'running',
           registeredMe: true,
           myMatch: {
@@ -131,19 +135,46 @@ describe('the start page (decision 426)', () => {
       ],
       NOW,
       tr,
-      (iso) => iso.slice(11, 16),
     );
     expect(items.map((i) => i.id)).toEqual(['ci-ci', 'm-run', 'r-reg']);
-    expect(items[0]).toMatchObject({ tone: 'hot', action: 'list.fy.connect' });
-    expect(items[1]).toMatchObject({
-      title: 'list.fy.next(Brock)',
-      link: ['/t', 'run', 'm', 'W2-1'],
-      facts: [
-        { label: 'list.fy.round', value: 'match.stage.semifinal' },
-        { label: 'list.fy.format', value: 'Bo3' },
-      ],
+    expect(items[0]).toMatchObject({
+      kind: 'checkIn',
+      tone: 'hot',
+      at: '2026-12-03T12:10:00Z',
+      tags: ['Main'],
+      action: 'list.fy.connect',
     });
-    // A Dream Team cup in the draft: the bots are picked right there.
-    expect(items[2]).toMatchObject({ tone: 'dt', pick: true, action: 'udt.pick.open' });
+    expect(items[1]).toMatchObject({
+      kind: 'next',
+      title: 'list.fy.against(Brock)',
+      context: 'Friday Cup',
+      tags: ['match.stage.semifinal', 'Bo3'],
+      link: ['/t', 'run', 'm', 'W2-1'],
+    });
+    // A Dream Team cup in the draft: its bots as faces, picked right there.
+    expect(items[2]).toMatchObject({
+      kind: 'entry',
+      tone: 'dt',
+      pick: true,
+      action: 'list.fy.pick',
+      bots: [fyx],
+    });
+  });
+
+  it('says how long until a start', () => {
+    const at = (min: number) => new Date(NOW + min * 60_000).toISOString();
+    expect(untilText(at(-5), NOW, tr)).toBeNull();
+    expect(untilText(at(0.2), NOW, tr)).toBe('list.in.now');
+    expect(untilText(at(12), NOW, tr)).toBe('list.in.min(12)');
+    expect(untilText(at(125), NOW, tr)).toBe('list.in.hm(2,5)');
+    expect(untilText(at(180), NOW, tr)).toBe('list.in.h(3)');
+    expect(untilText(at(3 * 1440), NOW, tr)).toBe('list.in.days(3)');
+  });
+
+  it('names the kind of a row in one word', () => {
+    expect(kindKey({ kind: 'udt' })).toBe('list.kind.cup');
+    expect(kindKey({ kind: 'udt', league: {} as never })).toBe('list.kind.league');
+    expect(kindKey({ kind: 'standard', game: 'mh' })).toBe('list.kind.mh');
+    expect(kindKey({ kind: 'standard' })).toBe('list.kind.tournament');
   });
 });
