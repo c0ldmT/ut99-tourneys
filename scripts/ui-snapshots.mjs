@@ -148,6 +148,27 @@ async function seed() {
     '/tournaments',
     tournament({ name: 'Monster Hunt Night' }, { size: 4, format: 'single' }),
   );
+  // Drawn, not started: the bracket, "for you" and open bets.
+  const drawn = await admin.post(
+    '/tournaments',
+    tournament({ name: 'Thursday Sprint' }, { format: 'single' }),
+  );
+  await admin.post(`/tournaments/${drawn.id}/registration`);
+  for (const n of ['Anna', 'Tim', 'Kai'])
+    await players[n].post(`/tournaments/${drawn.id}/registration`);
+  await admin.post(`/tournaments/${drawn.id}/seed`, { mode: 'auto' });
+  // A team tournament in its sign-up: a team of two, one player without a team.
+  const clash = await admin.post(
+    '/tournaments',
+    tournament({ name: '2v2 Team Clash' }, { size: 4, format: 'single', teamSize: 2 }),
+  );
+  const mine = await admin.post(`/tournaments/${clash.id}/teams`, {
+    name: 'Night Shift',
+    tag: 'NS',
+  });
+  const code = mine.teams?.find((x) => x.inviteCode)?.inviteCode;
+  if (code) await players.Anna.post(`/tournaments/${clash.id}/teams/join`, { code });
+  await players.Tim.post(`/tournaments/${clash.id}/registration`);
   for (let i = 1; i <= 4; i++) {
     const cup = await admin.post(
       '/tournaments',
@@ -176,7 +197,9 @@ async function routes(admin) {
   const udt = await admin.get('/udt');
   const league = list.find((t) => t.format === 'fixtures');
   const cup = list.find((t) => t.kind === 'udt' && t.phase === 'finished');
-  const open = list.find((t) => t.phase === 'draft' && t.kind !== 'udt');
+  const open = list.find((t) => t.phase === 'draft' && t.kind !== 'udt' && t.teamSize === 1);
+  const drawn = list.find((t) => t.phase === 'seeded' && t.kind !== 'udt');
+  const team = list.find((t) => t.phase === 'draft' && t.kind !== 'udt' && t.teamSize > 1);
   const bot = udt?.roster?.[0]?.botId;
   return [
     ['home', '/'],
@@ -206,6 +229,8 @@ async function routes(admin) {
     ['udt-squads', '/udt/squads'],
     ['udt-table', '/udt/table'],
     ...(open ? [['t-open', `/t/${open.id}`]] : []),
+    ...(drawn ? [['t-drawn', `/t/${drawn.id}`]] : []),
+    ...(team ? [['t-team', `/t/${team.id}`]] : []),
     ...(cup ? [['t-cup', `/t/${cup.id}`]] : []),
     ...(league ? [['t-league', `/t/${league.id}`]] : []),
     ['new', '/new'],
