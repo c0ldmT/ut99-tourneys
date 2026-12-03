@@ -192,7 +192,65 @@ async function seed() {
     '/tournaments',
     tournament({ name: 'Dream Team Cup #5', botPool: [], kind: 'udt' }, { format: 'single' }),
   );
+  await seedChallenges(admin, players);
   console.log('seeded');
+}
+
+/**
+ * Challenges in every state (decision 440): an evening with two played ones, then on the next
+ * day one booked for the evening, one waiting for the admin's answer, one sent, one open.
+ */
+async function seedChallenges(admin, players) {
+  await admin.post('/udt/test/challenges/tick'); // the servers get a test profile
+  await admin.put('/settings/udt', { challenge: { enabled: true } });
+  const id = async (c) => (await c.get('/me')).id;
+  const ids = { Anna: await id(players.Anna), Tim: await id(players.Tim), Mario: await id(admin) };
+  ids.Lena = await id(players.Lena);
+  /** The free starts of the day `day` days ahead, for a 1v1 against `to`. */
+  const starts = async (c, day, to) => {
+    const q = `mode=dm&bestOf=1${to ? `&opponent=${to}` : ''}`;
+    const s = await c.get(`/udt/challenges/slots?${q}`);
+    return (s.days?.[day]?.starts ?? []).filter((x) => x.state === 'free').map((x) => x.at);
+  };
+  const send = async (c, to, at, over = {}) => {
+    const body = { to, mode: 'dm', teamSize: 1, bestOf: 1, map: null, stake: 100, at, ...over };
+    return (await c.post('/udt/challenges', body)).id;
+  };
+  const to = async (iso) => {
+    const now = Date.parse((await admin.get('/udt/test')).now);
+    const hours = Math.ceil((Date.parse(iso) - now) / 3_600_000);
+    if (hours > 0) await admin.post('/udt/test/advance', { hours });
+    await admin.post('/udt/test/challenges/tick');
+  };
+  const play = async () => {
+    const eve = await admin.get('/udt/challenges/evenings');
+    for (const c of (eve.days ?? []).flatMap((d) => d.items))
+      if (c.status === 'locked' && c.tournamentId)
+        await admin.post(`/udt/test/simulate/${c.tournamentId}`);
+    await admin.post('/udt/test/challenges/tick');
+  };
+  // Tomorrow evening: two games, played.
+  const first = await starts(admin, 1, ids.Anna);
+  if (first.length < 2) return console.log('  no challenge starts - skipped');
+  const a = await send(admin, ids.Anna, first[0], { stake: 200, message: 'Rematch of the cup?' });
+  await players.Anna.post(`/udt/challenges/${a}/accept`);
+  const b = await send(players.Tim, ids.Lena, first[1]);
+  await players.Lena.post(`/udt/challenges/${b}/accept`);
+  await to(new Date(Date.parse(first[1]) - 60 * 60_000).toISOString());
+  await play();
+  // The day after: booked, waiting, sent, open.
+  await to(new Date(Date.parse(first[1]) + 17 * 3_600_000).toISOString());
+  const next = await starts(admin, 0, ids.Tim);
+  const later = await starts(admin, 1, ids.Anna);
+  if (next.length < 4 || later.length < 3) return console.log('  no later starts - skipped');
+  // a best of three needs room before the window ends
+  const c = await send(players.Tim, ids.Mario, next.at(-4), { bestOf: 3, stake: 150 });
+  await admin.post(`/udt/challenges/${c}/accept`);
+  const d = await send(players.Lena, ids.Anna, next.at(-2));
+  await players.Anna.post(`/udt/challenges/${d}/accept`);
+  await send(players.Anna, ids.Mario, later[0], { stake: 150, message: 'Double or nothing' });
+  await send(admin, ids.Lena, later[1], { stake: 0 });
+  await send(players.Tim, null, later[2], { open: 'all', stake: 100 });
 }
 
 async function routes(admin) {
