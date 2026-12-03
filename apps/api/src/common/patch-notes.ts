@@ -22,6 +22,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 435,
+    date: '2026-12-03',
+    en: {
+      title: 'Tournament page: sign-up at a glance',
+      items: [
+        'The sign-up of a Dream Team cup is short now: whether you are in or next in line, your bots as faces and one button for the next step. The rules are in the guide and behind the question mark.',
+        'Who signed up is a tidy list: team tag, team, manager, in or next in line - with the line from which teams wait.',
+      ],
+    },
+    de: {
+      title: 'Turnierseite: Anmeldung auf einen Blick',
+      items: [
+        'Die Anmeldung eines Dream-Team-Cups ist jetzt kurz: ob du dabei oder Nachrücker bist, deine Bots als Gesichter und ein Knopf für den nächsten Schritt. Die Regeln stehen im Guide und hinter dem Fragezeichen.',
+        'Wer angemeldet ist, steht als aufgeräumte Liste da: Team-Tag, Team, Manager, dabei oder Nachrücker – mit der Linie, ab der Teams warten.',
+      ],
+    },
+  },
+  {
     id: 434,
     date: '2026-12-03',
     en: {
