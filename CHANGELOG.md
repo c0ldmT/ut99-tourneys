@@ -321,6 +321,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- For you on the Dream Team hub and the club tag on bot cards look as before again: the start page's styles only apply on the start page (decision 428).
 - Parallel matches: a cup whose last matches ran on an extra server stayed open without a champion - the main server's copy of the log lost an event when another server's sync came in while the answer to its own append was on its way, and ignored every later sync. The copy keeps such events, and a copy with a gap asks the website for the rest (`tournament.resync`, bridge 0.4.1, decision 422)
 - Dream Team cups: a team whose lineup no longer fits the cup's rules (bots over the skill cap and so on) leaves before the draw, ticket back and a direct message (decision 412)
 - Neuro Brawl: the event page, hall of fame and calendar lead to the match and its replay

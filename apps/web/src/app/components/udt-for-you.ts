@@ -11,8 +11,7 @@ const SHOWN = 3;
 const LATER = 'tourney.fd.';
 
 /**
- * "For you" on the Dream Team hub (decision 311; the cards' look is global since 426, the start
- * page uses it too): everything that needs the manager in one row
+ * "For you" on the Dream Team hub (decision 311): everything that needs the manager in one row
  * of cards, most urgent first - one sentence, one line of context, one button. "Later" hides a
  * card until the next day (this browser); an incomplete lineup before a game cannot be put off.
  */
@@ -91,6 +90,54 @@ const LATER = 'tourney.fd.';
       border-radius: var(--radius-pill);
       padding: 1px 8px;
     }
+    .fy-cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .fy-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 14px 14px 18px;
+      overflow: hidden;
+    }
+    .fy-card::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 4px;
+      background: var(--ac);
+    }
+    .fy-card.urgent {
+      border-color: color-mix(in srgb, var(--hot) 45%, transparent);
+      background: color-mix(in srgb, var(--hot) 7%, var(--panel));
+    }
+    .fy-what {
+      color: var(--ac);
+      font-size: var(--fs-xs);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .fy-t {
+      line-height: 1.3;
+    }
+    .fy-s {
+      color: var(--text-2);
+      font-size: var(--fs-sm);
+    }
+    .fy-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 6px;
+    }
     .fy-later {
       margin-left: auto;
       color: var(--muted);
@@ -105,6 +152,11 @@ const LATER = 'tourney.fd.';
       border: 1px dashed var(--line);
       border-radius: var(--radius);
       padding: 12px 14px;
+    }
+    @media (max-width: 900px) {
+      .fy-cards {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
   `,
 })

@@ -97,6 +97,8 @@ const AGENDA = 4;
  */
 @Component({
   selector: 'app-tournament-list',
+  // The page's global styles hang under this class (decision 428).
+  host: { class: 'sp-page' },
   imports: [
     Guide,
     Segment,
