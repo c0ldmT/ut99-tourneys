@@ -34,8 +34,10 @@ export interface Choice<T extends string | number = string> {
   dotLabel?: string;
   /** A pulsing live marker after the label. */
   live?: boolean;
-  /** A second line under the label (match page: a game's map and score, decision 424). */
+  /** A second line under the label (match page: a game's map, decision 424). */
   sub?: string;
+  /** With `sub`: a score beside both lines (match page: a game's score, decision 425). */
+  score?: string;
   disabled?: boolean;
 }
 
@@ -117,15 +119,25 @@ function followFocus(host: ElementRef<HTMLElement>, index: () => number): void {
         @if (o.icon) {
           <na-icon [name]="o.icon" [size]="15" />
         }
-        {{ o.text ?? (o.label! | t: o.params) }}
-        @if (o.badge !== undefined && o.badge !== null && o.badge !== 0) {
-          <span class="badge season">{{ o.badge }}</span>
-        }
-        @if (o.live) {
-          <span class="live-dot"></span>
-        }
         @if (o.sub) {
+          <span class="tab-l"
+            >{{ o.text ?? (o.label! | t: o.params) }}
+            @if (o.live) {
+              <span class="live-dot"></span>
+            }
+          </span>
           <span class="tab-sub">{{ o.sub }}</span>
+          @if (o.score) {
+            <span class="tab-score">{{ o.score }}</span>
+          }
+        } @else {
+          {{ o.text ?? (o.label! | t: o.params) }}
+          @if (o.badge !== undefined && o.badge !== null && o.badge !== 0) {
+            <span class="badge season">{{ o.badge }}</span>
+          }
+          @if (o.live) {
+            <span class="live-dot"></span>
+          }
         }
         @if (o.dot) {
           <span class="dot" [title]="o.dotLabel ? (o.dotLabel | t) : ''">

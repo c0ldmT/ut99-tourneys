@@ -13,6 +13,17 @@ import type {
 import { type Choice, Tabs } from './choice';
 import { UdtCrestMark } from './udt-crest';
 
+/** A fact under a side's name: a small label and its value. */
+interface SideItem {
+  label: string;
+  value: string;
+  chip?: 'me' | 'ai' | undefined;
+  /** Rating change in 7 days. */
+  delta?: number;
+  /** Hidden on phones. */
+  opt?: boolean;
+}
+
 /** What the middle of the scoreboard says (computed by the match page). */
 export interface BoardMiddle {
   /** pre: before the match, live: a game (run) is on, done: decided or between games. */
@@ -23,9 +34,9 @@ export interface BoardMiddle {
   big?: string;
   /** Small line over the score (series, "final score"). */
   over?: string;
-  /** Small line under it (map, clock, limits). */
-  under?: string;
-  /** Mono part of the line under it (the clock). */
+  /** Small tags under it (map, limits, how it ended) - each its own tag, no running text. */
+  tags?: string[];
+  /** The clock under the live score. */
   clock?: string | null;
 }
 
@@ -68,25 +79,19 @@ export interface BoardMiddle {
               }
             </span>
             <span class="sub">
-              @if (c.team; as tm) {
-                <span
-                  >{{ tm.manager }}
-                  @if (tm.me) {
+              @for (it of c.items; track $index) {
+                <span class="it" [class.opt]="it.opt">
+                  <small>{{ it.label }}</small>
+                  <b>{{ it.value }}</b>
+                  @if (it.chip === 'me') {
                     <span class="lg-chip me">{{ 'league.you' | t }}</span>
-                  } @else if (tm.ai) {
+                  }
+                  @if (it.chip === 'ai') {
                     <span class="lg-chip">{{ 'league.ai' | t }}</span>
                   }
-                </span>
-                @if (tm.league) {
-                  <span class="opt">{{ tm.league }}</span>
-                }
-              }
-              @if (c.line) {
-                <span
-                  >{{ c.line }}
-                  @if (c.delta) {
-                    <b [class]="c.delta > 0 ? 'up' : 'down'"
-                      >{{ c.delta > 0 ? '▲' : '▼' }} {{ abs(c.delta) }}</b
+                  @if (it.delta) {
+                    <span [class]="it.delta > 0 ? 'up' : 'down'"
+                      >{{ it.delta > 0 ? '▲' : '▼' }}{{ abs(it.delta) }}</span
                     >
                   }
                 </span>
@@ -125,18 +130,13 @@ export interface BoardMiddle {
               } @else if (m.big) {
                 <span class="when">{{ m.big }}</span>
               }
-              @if (m.under || m.clock) {
-                <span class="under">
-                  @if (m.clock) {
-                    <b class="mono">{{ m.clock }}</b>
-                  }
-                  @if (m.under) {
-                    <span class="rest">
-                      @if (m.clock) {
-                        ·
-                      }
-                      {{ m.under }}</span
-                    >
+              @if (m.clock) {
+                <b class="clk mono">{{ m.clock }}</b>
+              }
+              @if (m.tags?.length) {
+                <span class="tags">
+                  @for (x of m.tags; track $index) {
+                    <span>{{ x }}</span>
                   }
                 </span>
               }
@@ -145,6 +145,13 @@ export interface BoardMiddle {
         }
       }
     </div>
+    @if (middle().tags?.length) {
+      <div class="tags tags-m">
+        @for (x of middle().tags; track $index) {
+          <span>{{ x }}</span>
+        }
+      </div>
+    }
     @if (tabs().length > 1) {
       <na-tabs
         class="maps"
@@ -296,9 +303,42 @@ export interface BoardMiddle {
       font: 800 italic var(--fs-4xl) / 1 var(--font-display);
       text-transform: uppercase;
     }
-    .under {
-      font-size: var(--fs-sm);
+    .clk {
+      font-size: var(--fs-md);
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      max-width: 340px;
+    }
+    .tags span {
+      font-size: var(--fs-xs);
       color: var(--text-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-pill);
+      padding: 1px 8px;
+      white-space: nowrap;
+    }
+    .tags.tags-m {
+      display: none;
+    }
+    .it {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+    .it small {
+      font-size: var(--fs-2xs);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .it b {
+      color: var(--text);
+      font-weight: 600;
     }
     na-tabs.maps {
       margin: 0 14px 14px;
@@ -342,8 +382,17 @@ export interface BoardMiddle {
       .mid {
         align-self: center;
       }
-      .mid.live .rest {
+      .mid .tags {
         display: none;
+      }
+      .tags.tags-m {
+        display: flex;
+        max-width: none;
+        margin: -4px 12px 12px;
+      }
+      .it {
+        flex-wrap: wrap;
+        justify-content: center;
       }
     }
   `,
@@ -376,32 +425,40 @@ export class MatchBoard {
     return out;
   });
 
-  /** Per side: its numbers, link, and the one line of context under the name. */
+  /**
+   * Per side: its numbers, link and a few facts under the name, each as a label and a value
+   * (decision 425: no running text joined with dots).
+   */
   protected readonly cards = computed(() =>
     this.sides().map((s) => {
       const p = this.sideOf(s.id);
       const tm = p?.team;
-      const rating = p && p.rating !== null ? `${this.i18n.t('match.rating')} ${p.rating}` : '';
-      const line = tm
-        ? ''
-        : p?.skill !== undefined
-          ? [`Bot · ${this.skillName(p.skill)}`, rating].filter(Boolean).join(' · ')
-          : rating || (s.kind === 'team' && !this.udt() ? this.members(s) : '');
-      return {
-        s,
-        p,
-        link: this.link(s),
-        line,
-        delta: !tm && p?.skill === undefined ? (p?.delta7d ?? 0) : 0,
-        team: tm
-          ? {
-              manager: tm.manager,
-              me: tm.userId === this.meId(),
-              ai: tm.ai,
-              league: tm.league ? `${this.tierName(tm.league.tier)} · ${tm.league.place}.` : '',
-            }
-          : null,
-      };
+      const items: SideItem[] = [];
+      if (tm) {
+        items.push({
+          label: this.i18n.t('league.manager'),
+          value: tm.manager,
+          chip: tm.userId === this.meId() ? 'me' : tm.ai ? 'ai' : undefined,
+        });
+        if (tm.league)
+          items.push({
+            label: this.tierName(tm.league.tier),
+            value: this.i18n.t('match.place', { n: tm.league.place }),
+            opt: true,
+          });
+      } else {
+        if (p?.skill !== undefined) items.push({ label: 'Bot', value: this.skillName(p.skill) });
+        if (p && p.rating !== null)
+          items.push({
+            label: this.i18n.t('match.rating'),
+            value: String(p.rating),
+            delta: p.skill === undefined ? p.delta7d : 0,
+            opt: p.skill !== undefined,
+          });
+        if (!p?.rating && p?.skill === undefined && s.kind === 'team' && !this.udt())
+          items.push({ label: this.i18n.t('match.players'), value: this.members(s), opt: true });
+      }
+      return { s, p, link: this.link(s), items };
     }),
   );
 

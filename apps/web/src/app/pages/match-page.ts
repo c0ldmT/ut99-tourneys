@@ -119,7 +119,7 @@ const SUM_KEYS = [
           <a class="kick" [routerLink]="['/t', t.id]"
             >← {{ t.name }}
             @for (k of kicker(); track $index) {
-              <span class="sep">·</span> {{ k }}
+              <span class="sep">›</span> {{ k }}
             }
           </a>
           <span class="badge" [class]="badgeClass()">{{ 'match.state.' + state() | t }}</span>
@@ -167,7 +167,11 @@ const SUM_KEYS = [
             <div class="mc-main">
               @if (mode() === 'pre') {
                 @if (d.entrants.length === 2) {
-                  <section class="card" [style.order]="ord('duel')">
+                  <section
+                    class="card"
+                    [class.half]="bets()?.state === 'open'"
+                    [style.order]="ord('duel')"
+                  >
                     <div class="lc-head">
                       <h2>{{ 'match.duel' | t }}</h2>
                       @if (preview()?.season; as s) {
@@ -182,7 +186,11 @@ const SUM_KEYS = [
                   </section>
                 }
                 @if (udt() && lineups().length) {
-                  <section class="card" [style.order]="ord('maps')">
+                  <section
+                    class="card"
+                    [class.half]="pathMode() === 'from'"
+                    [style.order]="ord('maps')"
+                  >
                     <h2>{{ 'match.lineups' | t }}</h2>
                     <div class="lineups">
                       @for (s of lineups(); track s.id; let i = $index) {
@@ -202,7 +210,11 @@ const SUM_KEYS = [
                     </div>
                   </section>
                 } @else if (mapPool().length) {
-                  <section class="card" [style.order]="ord('maps')">
+                  <section
+                    class="card"
+                    [class.half]="pathMode() === 'from'"
+                    [style.order]="ord('maps')"
+                  >
                     <h2>{{ 'match.maps' | t }}</h2>
                     <div class="pool">
                       @for (m of mapPool(); track m) {
@@ -360,13 +372,14 @@ const SUM_KEYS = [
                     }
                   </div>
                 }
-                @if (v.players.length && !ffa()) {
+                @if (v.game && v.players.length && !ffa()) {
                   <app-trait-log
                     [style.order]="ord('traits')"
                     [players]="v.players"
                     [sideA]="d.entrants[0]!.id"
                     [race]="race()"
                     [hint]="false"
+                    [duration]="v.game.durationSec ?? 0"
                     [seekable]="seekable()"
                     (pick)="seekMap($event.sec, $event.run)"
                   />
@@ -374,10 +387,10 @@ const SUM_KEYS = [
               }
             </div>
 
-            <aside class="mc-rail">
+            <div class="mc-rail">
               @if (mode() === 'live' && !race() && !ffa()) {
                 @if (liveState(); as st) {
-                  <section class="card" [style.order]="ord('players')">
+                  <section class="plive" [style.order]="ord('players')">
                     <div class="lc-head">
                       <h2>{{ 'match.players' | t }}</h2>
                       @if (delayed(); as n) {
@@ -386,12 +399,7 @@ const SUM_KEYS = [
                         }}</span>
                       }
                     </div>
-                    <app-live-board
-                      [players]="st.players"
-                      [sides]="liveSides()"
-                      [compact]="true"
-                      [bots]="!udt()"
-                    />
+                    <app-live-board [players]="st.players" [sides]="liveSides()" [bots]="!udt()" />
                   </section>
                 }
               }
@@ -413,6 +421,7 @@ const SUM_KEYS = [
               @if (!ffa()) {
                 @if (bets()?.state === 'open') {
                   <app-bet-panel
+                    class="half"
                     [style.order]="ord('bets')"
                     [tournament]="t"
                     [matchId]="d.matchId"
@@ -444,22 +453,25 @@ const SUM_KEYS = [
               }
               @if (pathMode(); as pm) {
                 <na-match-path
+                  [class.half]="mode() === 'pre' && (mapPool().length > 0 || lineups().length > 0)"
                   [style.order]="ord('path')"
                   [tournament]="t"
                   [matchId]="d.matchId"
                   [mode]="pm"
                 />
               }
-            </aside>
+            </div>
           </div>
         </div>
         @if (mode() !== 'pre' && !ffa()) {
           <na-live-bar
             [target]="boardEl()"
-            [matchId]="d.matchId"
+            [matchId]="barLabel()"
             [sides]="barSides()"
             [race]="race()"
             [live]="mode() === 'live'"
+            [badge]="mode() === 'live' ? 'live.badge' : 'match.state.' + state()"
+            [upLabel]="mode() === 'live' ? 'tp.bar.up' : 'match.toTop'"
             [clock]="mode() === 'live' ? clock() : null"
           />
         }
@@ -507,36 +519,43 @@ const SUM_KEYS = [
     .outcome {
       margin: -6px 0 14px;
     }
+    /* One column (Mario 03.12., decision 425): every block the full width, small pairs side by side. */
     .mc-flow {
-      container-type: inline-size;
-    }
-    .mc-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 360px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 16px;
       align-items: start;
-    }
-    .mc-main,
-    .mc-rail {
-      display: grid;
-      gap: 16px;
-      min-width: 0;
       container-type: inline-size;
     }
+    .mc-grid,
+    .mc-main,
     .mc-rail {
-      position: sticky;
-      top: 76px;
+      display: contents;
     }
     .mc-main > *,
     .mc-rail > * {
+      grid-column: 1 / -1;
       margin: 0;
       min-width: 0;
+    }
+    .mc-main > .half,
+    .mc-rail > .half {
+      grid-column: auto;
+    }
+    @container (max-width: 760px) {
+      .mc-main > .half,
+      .mc-rail > .half {
+        grid-column: 1 / -1;
+      }
     }
     h2 {
       margin: 0;
     }
     .lc-head {
       margin-bottom: 10px;
+    }
+    .plive app-live-board {
+      margin-bottom: -10px;
     }
     .lmap-ph {
       min-height: 240px;
@@ -627,22 +646,6 @@ const SUM_KEYS = [
       .grid2,
       .runs,
       .lineups {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-    @media (max-width: 1000px) {
-      .mc-flow {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-      }
-      .mc-grid,
-      .mc-main,
-      .mc-rail {
-        display: contents;
-        container-type: normal;
-      }
-      .grid2 {
         grid-template-columns: minmax(0, 1fr);
       }
     }
@@ -755,14 +758,12 @@ export class MatchPage {
           ? this.i18n.when(t.scheduledAt, 'time')
           : this.i18n.t(d.status === 'ready' ? 'match.state.ready' : 'match.state.waiting');
       const map = d.games.at(-1)?.map;
-      const under = [
+      const tags = [
         notYet && t.scheduledAt ? this.i18n.when(t.scheduledAt, 'dayLong') : '',
         map ? this.i18n.t('match.mapChosen', { map }) : '',
         d.bestOf > 1 ? this.i18n.t('match.bestOf', { n: d.bestOf }) : '',
-      ]
-        .filter(Boolean)
-        .join(' · ');
-      return { mode, score: null, big, ...(under ? { under } : {}) };
+      ].filter(Boolean);
+      return { mode, score: null, big, tags };
     }
     const g = this.current()?.game;
     if (mode === 'live') {
@@ -774,16 +775,16 @@ export class MatchPage {
           score: wins,
           over: this.i18n.t('match.runsWon'),
           clock: r ? raceTime(r.timeMs, false) : null,
-          under: r
-            ? this.i18n.t('live.runOf', { n: r.run, team: this.names()[r.runner] ?? '?' })
-            : '',
+          tags: r
+            ? [this.i18n.t('live.runOf', { n: r.run, team: this.names()[r.runner] ?? '?' })]
+            : [],
         };
       return {
         mode,
         score: ls ?? [g?.scores?.[a] ?? 0, g?.scores?.[b] ?? 0],
         ...(over ? { over } : {}),
         clock: this.clock(),
-        under: [d.bestOf > 1 || !g?.map ? '' : g.map, this.limits()].filter(Boolean).join(' · '),
+        tags: [d.bestOf > 1 || !g?.map ? '' : g.map, ...this.limitList()].filter(Boolean),
       };
     }
     // Decided (or between the games of a series): a game's score, else the series.
@@ -792,22 +793,21 @@ export class MatchPage {
         mode,
         score: [g.scores[a] ?? 0, g.scores[b] ?? 0],
         over: this.i18n.t(d.status === 'completed' ? 'match.final' : 'match.game', { n: g.game }),
-        under: [
-          g.map,
+        tags: [
+          g.map ?? '',
           g.endReason ? this.i18n.t(`match.end.${g.endReason}`) : '',
           g.durationSec ? playTime(g.durationSec) : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
+        ].filter(Boolean),
       };
     return {
       mode,
       score: wins,
       over: this.i18n.t(this.race() ? 'match.runsWon' : 'match.series'),
-      under:
+      tags: [
         d.status === 'completed'
           ? this.i18n.t('match.afterGames', { n: d.games.length })
           : this.i18n.t(`match.state.${this.state()}`),
+      ],
     };
   });
 
@@ -822,7 +822,8 @@ export class MatchPage {
         return {
           value: v.key,
           label: 'match.total',
-          sub: `${d.wins[a] ?? 0} : ${d.wins[b] ?? 0}`,
+          sub: this.i18n.t('match.allGames'),
+          score: `${d.wins[a] ?? 0} : ${d.wins[b] ?? 0}`,
         };
       const live = g.live ? this.liveScore() : null;
       const sc = live ?? (g.scores && !this.race() ? [g.scores[a] ?? 0, g.scores[b] ?? 0] : null);
@@ -831,7 +832,8 @@ export class MatchPage {
         label: 'match.game',
         params: { n: g.game },
         live: !!g.live,
-        sub: [g.map ?? '', sc ? `${sc[0]} : ${sc[1]}` : ''].filter(Boolean).join(' · '),
+        sub: g.map ?? this.i18n.t('match.open'),
+        ...(sc ? { score: `${sc[0]} : ${sc[1]}` } : {}),
       };
     });
     if (d.status !== 'completed' && d.bestOf > 1 && !this.race())
@@ -988,6 +990,8 @@ export class MatchPage {
       return 'from';
     return null;
   });
+  /** The bar names the round (or the best of) instead of the match id. */
+  protected readonly barLabel = computed(() => this.kicker().at(-2) ?? this.kicker().at(-1) ?? '');
   /** The slim bar under the header (na-live-bar) once the scoreboard scrolled away. */
   protected readonly barSides = computed<MiniSide[]>(() => {
     const m = this.middle();
@@ -998,10 +1002,7 @@ export class MatchPage {
       .map((e, i) => ({ id: e.id, name: e.name, score: String(m.score![i]) }));
   });
 
-  /**
-   * Order of the blocks (decision 424): within the stage column and the side rail on wide
-   * screens, and of the one column on phones (where both columns dissolve into one).
-   */
+  /** Order of the blocks in the one column of the page (decisions 424, 425). */
   protected ord(key: string): number {
     const order: Record<string, Record<string, number>> = {
       pre: { duel: 2, bets: 3, maps: 4, path: 5, connect: 6 },
@@ -1009,9 +1010,9 @@ export class MatchPage {
       done: {
         facts: 1,
         map: 2,
-        stats: 3,
-        chart: 4,
-        feed: 5,
+        feed: 3,
+        stats: 4,
+        chart: 5,
         traits: 6,
         bets: 7,
         path: 8,
@@ -1208,12 +1209,13 @@ export class MatchPage {
     // Missing values are the rules' defaults (20 frags, 10 minutes; 0 = none).
     return { frags: r.fragLimit ?? 20, timeSec: (r.timeLimitMin ?? 10) * 60 };
   });
-  protected readonly limits = computed(() => {
+  /** Frag and time limit, each its own tag (decision 425). */
+  protected readonly limitList = computed(() => {
     const r = this.rules();
     const parts: string[] = [];
     if (r.frags) parts.push(this.i18n.t('live.fragLimit', { n: r.frags }));
     if (r.timeSec) parts.push(this.i18n.t('live.timeLimit', { t: mmss(r.timeSec) }));
-    return parts.join(' · ');
+    return parts;
   });
 
   private gameReplays(game: number): ReplayView[] {

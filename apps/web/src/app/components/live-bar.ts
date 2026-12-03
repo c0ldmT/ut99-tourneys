@@ -35,7 +35,7 @@ import type { MiniSide } from './live-mini';
       [attr.aria-label]="'tp.bar.label' | t"
     >
       <div class="lb-in">
-        <span class="lb-live" [class.on]="live()">{{ 'live.badge' | t }}</span>
+        <span class="lb-live" [class.on]="live()">{{ badge() | t }}</span>
         <b class="lb-id mono">{{ matchId() }}</b>
         @let s = sides();
         @if (s.length === 2) {
@@ -94,7 +94,7 @@ import type { MiniSide } from './live-mini';
             }}</span>
           </button>
         }
-        <button type="button" class="lb-btn" (click)="up()">{{ 'tp.bar.up' | t }}</button>
+        <button type="button" class="lb-btn" (click)="up()">{{ upLabel() | t }}</button>
       </div>
     </div>
   `,
@@ -252,6 +252,9 @@ export class LiveBar {
   readonly race = input(false);
   /** A game is live right now (the badge lights up). */
   readonly live = input(false);
+  /** i18n keys of the badge and the button back up (the match page after a game, decision 425). */
+  readonly badge = input('live.badge');
+  readonly upLabel = input('tp.bar.up');
   readonly clock = input<string | null>(null);
   /** Parallel matches or the games of a league evening (chips when there are two or more). */
   readonly items = input<LiveListItem[]>([]);

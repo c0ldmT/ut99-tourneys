@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { traitByMod, traitLogKind, type TraitLogKind } from '@tourney/udt';
-import { TPipe } from '../core/i18n';
+import { I18n, TPipe } from '../core/i18n';
 import { mmss } from '../core/live';
 import type { MatchPlayerView, TraitGameStats } from '../core/types';
 
@@ -81,163 +81,288 @@ const EPISODE_VALUE: Record<string, string> = {
   template: `
     @if (bots().length) {
       <section class="card tl-log">
-        <h3>{{ 'trait.log.title' | t }}</h3>
+        <div class="tl-top">
+          <h2>{{ 'trait.log.title' | t }}</h2>
+          <span class="tl-legend small">
+            <span><i class="k"></i>{{ 'trait.log.s.kill' | t }}</span>
+            <span><i class="d"></i>{{ 'trait.log.s.died' | t }}</span>
+            <span><i class="q"></i>{{ 'trait.log.s.quiet' | t }}</span>
+          </span>
+        </div>
         @if (hint()) {
           <p class="muted small">{{ 'trait.log.hint' | t }}</p>
         }
-        @for (b of bots(); track b.key) {
-          <div class="tl-bot" [class.b]="b.side === 'b'">
-            <div class="tl-name">
-              <b>{{ b.name }}</b>
-              <span class="muted small">
-                @if (race()) {
-                  {{ 'match.monsters' | t }} {{ b.kills }} ·
-                } @else {
-                  {{ b.kills }} / {{ b.deaths }} ·
-                }
-                @if (b.run) {
-                  {{ 'match.run' | t: { n: b.run } }}
-                }
-              </span>
-            </div>
-            @for (r of b.rows; track r.key) {
-              <div class="tl-row">
-                <span class="udt-trait r-{{ r.rarity }}">{{ r.name | t }}</span>
-                <span class="tl-what small">
-                  @switch (r.kind) {
-                    @case ('passive') {
-                      <span class="muted">{{ 'trait.log.passive' | t }}</span>
+        <div class="tl-sides">
+          @for (sd of sides(); track sd.key) {
+            <div class="tl-side" [class.b]="sd.key === 'b'">
+              @for (b of sd.bots; track b.key) {
+                <div class="tl-bot">
+                  <div class="tl-name">
+                    <b>{{ b.name }}</b>
+                    @if (b.run) {
+                      <span class="lg-chip">{{ 'match.run' | t: { n: b.run } }}</span>
                     }
-                    @case ('counter') {
-                      {{ r.uses.key | t: { n: r.uses.n } }}
-                      @if (r.effect; as e) {
-                        · <b>{{ e.key | t: { v: e.v, w: e.w } }}</b>
-                      }
-                    }
-                    @default {
-                      @if (r.uses.n) {
-                        {{ 'trait.log.episodes' | t: { n: r.uses.n, s: r.sec } }}
-                        @if (r.outcome; as o) {
-                          ·
-                          <span class="ok">{{ 'trait.log.withKill' | t: { n: o.kill } }}</span>
-                          · <span class="bad">{{ 'trait.log.died' | t: { n: o.died } }}</span> ·
-                          <span class="muted">{{ 'trait.log.quiet' | t: { n: o.quiet } }}</span>
+                    <span class="tl-kd">
+                      <small>{{ (race() ? 'match.monsters' : 'trait.log.s.kd') | t }}</small>
+                      <b class="mono">{{ race() ? b.kills : b.kills + ' / ' + b.deaths }}</b>
+                    </span>
+                  </div>
+                  @for (r of b.active; track r.key) {
+                    <div class="tl-trait">
+                      <div class="tl-head">
+                        <span class="udt-trait r-{{ r.rarity }}">{{ r.name | t }}</span>
+                        @if (r.kind === 'counter') {
+                          <span class="tl-eff">{{ r.uses.key | t: { n: r.uses.n } }}</span>
+                        } @else if (r.uses.n) {
+                          <dl class="tl-kv">
+                            <div>
+                              <dt>{{ 'trait.log.s.on' | t }}</dt>
+                              <dd>{{ r.uses.n }}×</dd>
+                            </div>
+                            <div>
+                              <dt>{{ 'trait.log.s.sec' | t }}</dt>
+                              <dd>{{ r.sec }} s</dd>
+                            </div>
+                            @if (r.outcome; as o) {
+                              <div class="ok">
+                                <dt>{{ 'trait.log.s.kill' | t }}</dt>
+                                <dd>{{ o.kill }}</dd>
+                              </div>
+                              <div class="bad">
+                                <dt>{{ 'trait.log.s.died' | t }}</dt>
+                                <dd>{{ o.died }}</dd>
+                              </div>
+                              <div>
+                                <dt>{{ 'trait.log.s.quiet' | t }}</dt>
+                                <dd>{{ o.quiet }}</dd>
+                              </div>
+                            } @else {
+                              <div>
+                                <dt>{{ 'trait.log.s.kd' | t }}</dt>
+                                <dd>{{ r.kills }} / {{ r.deaths }}</dd>
+                              </div>
+                            }
+                          </dl>
                         } @else {
-                          · {{ 'trait.log.kd' | t: { k: r.kills, d: r.deaths } }}
+                          <span class="muted small">{{ 'trait.log.never' | t }}</span>
                         }
                         @if (r.effect; as e) {
-                          · <b>{{ e.key | t: { v: e.v, w: e.w } }}</b>
+                          <span class="tl-eff">{{ e.key | t: { v: e.v, w: e.w } }}</span>
                         }
-                      } @else {
-                        <span class="muted">{{ 'trait.log.never' | t }}</span>
+                      </div>
+                      @if (r.episodes.length) {
+                        <div class="tl-line" role="list">
+                          @for (e of r.episodes; track $index) {
+                            <button
+                              type="button"
+                              role="listitem"
+                              class="ep"
+                              [class.k]="!e.died && e.kills > 0"
+                              [class.d]="e.died"
+                              [disabled]="!seekable()"
+                              [style.left.%]="pos(e.at)"
+                              [style.width]="'max(6px, ' + pos(e.sec) + '%)'"
+                              [title]="epText(e)"
+                              [attr.aria-label]="epText(e)"
+                              (click)="pick.emit({ sec: e.at, run: b.run })"
+                            ></button>
+                          }
+                        </div>
+                        <div class="tl-axis mono">
+                          <span>0:00</span><span>{{ endText() }}</span>
+                        </div>
                       }
-                    }
+                    </div>
                   }
-                </span>
-                @if (r.episodes.length) {
-                  <ol class="tl-eps small">
-                    @for (e of r.episodes; track $index) {
-                      <li [class.died]="e.died" [class.kill]="!e.died && e.kills > 0">
-                        @if (seekable()) {
-                          <button
-                            type="button"
-                            class="tl-at mono"
-                            (click)="pick.emit({ sec: e.at, run: b.run })"
-                            [attr.aria-label]="'lmap.showAt' | t: { t: e.time }"
-                          >
-                            {{ e.time }}
-                          </button>
-                        } @else {
-                          <span class="mono">{{ e.time }}</span>
-                        }
-                        · {{ e.sec }} s
-                        @if (e.kills) {
-                          · {{ 'feed.traitKills' | t: { n: e.kills } }}
-                        }
-                        @if (e.died) {
-                          · †
-                        }
-                      </li>
-                    }
-                  </ol>
-                }
-              </div>
-            }
-          </div>
-        }
+                  @if (b.passive.length) {
+                    <div class="tl-passive">
+                      <small>{{ 'trait.log.passiveL' | t }}</small>
+                      @for (r of b.passive; track r.key) {
+                        <span class="udt-trait r-{{ r.rarity }}">{{ r.name | t }}</span>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
       </section>
     }
   `,
   styles: `
-    .tl-log h3 {
-      margin: 0 0 4px;
+    :host {
+      display: block;
+    }
+    .tl-log {
+      margin: 0;
+    }
+    .tl-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-bottom: 14px;
+    }
+    .tl-top h2 {
+      margin: 0;
+    }
+    .tl-legend {
+      display: flex;
+      gap: 14px;
+      color: var(--text-2);
+    }
+    .tl-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tl-legend i,
+    .ep {
+      background: var(--line);
+    }
+    .tl-legend i {
+      width: 12px;
+      height: 8px;
+      border-radius: var(--radius-xs);
+    }
+    .tl-legend i.k,
+    .ep.k {
+      background: var(--live);
+    }
+    .tl-legend i.d,
+    .ep.d {
+      background: var(--danger);
+    }
+    .tl-sides {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+      gap: 14px;
+    }
+    .tl-side {
+      display: grid;
+      gap: 12px;
+      align-content: start;
     }
     .tl-bot {
-      border-top: 1px solid var(--border);
-      padding: 10px 0 6px;
+      display: grid;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--panel-2);
       box-shadow: inset 3px 0 0 var(--side-a);
-      padding-left: 10px;
     }
-    .tl-bot.b {
+    .b .tl-bot {
       box-shadow: inset 3px 0 0 var(--side-b);
     }
     .tl-name {
       display: flex;
-      gap: 8px;
-      align-items: baseline;
       flex-wrap: wrap;
-      margin-bottom: 4px;
-    }
-    .tl-row {
-      display: flex;
-      gap: 8px 10px;
       align-items: center;
+      gap: 6px 10px;
+    }
+    .tl-name > b {
+      font: 800 italic var(--fs-lg) / 1.1 var(--font-display);
+      text-transform: uppercase;
+      overflow-wrap: anywhere;
+    }
+    .tl-kd {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    small,
+    dt {
+      font-size: var(--fs-2xs);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .tl-trait {
+      display: grid;
+      gap: 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .tl-head {
+      display: flex;
       flex-wrap: wrap;
-      padding: 3px 0;
+      align-items: center;
+      gap: 8px 14px;
     }
-    .tl-what {
-      flex: 1 1 220px;
-      min-width: 0;
+    .tl-kv {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      margin: 0;
     }
-    .ok {
-      color: var(--ok, #4fd18b);
+    .tl-kv dd {
+      margin: 0;
+      font: 700 var(--fs-md) var(--font-mono);
     }
-    .bad {
+    .tl-kv .ok dd {
+      color: var(--live);
+    }
+    .tl-kv .bad dd {
       color: var(--danger);
     }
-    .tl-at {
-      font: inherit;
-      color: var(--accent);
-      background: none;
-      border: 0;
-      padding: 0;
-      cursor: pointer;
-      text-decoration: underline dotted;
+    .tl-eff {
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--radius-xs);
+      background: var(--panel-3);
     }
-    .tl-eps {
-      flex-basis: 100%;
+    .tl-line {
+      position: relative;
+      margin-top: 4px;
+      height: 14px;
+      border-radius: var(--radius-xs);
+      background: var(--well);
+    }
+    .ep {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-xs);
+      min-height: 0;
+      opacity: 0.9;
+    }
+    .ep:not(:disabled) {
+      cursor: pointer;
+    }
+    .ep:disabled {
+      opacity: 0.9;
+      cursor: default;
+    }
+    .ep:not(:disabled):hover,
+    .ep:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      z-index: 1;
+    }
+    .tl-axis {
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--fs-2xs);
+      color: var(--muted);
+    }
+    .tl-passive {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px 6px;
-      list-style: none;
-      margin: 2px 0 0;
-      padding: 0;
-    }
-    .tl-eps li {
-      border: 1px solid var(--line);
-      border-radius: var(--radius-pill);
-      padding: 1px 8px;
-      color: var(--text-2);
-    }
-    .tl-eps li.kill {
-      border-color: rgba(79, 209, 139, 0.6);
-    }
-    .tl-eps li.died {
-      border-color: rgba(255, 90, 90, 0.6);
+      align-items: center;
+      gap: 6px 8px;
     }
   `,
 })
 export class TraitLog {
+  private readonly i18n = inject(I18n);
   /** The explanation under the title (the match page has it in its guide, decision 424). */
   readonly hint = input(true);
   readonly players = input.required<readonly MatchPlayerView[]>();
@@ -247,21 +372,52 @@ export class TraitLog {
   readonly race = input(false);
   /** Decision 417: an episode's time shows it on the live map (the game's replay). */
   readonly seekable = input(false);
+  /** Length of the game in seconds: the scale of the episode timelines (decision 425). */
+  readonly duration = input(0);
   readonly pick = output<{ sec: number; run?: number }>();
 
   protected readonly bots = computed(() =>
     this.players()
       .filter((p) => p.traits?.length)
-      .map((p) => ({
-        key: `${p.name}/${p.run ?? 0}`,
-        name: p.name,
-        run: p.run,
-        side: p.entrantId === this.sideA() ? 'a' : 'b',
-        kills: this.race() ? p.monsters : p.kills,
-        deaths: p.deaths,
-        rows: (p.traits ?? []).map((t) => row(t)),
-      })),
+      .map((p) => {
+        const rows = (p.traits ?? []).map((t) => row(t));
+        return {
+          key: `${p.name}/${p.run ?? 0}`,
+          name: p.name,
+          run: p.run,
+          side: p.entrantId === this.sideA() ? 'a' : 'b',
+          kills: this.race() ? p.monsters : p.kills,
+          deaths: p.deaths,
+          active: rows.filter((r) => r.kind !== 'passive'),
+          passive: rows.filter((r) => r.kind === 'passive'),
+        };
+      }),
   );
+  /** The bots by side: red left, blue right (one column when narrow). */
+  protected readonly sides = computed(() =>
+    (['a', 'b'] as const)
+      .map((key) => ({ key, bots: this.bots().filter((b) => b.side === key) }))
+      .filter((s) => s.bots.length),
+  );
+  /** The end of the timelines: the game's length, at least the last episode's end. */
+  private readonly end = computed(() => {
+    let end = this.duration();
+    for (const b of this.bots())
+      for (const r of b.active) for (const e of r.episodes) end = Math.max(end, e.at + e.sec);
+    return Math.max(60, end);
+  });
+  protected readonly endText = computed(() => mmss(this.end()));
+
+  protected pos(sec: number): number {
+    return Math.min(100, (sec / this.end()) * 100);
+  }
+
+  protected epText(e: { time: string; sec: number; kills: number; died: boolean }): string {
+    const parts = [`${e.time}`, `${e.sec} s`];
+    if (e.kills) parts.push(this.i18n.t('feed.traitKills', { n: e.kills }));
+    parts.push(this.i18n.t(e.died ? 'feed.traitDied' : 'feed.traitLived'));
+    return parts.join(', ');
+  }
 }
 
 function row(t: TraitGameStats): TraitRow {

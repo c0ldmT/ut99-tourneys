@@ -29,52 +29,14 @@ const ARMOR_FULL = 250;
   imports: [TPipe, NameTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (compact()) {
-      <div class="list">
-        @for (s of rows(); track s.side.id) {
-          @for (p of s.players; track $index) {
-            <div class="crow" [class.b]="s.side.index === 1" [class.dead]="!p.alive">
-              <span class="tn">
-                <span class="nm"><na-name [name]="p.name" /></span>
-                @if (p.bot && bots()) {
-                  <span class="badge bot">BOT</span>
-                }
-              </span>
-              <span class="tk mono" [title]="(race() ? 'live.monstersDeaths' : 'live.kd') | t">
-                <b>{{ race() ? (p.monsters ?? p.kills) : p.kills }}</b> / {{ p.deaths }}
-              </span>
-              <span class="cb">
-                <span class="lc-bar"
-                  ><span [style.width.%]="hpW(p)" [style.background]="hp(p)"></span
-                ></span>
-                <span class="lc-bar thin"
-                  ><span class="lc-ar" [style.width.%]="arW(p)"></span
-                ></span>
-              </span>
-              <span class="cw">
-                @if (p.weapon) {
-                  <span class="lc-chip">{{ p.weapon }}</span>
-                }
-                @for (c of chips(p); track c.label) {
-                  <span [class]="c.cls">{{ c.label }}</span>
-                }
-                <span class="cv mono">{{ p.alive ? p.health : '–' }} · {{ p.armor }}</span>
-                @if (p.ping !== undefined) {
-                  <span [class]="pingCls(p.ping)">{{ p.ping }}</span>
-                }
-              </span>
-            </div>
-          }
-        }
-      </div>
-    } @else if (duel()) {
+    @if (duel()) {
       <div class="duel">
         @for (s of rows(); track s.side.id) {
           @for (p of s.players; track $index) {
             <div class="pcard" [class.b]="s.side.index === 1" [class.dead]="!p.alive">
               <div class="ptop">
                 <span class="pname"><na-name [name]="p.name" /></span>
-                @if (p.bot) {
+                @if (p.bot && bots()) {
                   <span class="badge bot">BOT</span>
                 }
                 @if (p.ping !== undefined) {
@@ -138,7 +100,7 @@ const ARMOR_FULL = 250;
               <div class="trow" [class.dead]="!p.alive">
                 <span class="tn">
                   <span class="nm"><na-name [name]="p.name" /></span>
-                  @if (p.bot) {
+                  @if (p.bot && bots()) {
                     <span class="badge bot">BOT</span>
                   }
                 </span>
@@ -347,46 +309,6 @@ const ARMOR_FULL = 250;
     .tk b {
       color: var(--text);
     }
-    .list {
-      display: grid;
-      gap: 6px;
-    }
-    .crow {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 4px 10px;
-      padding: 8px 10px;
-      border-radius: var(--radius-sm);
-      background: var(--panel-2);
-      box-shadow: inset 3px 0 0 var(--side-a);
-    }
-    .crow > * {
-      grid-area: auto;
-    }
-    .crow.b {
-      box-shadow: inset 3px 0 0 var(--side-b);
-    }
-    .crow.dead {
-      opacity: 0.5;
-    }
-    .cb {
-      grid-column: 1 / -1;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
-    .cw {
-      grid-column: 1 / -1;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px 6px;
-      align-items: center;
-      font-size: var(--fs-xs);
-    }
-    .cv {
-      color: var(--muted);
-      margin-left: auto;
-    }
     @container (max-width: 1060px) {
       .board:not(.one) .trow {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 46px 50px 36px;
@@ -423,9 +345,7 @@ export class LiveBoard {
   readonly sides = input.required<readonly LiveSide[]>();
   /** Monster Hunt: kills are monsters. */
   readonly race = input(false);
-  /** One row per player in a narrow column (match page side rail, decision 424). */
-  readonly compact = input(false);
-  /** BOT marks (off in the Dream Team, where every player is a bot). */
+  /** BOT marks (off in the Dream Team, where every player is a bot; decision 425). */
   readonly bots = input(true);
 
   protected readonly rows = computed(() =>

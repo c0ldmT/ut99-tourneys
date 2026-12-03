@@ -9,9 +9,8 @@ interface Row {
   /** i18n key and parameters of the line. */
   key: string;
   params: Record<string, string | number>;
-  /** Second line: the pairing with its state. */
-  sub?: string;
-  live?: boolean;
+  /** Second line: the pairing, the winner marked, and a live tag. */
+  pair?: { a: string; b: string; win: 0 | 1 | null; live: boolean };
 }
 
 /**
@@ -26,27 +25,38 @@ interface Row {
   host: { class: 'card' },
   template: `
     <h2>{{ (mode() === 'next' ? 'match.path.next' : 'match.path.from') | t }}</h2>
-    @for (r of rows(); track $index) {
-      @if (r.matchId) {
-        <a class="row" [routerLink]="['/t', tournament().id, 'm', r.matchId]">
-          <span
-            ><span class="mono id">{{ r.matchId }}</span> {{ r.key | t: r.params }}
-            @if (r.sub) {
-              <span class="muted sub" [class.live]="r.live">{{ r.sub }}</span>
-            }
-          </span>
-          <span aria-hidden="true">→</span>
-        </a>
-      } @else {
-        <div class="row">
-          <span class="muted">{{ r.key | t: r.params }}</span>
-        </div>
+    <div class="rows">
+      @for (r of rows(); track $index) {
+        @if (r.matchId) {
+          <a class="row" [routerLink]="['/t', tournament().id, 'm', r.matchId]">
+            <span class="txt">
+              <span class="top"
+                ><span class="mono id">{{ r.matchId }}</span> {{ r.key | t: r.params }}</span
+              >
+              @if (r.pair; as p) {
+                <span class="pair">
+                  <span [class.win]="p.win === 0">{{ p.a }}</span>
+                  <span class="vs">vs</span>
+                  <span [class.win]="p.win === 1">{{ p.b }}</span>
+                  @if (p.live) {
+                    <span class="badge running">{{ 'match.state.live' | t }}</span>
+                  }
+                </span>
+              }
+            </span>
+            <span aria-hidden="true">→</span>
+          </a>
+        } @else {
+          <div class="row">
+            <span class="txt muted">{{ r.key | t: r.params }}</span>
+          </div>
+        }
       }
-    }
-    <a class="row" [routerLink]="['/t', tournament().id]">
-      <span>{{ 'match.path.bracket' | t }}</span
-      ><span aria-hidden="true">→</span>
-    </a>
+      <a class="row" [routerLink]="['/t', tournament().id]">
+        <span class="txt">{{ 'match.path.bracket' | t }}</span
+        ><span aria-hidden="true">→</span>
+      </a>
+    </div>
   `,
   styles: `
     :host {
@@ -56,13 +66,17 @@ interface Row {
     h2 {
       margin: 0 0 12px;
     }
+    .rows {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 8px;
+    }
     .row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
       padding: 10px 12px;
-      margin-top: 6px;
       border-radius: var(--radius-sm);
       background: var(--panel-2);
       color: var(--text);
@@ -71,21 +85,35 @@ interface Row {
     a.row:hover {
       color: var(--accent);
     }
-    .row > span:first-child {
+    .txt {
       flex: 1;
       min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+    .pair {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 6px;
+      color: var(--text-2);
+    }
+    .pair .win {
+      color: var(--text);
+      font-weight: 700;
+    }
+    .pair .win::after {
+      content: ' ★';
+      color: var(--neuro);
+    }
+    .vs {
+      color: var(--muted);
+      font-size: var(--fs-xs);
     }
     .id {
       color: var(--muted);
       font-size: var(--fs-xs);
       margin-right: 6px;
-    }
-    .sub {
-      display: block;
-      margin-top: 2px;
-    }
-    .sub.live {
-      color: var(--live);
     }
   `,
 })
@@ -147,15 +175,11 @@ export class MatchPath {
     return this.tournament().projection?.entrants[id]?.displayName ?? id;
   }
 
-  /** The pairing of a match and its state (live, decided with the series score). */
-  private pairing(m: MatchState): { sub: string; live: boolean } {
-    const t = this.tournament();
-    const live = !!t.projection?.liveMatches?.[m.id];
+  /** The pairing of a match, its winner and whether it is being played. */
+  private pairing(m: MatchState): { pair: NonNullable<Row['pair']> } {
+    const live = !!this.tournament().projection?.liveMatches?.[m.id];
     const [a, b] = m.entrants;
-    let sub = `${this.name(a)} vs ${this.name(b)}`;
-    if (live) sub += ` · ${this.i18n.t('match.state.live')}`;
-    else if (m.status === 'completed' && m.winnerId)
-      sub = this.i18n.t('match.path.won', { name: this.name(m.winnerId), pair: sub });
-    return { sub, live };
+    const win = m.status === 'completed' && m.winnerId ? (m.winnerId === a ? 0 : 1) : null;
+    return { pair: { a: this.name(a), b: this.name(b), win, live } };
   }
 }

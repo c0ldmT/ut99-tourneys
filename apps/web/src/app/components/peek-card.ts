@@ -134,7 +134,7 @@ type Data =
     .peek {
       position: fixed;
       z-index: 60;
-      width: 260px;
+      width: 280px;
       padding: 10px 12px;
       display: grid;
       gap: 6px;
@@ -154,18 +154,20 @@ type Data =
     }
     .h {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
-      gap: 6px;
+      gap: 2px 6px;
       min-width: 0;
     }
+    /* Names wrap instead of being cut (decision 425). */
     .h b {
       font-family: var(--font-display);
       font-size: var(--fs-lg);
       font-style: italic;
+      line-height: 1.15;
       text-transform: uppercase;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
+      min-width: 0;
     }
     .tag {
       color: var(--hot-text);
@@ -318,7 +320,7 @@ export class PeekCard {
     const d = await this.load(t);
     if (!d || this.link !== a || !a.isConnected) return;
     const r = a.getBoundingClientRect();
-    const w = 260;
+    const w = 280;
     const x = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
     const up = r.bottom + 220 > window.innerHeight && r.top > 240;
     this.zone.run(() => {

@@ -693,18 +693,15 @@ a.tcard.udt.done {
 }
 .tabs.maps button {
   flex: 1 1 0;
-  min-width: 140px;
+  min-width: 150px;
   display: grid;
-  justify-items: start;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
   padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--panel-2) 70%, transparent);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   text-align: left;
 }
 .tabs.maps button.active {
@@ -721,23 +718,34 @@ a.tcard.udt.done {
 .tabs.maps button[aria-disabled='true'] {
   opacity: 0.55;
 }
+.tab-l {
+  grid-column: 1;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 .tab-sub {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font: 700 var(--fs-sm) var(--font-mono);
-  letter-spacing: 0;
-  text-transform: none;
+  grid-column: 1;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+  font-weight: 600;
   color: var(--text-2);
+}
+.tab-score {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font: 700 var(--fs-lg) var(--font-mono);
+  color: var(--text);
   white-space: nowrap;
 }
 @media (max-width: 520px) {
   .tabs.maps button {
-    min-width: 92px;
+    min-width: 132px;
     padding: 8px 10px;
   }
-  .tab-sub {
-    font-size: var(--fs-xs);
+  .tab-score {
+    font-size: var(--fs-base);
   }
 }
 
