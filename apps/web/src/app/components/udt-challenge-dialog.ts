@@ -28,6 +28,7 @@ import type {
 import { Segment, type Choice } from './choice';
 import { UdtClubMark } from './udt-club-mark';
 import { UdtCrestMark } from './udt-crest';
+import { DragScroll } from '../core/drag-scroll';
 
 /** Who the challenge goes to: one team, everybody, the own league tier. */
 type Who = 'team' | 'all' | 'tier';
@@ -55,7 +56,7 @@ const clock = (ms: number) => {
  */
 @Component({
   selector: 'udt-challenge-dialog',
-  imports: [FormsModule, TPipe, NeuroPipe, Coin, Segment, UdtClubMark, UdtCrestMark],
+  imports: [FormsModule, TPipe, NeuroPipe, Coin, Segment, UdtClubMark, UdtCrestMark, DragScroll],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dialog #dlg class="chd" aria-labelledby="chd-title" (close)="closed.emit()">
@@ -216,7 +217,7 @@ const clock = (ms: number) => {
 
           <section>
             <h3><span class="num">3</span>{{ 'udt.ch.dlg.when' | t }}</h3>
-            <div class="days">
+            <div class="days" naDragScroll>
               @for (d of slots()?.days ?? []; track d.date; let i = $index) {
                 <button
                   type="button"

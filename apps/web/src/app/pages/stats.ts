@@ -32,6 +32,7 @@ import type {
   StatsPlayerRow,
   StatsRecord,
 } from '../core/types';
+import { DragScroll } from '../core/drag-scroll';
 
 /** The worlds of the statistics (decision 423): tournaments, Dream Team, bets. */
 export type World = 't' | 'dt' | 'bets';
@@ -95,6 +96,7 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
     Avatar,
     StatsRecords,
     StatsDt,
+    DragScroll,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -160,7 +162,11 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
           }
         </div>
         @if (subTabs().length) {
-          <div class="udt-tabs" [style.--ac]="world() === 'dt' ? 'var(--udt)' : 'var(--accent)'">
+          <div
+            class="udt-tabs"
+            naDragScroll
+            [style.--ac]="world() === 'dt' ? 'var(--udt)' : 'var(--accent)'"
+          >
             @for (x of subTabs(); track x.id) {
               <a
                 [routerLink]="x.link"

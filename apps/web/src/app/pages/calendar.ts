@@ -6,6 +6,7 @@ import { Api } from '../core/api';
 import { I18n, TPipe } from '../core/i18n';
 import { Guide } from '../components/guide';
 import type { CalendarItem, CalendarKind, CalendarView } from '../core/types';
+import { DragScroll } from '../core/drag-scroll';
 
 type Group = 'all' | 'tour' | 'cup' | 'league' | 'season';
 type Mode = 'month' | 'list';
@@ -81,7 +82,7 @@ interface Cell {
  */
 @Component({
   selector: 'app-calendar',
-  imports: [Guide, Segment, NgTemplateOutlet, RouterLink, TPipe],
+  imports: [Guide, Segment, NgTemplateOutlet, RouterLink, TPipe, DragScroll],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="cal-head">
@@ -124,7 +125,7 @@ interface Cell {
     }
 
     <div class="cal-filters">
-      <div class="pills" role="group" [attr.aria-label]="'cal.kind' | t">
+      <div class="pills" naDragScroll role="group" [attr.aria-label]="'cal.kind' | t">
         @for (g of groups(); track g) {
           <button
             type="button"

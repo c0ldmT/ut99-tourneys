@@ -20,6 +20,7 @@ import { Coin } from '../core/brand';
 import { initials, slotSource } from '../bracket/grid';
 import { matchLabel } from '../core/match-path';
 import type { BetMatchView, Entrant, TournamentBets, TournamentDetail } from '../core/types';
+import { DragScroll } from '../core/drag-scroll';
 
 interface Draft {
   pick: string;
@@ -33,7 +34,7 @@ interface Draft {
  */
 @Component({
   selector: 'app-bet-panel',
-  imports: [NgTemplateOutlet, TPipe, FormsModule, NeuroPipe, RouterLink, Coin],
+  imports: [NgTemplateOutlet, TPipe, FormsModule, NeuroPipe, RouterLink, Coin, DragScroll],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- The stake form of one open match: sides, amount, quick stakes, the own bet, the tip. -->
@@ -172,7 +173,7 @@ interface Draft {
             >
           }
         </div>
-        <div class="bp-strip">
+        <div class="bp-strip" naDragScroll>
           @for (c of cards(); track c.id) {
             <div class="card bp-c" [class.sel]="formId() === c.id" [class.own]="c.own">
               <span class="bp-k">{{ c.label }}</span>

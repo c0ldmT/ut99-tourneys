@@ -93,6 +93,7 @@ import { hpColor, PU_AMP, PU_BELT, PU_BOOTS, PU_INVIS } from '../core/live';
 import { traitByMod } from '@tourney/udt';
 import type { Choice } from './choice';
 import { Segment } from './choice';
+import { DragScroll } from '../core/drag-scroll';
 
 /** A live stream without any event (positions, pings every 10 s) this long is opened again. */
 const STREAM_SILENT_MS = 25_000;
@@ -355,7 +356,7 @@ interface Colors {
  */
 @Component({
   selector: 'na-live-map',
-  imports: [TPipe, Segment, Icon],
+  imports: [TPipe, Segment, Icon, DragScroll],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- after the game: only with a stored track (games before the live map have none) -->
@@ -612,7 +613,7 @@ interface Colors {
                 </button>
               </div>
               @if (roster().length) {
-                <div class="whom" [attr.aria-label]="'lmap.whom' | t" role="group">
+                <div class="whom" naDragScroll [attr.aria-label]="'lmap.whom' | t" role="group">
                   @for (g of roster(); track $index) {
                     <span class="grp">
                       @for (p of g; track p.key) {

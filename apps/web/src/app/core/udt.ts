@@ -37,6 +37,7 @@ import { NeuroPipe } from './neuro';
 import { Toasts } from './toast';
 import { UDT_AREAS, udtAreaOf, udtAreas, type UdtAreaItem } from './udt-areas';
 import type { BotTraitsView, UdtCareer, UdtRarity, UdtTestState, UdtTraitOnBot } from './types';
+import { DragScroll } from './drag-scroll';
 
 export {
   baseValue,
@@ -401,7 +402,7 @@ export function staminaColor(s: number): string {
  */
 @Component({
   selector: 'udt-nav',
-  imports: [RouterLink, TPipe, WhenPipe],
+  imports: [RouterLink, TPipe, WhenPipe, DragScroll],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!bare()) {
@@ -449,7 +450,7 @@ export function staminaColor(s: number): string {
           }
         </div>
         @if (current(); as c) {
-          <div class="udt-tabs" [style.--ac]="c.color">
+          <div class="udt-tabs" naDragScroll [style.--ac]="c.color">
             @for (i of c.items; track i.label) {
               <a
                 [routerLink]="i.link"

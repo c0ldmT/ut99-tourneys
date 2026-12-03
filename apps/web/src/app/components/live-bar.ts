@@ -14,6 +14,7 @@ import { Icon } from '../core/brand';
 import { copyText, selectText } from '../core/clipboard';
 import { TPipe } from '../core/i18n';
 import type { LiveListItem } from './live-list';
+import { DragScroll } from '../core/drag-scroll';
 
 /** One side of the match the bar shows. */
 export interface BarSide {
@@ -31,7 +32,7 @@ export interface BarSide {
  */
 @Component({
   selector: 'na-live-bar',
-  imports: [RouterLink, TPipe, Icon],
+  imports: [RouterLink, TPipe, Icon, DragScroll],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -56,7 +57,12 @@ export interface BarSide {
           <span class="lb-clk mono">{{ c }}</span>
         }
         @if (items().length > 1) {
-          <span class="lb-ms" [attr.role]="linked() ? null : 'tablist'" [attr.aria-label]="label()">
+          <span
+            class="lb-ms"
+            naDragScroll
+            [attr.role]="linked() ? null : 'tablist'"
+            [attr.aria-label]="label()"
+          >
             @for (it of items(); track it.key) {
               @if (it.link) {
                 <a class="lb-m" [class.on]="it.key === selected()" [routerLink]="it.link">

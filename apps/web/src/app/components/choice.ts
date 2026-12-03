@@ -10,6 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Icon } from '../core/brand';
+import { DragScroll } from '../core/drag-scroll';
 import { I18n, TPipe } from '../core/i18n';
 
 /**
@@ -85,6 +86,21 @@ function followFocus(host: ElementRef<HTMLElement>, index: () => number): void {
 }
 
 /**
+ * How far a row has to scroll so that a tab is in view with some room at the edge (the fade of
+ * a scrolling row would cover it otherwise); 0 when it already is or the row does not scroll.
+ */
+export function intoView(row: HTMLElement, tab: HTMLElement, room = 36): number {
+  if (row.scrollWidth <= row.clientWidth) return 0;
+  const r = row.getBoundingClientRect();
+  const t = tab.getBoundingClientRect();
+  const first = tab === row.firstElementChild;
+  const last = tab === row.lastElementChild;
+  if (t.left < r.left + (first ? 0 : room)) return t.left - r.left - (first ? 0 : room);
+  if (t.right > r.right - (last ? 0 : room)) return t.right - r.right + (last ? 0 : room);
+  return 0;
+}
+
+/**
  * Two ways to choose (UX audit B2, decision 317). `na-tabs` switches what a page or panel shows
  * (tab row with underline, `role=tablist`); `na-segment` picks a value, a view or a filter
  * (`role=radiogroup`, joined buttons, `variant="chips"` for the rounded filter row). The element
@@ -96,6 +112,7 @@ function followFocus(host: ElementRef<HTMLElement>, index: () => number): void {
   selector: 'na-tabs',
   imports: [TPipe, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  hostDirectives: [DragScroll],
   host: {
     class: 'tabs',
     role: 'tablist',
@@ -170,6 +187,18 @@ export class Tabs<T extends string | number = string> {
 
   constructor() {
     followFocus(this.host, () => this.focusIndex());
+    // A row that scrolls keeps the chosen tab in view (the row moves, not the page).
+    effect(() => {
+      const i = this.focusIndex();
+      this.options();
+      untracked(() =>
+        setTimeout(() => {
+          const row: HTMLElement = this.host.nativeElement;
+          const tab = row.querySelectorAll<HTMLElement>(':scope > button')[i];
+          if (tab) row.scrollLeft += intoView(row, tab);
+        }),
+      );
+    });
   }
 
   protected pick(o: Choice<T>): void {

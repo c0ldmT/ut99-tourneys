@@ -49,6 +49,7 @@ import type {
   TournamentSummary,
   UdtBrawlView,
 } from '../core/types';
+import { DragScroll } from '../core/drag-scroll';
 
 /**
  * The games of one evening (one row of the list): the league's, or the challenges' of a day
@@ -111,6 +112,7 @@ const AGENDA = 4;
     BotFaces,
     MatchTile,
     UdtPickDialog,
+    DragScroll,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -680,7 +682,7 @@ const AGENDA = 4;
           >
         </div>
         @if (resultRows().length) {
-          <div class="sp-results">
+          <div class="sp-results" naDragScroll>
             @for (r of resultRows(); track r.id) {
               @if (r.ev; as e) {
                 @if (evGame(e); as m) {
@@ -757,7 +759,7 @@ const AGENDA = 4;
             <h2 id="sp-series">{{ 'series.title' | t }}</h2>
             <span class="n">{{ seriesShown().length }}</span>
           </div>
-          <div class="sp-series">
+          <div class="sp-series" naDragScroll>
             @for (s of seriesShown(); track s.id) {
               <button
                 type="button"

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { I18n, TPipe } from '../core/i18n';
 import { addDays, isoWeekNo } from '../core/plan';
 import type { PlanWeek } from '../core/types';
+import { DragScroll } from '../core/drag-scroll';
 
 /**
  * The outlook of the resource plan (decision 408): the next weeks side by side, per day a bar of
@@ -9,10 +10,10 @@ import type { PlanWeek } from '../core/types';
  */
 @Component({
   selector: 'na-plan-outlook',
-  imports: [TPipe],
+  imports: [TPipe, DragScroll],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="po-row">
+    <div class="po-row" naDragScroll>
       @for (w of cards(); track w.monday) {
         <button
           type="button"

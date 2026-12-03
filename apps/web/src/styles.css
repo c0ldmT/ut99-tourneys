@@ -653,6 +653,16 @@ a.tcard.udt.done {
     animation-timeline: scroll(self inline);
   }
 }
+/* A row dragged with the mouse (core/drag-scroll.ts): no snapping or selecting on the way. */
+.drag-scrolling {
+  cursor: grabbing;
+  user-select: none;
+  scroll-snap-type: none !important;
+  scroll-behavior: auto !important;
+}
+.drag-scrolling * {
+  cursor: grabbing !important;
+}
 .tabs button {
   border: none;
   border-bottom: 2px solid transparent;
