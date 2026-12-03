@@ -105,7 +105,7 @@ const tournament = (over, settings) => ({
   ...over,
 });
 
-/** Demo data: a season, Dream Team with AI managers, four simulated cups, four league evenings. */
+/** Demo data: a season, Dream Team with test and AI managers, four simulated cups, four league evenings. */
 async function seed() {
   const admin = await Client.login('Mario', true);
   const players = {};
@@ -121,6 +121,9 @@ async function seed() {
   const end = new Date(Date.UTC(y, m - 1, d + 30)).toISOString().slice(0, 10);
   await admin.post('/seasons', { startDate: today, endDate: end });
   await admin.post('/udt/test/managers', { count: 8 });
+  // Two AI managers: the league shows all its marks (manager, AI manager, placeholder).
+  await admin.put('/settings/udt', { aiEnabled: true, aiCount: 2 });
+  await admin.post('/udt/ai/ensure');
   await admin.post('/udt/test/market-day');
   const teams = [
     [admin, 'Nexus Gaming', 'NX', 'Nova'],
@@ -216,6 +219,8 @@ async function routes(admin) {
     ['udt-team', '/udt/team'],
     ...(bot ? [['udt-bot', `/udt/bot/${bot}`]] : []),
     ['udt-league', '/udt/league'],
+    ['udt-league-games', '/udt/league/games'],
+    ['udt-league-final', '/udt/league/final'],
     ['udt-market', '/udt/market'],
     ['udt-packs', '/udt/packs'],
     ['udt-trades', '/udt/trades'],
