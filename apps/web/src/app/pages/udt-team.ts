@@ -37,7 +37,7 @@ import {
   valueScore,
   type CardBot,
 } from '../core/udt';
-import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
+import { DEFAULT_ECONOMY, ROSTER_PLACES, STARTER_SKILL } from '@tourney/udt';
 
 /** Dream Team: founding the team (starter bot), the lineups, the roster and the ledger. */
 @Component({
@@ -181,8 +181,12 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
                 <dd class="tm-out">−{{ salary() | neuro }}</dd>
               </div>
               <div class="opt">
-                <dt>{{ 'udt.team.bots' | t }}</dt>
-                <dd>{{ v.roster.length }}</dd>
+                <dt>{{ 'udt.team.roster' | t }}</dt>
+                <dd>
+                  {{
+                    'udt.academy.of' | t: { n: v.roster.length, of: v.places?.max ?? rosterPlaces }
+                  }}
+                </dd>
               </div>
             </dl>
           </div>
@@ -201,6 +205,7 @@ import { DEFAULT_ECONOMY, STARTER_SKILL } from '@tourney/udt';
               [inventory]="inventory()"
               [weapons]="weapons()"
               [selected]="panelId()"
+              [places]="v.places ?? null"
               (changed)="saveLineup($event)"
               (trait)="assign($event)"
               (open)="openBot($event)"
@@ -329,6 +334,8 @@ export class UdtTeamPage {
   // Look and chat lines of the starter (founding); the bot panel edits own bots
   protected readonly foundLook = emptyLook();
   protected readonly looks = signal<UdtLooks | null>(null);
+  /** The roster's places without the boarding school. */
+  protected readonly rosterPlaces = ROSTER_PLACES;
   /** Neuro per stamina point (rest with Neuro). */
   protected readonly restPrice = DEFAULT_ECONOMY.restPrice;
   /** The saved lineups (bot ids per slot); the board changes and saves them at once. */

@@ -21,7 +21,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { I18n, TPipe } from '../core/i18n';
-import type { UdtInventoryCard, UdtRosterBot } from '../core/types';
+import type { UdtInventoryCard, UdtRosterBot, UdtRosterPlaces } from '../core/types';
 import { rosterCard, UdtCard, type CardBot } from '../core/udt';
 import {
   placeBot,
@@ -209,6 +209,16 @@ export interface TraitDrop {
                 [ngTemplateOutlet]="botTpl"
                 [ngTemplateOutletContext]="{ $implicit: b, pos: null, label: '' }"
               />
+            </div>
+          }
+          @if (places()?.eighth; as e) {
+            <!-- The boarding school's 8th roster place while it is free (decision 442). -->
+            <div class="place">
+              <div class="empty eighth">
+                <b>{{ 'udt.board.eighth' | t }}</b>
+                <span>{{ 'udt.board.eighth.' + e | t }}</span>
+                <a routerLink="/udt/academy">{{ 'udt.nav.academy' | t }}</a>
+              </div>
             </div>
           }
           <div
@@ -413,6 +423,12 @@ export interface TraitDrop {
       color: var(--muted);
       font-size: var(--fs-sm);
     }
+    .empty.eighth {
+      border-color: color-mix(in srgb, var(--live) 55%, transparent);
+    }
+    .empty.eighth b {
+      color: var(--live);
+    }
     /* Places that take what is dragged or picked. */
     .cdk-drop-list-receiving,
     .picking .target {
@@ -583,6 +599,8 @@ export class UdtLineupBoard {
   readonly tag = input<string | undefined>(undefined);
   readonly inventory = input<UdtInventoryCard[]>([]);
   readonly weapons = input<{ name: string; label: string }[]>([]);
+  /** The roster's places: the boarding school's free 8th place shows next to the bots. */
+  readonly places = input<UdtRosterPlaces | null>(null);
   /** The bot whose details are open (marked on the board). */
   readonly selected = input<string | null>(null);
   private readonly i18n = inject(I18n);

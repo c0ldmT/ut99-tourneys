@@ -453,6 +453,8 @@ describe('Unreal Dream Team: academy', () => {
   it('club house: levels, effects, crest and trophies (decisions 264, 266)', async () => {
     const { mario, marioId, db } = await setup();
     const view = (await mario.get('/udt')).body;
+    // Seven roster places; the boarding school shows its 8th on My team (decision 442).
+    expect(view.places).toEqual({ max: 7, eighth: null });
     expect(view.club.map((c: { kind: string }) => c.kind)).toEqual([
       'training',
       'physio',
@@ -479,7 +481,10 @@ describe('Unreal Dream Team: academy', () => {
       expect(r.status, `${kind} ${JSON.stringify(r.body)}`).toBe(200);
     }
     expect((await mario.post('/udt/club/nope')).status).toBe(404);
+    expect((await mario.post('/udt/club/boarding')).status).toBe(200);
     const after = (await mario.get('/udt')).body;
+    // The starter is an own bot below level 10: any bot may take the 8th place.
+    expect(after.places).toEqual({ max: 8, eighth: 'any' });
     expect(after.club.find((c: { kind: string }) => c.kind === 'training')).toMatchObject({
       level: 3,
       price: null,

@@ -2228,6 +2228,16 @@ export interface UdtView {
   clubSpent?: number;
   /** Hidden traits that came free since the last look (decision 268; scrap: held already). */
   anlagen?: { code: string; scrap: boolean }[];
+  /**
+   * The roster's places (decision 442): 7, with the boarding school 8. `eighth`: who may take
+   * the 8th while it is free - any bot, or only an own bot below level 10.
+   */
+  places?: UdtRosterPlaces | null;
+}
+
+export interface UdtRosterPlaces {
+  max: number;
+  eighth: 'any' | 'young' | null;
 }
 
 /** A club's crest (decision 266): shape and colour of CREST_SHAPES / CREST_COLORS. */

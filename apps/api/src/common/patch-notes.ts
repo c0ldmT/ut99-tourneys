@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 442,
+    date: '2026-12-03',
+    en: {
+      title: 'My team: the 8th roster place shows',
+      items: [
+        'With the boarding school your roster has an 8th place - it worked, but you could not see it. My team now reads "Roster 7 of 8", and the free place stands under "Not in the lineup" with who may take it: any bot while an own bot below level 10 is in your roster, otherwise only such a bot (a talent or a bot from a blueprint).',
+      ],
+    },
+    de: {
+      title: 'Mein Team: der 8. Kaderplatz ist zu sehen',
+      items: [
+        'Mit dem Jugendinternat hat dein Kader einen 8. Platz - er hat funktioniert, war aber nirgends zu sehen. Mein Team zeigt jetzt „Kader 7 von 8“, und der freie Platz steht unter „Nicht aufgestellt“ mit der Angabe, wer ihn nehmen darf: jeder Bot, solange ein eigener Bot unter Level 10 im Kader ist, sonst nur ein solcher Bot (ein Talent oder ein Bot aus einem Bauplan).',
+      ],
+    },
+  },
+  {
     id: 441,
     date: '2026-12-03',
     en: {

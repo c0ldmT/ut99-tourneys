@@ -1095,6 +1095,8 @@ export class UdtService {
       crest: team ? this.crestOf(season.number, user.id) : null,
       /** Neuro put into the club house this season (decision 268). */
       clubSpent: team ? this.clubSpent(season.number, user.id) : 0,
+      /** The roster's places, the boarding school's 8th among them (decision 442). */
+      places: team ? this.rosterPlaces(user.id, season.number, roster) : null,
       wallet: this.ledger.spendable(user.id),
       starterBudget: this.settings.get().udt.starterBudget,
       starterExtra: this.settings.get().udt.starterExtra,
@@ -1208,6 +1210,25 @@ export class UdtService {
     if (roster.length < ROSTER_PLACES) return true;
     if (roster.length > ROSTER_PLACES || !this.clubFx(season, userId).boarding) return false;
     return young || roster.some((r) => r.own && r.level < BOARDING_BELOW_LEVEL);
+  }
+
+  /**
+   * The roster's places for My team (decision 442): 7, with the boarding school 8. While the 8th
+   * is free, `eighth` says who may take it: any bot once an own bot below level 10 is in the
+   * roster, else only such a bot (a talent, a blueprint build). Null without the school or with
+   * the place taken.
+   */
+  rosterPlaces(
+    userId: string,
+    season: number,
+    roster: readonly RosterBot[] = this.roster(userId, season),
+  ): { max: number; eighth: 'any' | 'young' | null } {
+    if (!this.clubFx(season, userId).boarding) return { max: ROSTER_PLACES, eighth: null };
+    const young = roster.some((r) => r.own && r.level < BOARDING_BELOW_LEVEL);
+    return {
+      max: ROSTER_PLACES + 1,
+      eighth: roster.length > ROSTER_PLACES ? null : young ? 'any' : 'young',
+    };
   }
 
   /** The roster's places now: 7, an 8th with the boarding school while a young own bot is in it. */

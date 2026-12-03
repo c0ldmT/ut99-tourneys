@@ -22,6 +22,8 @@ const COLOR_NAMES = ['violet', 'cyan', 'gold', 'green', 'red', 'blue', 'pink', '
 /** A building with a page of its own: where its link leads. */
 const LINKS: Partial<Record<ClubUpgrade, { link: string; fragment?: string }>> = {
   analysis: { link: '/udt/team' },
+  // The 8th roster place shows on My team (decision 442).
+  boarding: { link: '/udt/team' },
   trophy: { link: '/udt/club', fragment: 'trophies' },
 };
 
