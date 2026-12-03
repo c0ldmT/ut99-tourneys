@@ -180,6 +180,13 @@ export class UdtController {
           mine: t.userId === user.id,
           bots: roster.length,
           value: roster.reduce((n, r) => n + r.value, 0),
+          // The teams list shows who plays (decision 441): the lineup first, then by skill.
+          crest: this.udt.crestOf(season, t.userId),
+          faces: [...roster]
+            .sort(
+              (a, b) => (a.dmSlot ?? 9) - (b.dmSlot ?? 9) || b.effective.skill - a.effective.skill,
+            )
+            .map((r) => ({ name: r.name, skill: r.effective.skill, rarity: r.rarity })),
         };
       })
       .sort((a, b) => Number(a.ai) - Number(b.ai) || b.value - a.value);
@@ -197,6 +204,7 @@ export class UdtController {
       team,
       manager: this.users.byId(userId)?.displayName ?? '?',
       ai: this.udt.aiIds().has(userId),
+      crest: this.udt.crestOf(season, userId),
       roster: this.udt
         .roster(userId, season)
         .map((r) => ({ ...r, career: careers.get(r.botId) ?? null })),

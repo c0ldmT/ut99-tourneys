@@ -52,6 +52,33 @@ describe('Dream Team test mode', () => {
     expect((await admin.post('/udt/test/season-end')).status).toBe(200);
     expect((await admin.get('/udt/test')).body.season).toBeNull();
   });
+
+  it('gives Neuro and sets a roster bot level and stamina for UI reviews (decision 441)', async () => {
+    ({ api } = await startApi({ TEST_MODE: 'true' }));
+    const admin = await Client.login(api, 'Boss', true);
+    await admin.req('PUT', '/settings/udt', { enabled: true });
+    await startSeason(admin);
+    await admin.post('/udt/team', {
+      name: 'Nexus',
+      tag: 'NX',
+      starter: { name: 'Nova', skill: 3 },
+    });
+    const before = (await admin.get('/udt')).body;
+    expect((await admin.post('/udt/test/neuro', { amount: 5000 })).status).toBe(200);
+    const botId = before.roster[0].botId as string;
+    const set = await admin.post(`/udt/test/roster/${botId}`, { level: 10, stamina: 34 });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    expect((await admin.post('/udt/test/roster/nobody', { level: 2 })).status).toBe(404);
+    const after = (await admin.get('/udt')).body;
+    expect(after.wallet.balance).toBe(before.wallet.balance + 5000);
+    expect(after.roster[0]).toMatchObject({ level: 10, slots: 5, stamina: 34 });
+    // The teams list shows who plays, the yearbook what a bot card needs (decision 441).
+    const squads = (await admin.get('/udt/squads')).body;
+    expect(squads[0]).toMatchObject({ crest: null, faces: [{ name: 'Nova', skill: 3 }] });
+    const book = (await admin.get('/udt/yearbook')).body;
+    expect(book.bots[0]).toMatchObject({ name: 'Nova', level: 10, slots: 5, stamina: 34 });
+    expect(book.bots[0].udtTraits).toEqual([]);
+  });
 });
 
 describe('Dream Team high stakes', () => {

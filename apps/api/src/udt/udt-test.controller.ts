@@ -2,7 +2,13 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post } from '@nestjs/co
 import { AdminOnly, CurrentUser } from '../auth/guard.js';
 import type { User } from '../auth/users.service.js';
 import { ZodPipe } from '../common/http.js';
-import { AdvanceBody, ManagersBody, UdtTestService } from './udt-test.service.js';
+import {
+  AdvanceBody,
+  ManagersBody,
+  NeuroBody,
+  RosterBotBody,
+  UdtTestService,
+} from './udt-test.service.js';
 
 /** Dream Team test mode (TEST_MODE=1 only, admins): time, market days, simulation, managers. */
 @AdminOnly()
@@ -55,6 +61,23 @@ export class UdtTestController {
   @HttpCode(200)
   managers(@Body(new ZodPipe(ManagersBody)) body: { count: number }) {
     return this.test.createManagers(body.count);
+  }
+
+  /** Neuro for the caller and a roster bot's level and stamina: a full team for UI reviews. */
+  @Post('neuro')
+  @HttpCode(200)
+  neuro(@CurrentUser() user: User, @Body(new ZodPipe(NeuroBody)) body: { amount: number }) {
+    return this.test.neuro(user, body.amount);
+  }
+
+  @Post('roster/:botId')
+  @HttpCode(200)
+  rosterBot(
+    @CurrentUser() user: User,
+    @Param('botId') botId: string,
+    @Body(new ZodPipe(RosterBotBody)) body: { level?: number; stamina?: number },
+  ) {
+    return this.test.rosterBot(user, botId, body);
   }
 
   @Post('signatures')

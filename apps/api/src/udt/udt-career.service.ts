@@ -11,6 +11,7 @@ import {
   type Career,
   type SignatureProfile,
   type StageMark,
+  traitSlots,
 } from '@tourney/udt';
 import { z } from 'zod';
 import type { User } from '../auth/users.service.js';
@@ -309,7 +310,12 @@ export class UdtCareerService implements OnModuleInit {
   }
 
   /** A yearbook entry; `keptTo`: the bot was kept for that season (the row is of the old one). */
-  private entry(b: typeof udtBots.$inferSelect, keptTo: number | null = null) {
+  private entry(
+    b: typeof udtBots.$inferSelect,
+    keptTo: number | null = null,
+    /** The traits on the season's bots (the yearbook reads them once for all entries). */
+    onBots: ReturnType<UdtService['traitsOnBots']> | null = null,
+  ) {
     const lib = this.bots.list().find((x) => x.id === b.botId);
     const r = this.db
       .select()
@@ -354,6 +360,14 @@ export class UdtCareerService implements OnModuleInit {
       games: r?.games ?? 0,
       xp: r?.xp ?? 0,
       level,
+      // What a bot card shows of a roster bot (decision 441): its trait slots and stamina.
+      ...(r && onBots
+        ? {
+            slots: traitSlots(level),
+            udtTraits: onBots.get(b.botId) ?? [],
+            stamina: r.stamina,
+          }
+        : {}),
       breeder: this.users.byId(breederOf(b))?.displayName ?? '?',
       team: team?.name ?? '?',
       tag: team?.tag ?? '',
@@ -397,6 +411,7 @@ export class UdtCareerService implements OnModuleInit {
     ].sort((a, b) => b - a);
     const s = season ?? seasons[0] ?? this.udt.season().number;
     const rows = this.db.select().from(udtBots).where(eq(udtBots.season, s)).all();
+    const onBots = this.udt.traitsOnBots(s);
     // Keepers moved on to a later season: they belong to this class too (with that season's
     // roster row: games and experience of this season).
     const kept = this.db
@@ -407,13 +422,13 @@ export class UdtCareerService implements OnModuleInit {
       .flatMap((k) => {
         const b = this.db.select().from(udtBots).where(eq(udtBots.botId, k.botId)).get();
         return b && b.season !== s
-          ? [this.entry({ ...b, season: s, userId: k.userId }, s + 1)]
+          ? [this.entry({ ...b, season: s, userId: k.userId }, s + 1, onBots)]
           : [];
       });
     return {
       season: s,
       seasons,
-      bots: [...rows.map((b) => this.entry(b)), ...kept].sort(
+      bots: [...rows.map((b) => this.entry(b, null, onBots)), ...kept].sort(
         (a, b) =>
           Number(b.status === 'graduated') - Number(a.status === 'graduated') || b.xp - a.xp,
       ),

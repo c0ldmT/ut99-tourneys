@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Entrant, NewTournamentEvent } from '@tourney/protocol';
 import {
   botStrength,
@@ -7,6 +7,7 @@ import {
   modTraitsEffect,
   valueScore,
   prestigeCodeEffect,
+  xpForLevel,
 } from '@tourney/udt';
 import { z } from 'zod';
 import type { User } from '../auth/users.service.js';
@@ -15,7 +16,8 @@ import { BotsService } from '../bots/bots.service.js';
 import { conflict, notFound } from '../common/http.js';
 import { CLOCK, CONFIG, ShiftClock, type ApiClock, type ApiConfig } from '../config.js';
 import { DB, type Db } from '../db/database.js';
-import { tournaments } from '../db/schema.js';
+import { tournaments, udtRoster } from '../db/schema.js';
+import { LedgerService } from '../ledger/ledger.service.js';
 import { nextDay, zonedMs } from '../seasons/season-time.js';
 import { SeasonsService } from '../seasons/seasons.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -37,6 +39,11 @@ export const AdvanceBody = z.object({
     .int()
     .min(1)
     .max(24 * 42),
+});
+export const NeuroBody = z.object({ amount: z.number().int().min(1).max(1_000_000) });
+export const RosterBotBody = z.object({
+  level: z.number().int().min(1).max(30).optional(),
+  stamina: z.number().int().min(0).max(100).optional(),
 });
 export const ManagersBody = z.object({ count: z.number().int().min(1).max(16) });
 
@@ -68,7 +75,49 @@ export class UdtTestService {
     @Inject(UdtCareerService) private readonly career: UdtCareerService,
     @Inject(AgentsService) private readonly agents: AgentsService,
     @Inject(UdtChallengesService) private readonly challenges: UdtChallengesService,
+    @Inject(LedgerService) private readonly ledger: LedgerService,
   ) {}
+
+  /**
+   * Neuro for the caller, to build a full team for a UI review (decision 441): booked like a
+   * match reward of the running season.
+   */
+  neuro(by: User, amount: number) {
+    this.assertTestMode();
+    const season = this.udt.season().number;
+    this.ledger.book({
+      season,
+      userId: by.id,
+      kind: 'udt_reward',
+      amount,
+      ref: `test-neuro:${by.id}:${this.clock.now()}`,
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Sets the experience (by level) and the stamina of one of the caller's roster bots: levels
+   * open trait slots, tired bots show on My team (decision 441).
+   */
+  rosterBot(by: User, botId: string, body: { level?: number; stamina?: number }) {
+    this.assertTestMode();
+    const season = this.udt.season().number;
+    const at = and(
+      eq(udtRoster.season, season),
+      eq(udtRoster.userId, by.id),
+      eq(udtRoster.botId, botId),
+    );
+    if (!this.db.select().from(udtRoster).where(at).get()) throw notFound('bot');
+    this.db
+      .update(udtRoster)
+      .set({
+        ...(body.level !== undefined ? { xp: xpForLevel(body.level) } : {}),
+        ...(body.stamina !== undefined ? { stamina: body.stamina } : {}),
+      })
+      .where(at)
+      .run();
+    return { ok: true };
+  }
 
   /** Draws the signatures of the running season now (again; decision 273). */
   signatures() {
