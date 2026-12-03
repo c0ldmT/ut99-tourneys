@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Start page: the live tiles link the tournament page with the bracket again (tournament name and Bracket), the tile itself still opens the match (decision 429).
 - Start page polished: For you with the next thing large and an agenda, rows in fixed columns with the lineup as bot faces and one action box, results and archive with the final as two lines, series cards with a week strip (`myBots.bots`, decision 427).
 - Start page Matches renewed: For you (check-in, your match, registrations with the cup bots), a live tile per match like the match page's scoreboard, coming up for a week with register in the row and planned series editions, result cards with the final and your place, a series strip; one filter row with the worlds Tournaments and Dream Team (`myMatch`, `checkIn`, `final`, `myPlace` in the list, archive `kind=dt`, decision 426).
 - Match page in one column: the live map, feed and bets over the full width, traits in the game as timelines per trait, facts as labelled values instead of dotted lines, names never cut (decision 425).

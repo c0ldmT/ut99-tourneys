@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 429,
+    date: '2026-12-03',
+    en: {
+      title: 'Matches: back to the bracket',
+      items: [
+        'Live tiles on the start page: the tournament name and "Bracket" open the tournament page with the bracket again; the tile itself opens the match.',
+      ],
+    },
+    de: {
+      title: 'Matches: zurück zum Turnierbaum',
+      items: [
+        'Live-Kacheln der Startseite: Turniername und „Turnierbaum“ öffnen wieder die Turnierseite mit dem Turnierbaum; die Kachel selbst öffnet das Match.',
+      ],
+    },
+  },
+  {
     id: 427,
     date: '2026-12-03',
     en: {
