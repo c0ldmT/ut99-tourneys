@@ -1602,10 +1602,16 @@ export class UdtEventsService implements OnModuleInit, OnModuleDestroy {
       ids: specs.flatMap((b) => (b.id ? [b.id] : [])),
       picked: !!picks,
       tired: [],
+      // Drawn: the skill as drawn - the game plays that one (the roster's level stays).
       bots: specs.map((b) => {
         const r = b.id ? roster.get(b.id) : undefined;
         return r
-          ? { ...cupBot(r, false), name: strip(b.name) }
+          ? {
+              ...cupBot(r, false),
+              name: strip(b.name),
+              skill: b.skill,
+              rarity: botRarity(b.skill),
+            }
           : {
               id: b.id ?? '',
               name: strip(b.name),

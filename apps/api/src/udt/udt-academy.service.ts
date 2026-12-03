@@ -50,6 +50,8 @@ import { DB, type Db } from '../db/database.js';
 import { bots, udtBlueprints, udtBots, udtRoster, udtScouts, udtTraits } from '../db/schema.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { ROSTER_MAX } from './udt-market.service.js';
+import { playingBots } from './udt-playing.js';
+import { EventLogService } from '../tournaments/event-log.service.js';
 import {
   BotLookBody,
   gameName,
@@ -117,6 +119,7 @@ export class UdtAcademyService {
     @Inject(BotsService) private readonly bots: BotsService,
     @Inject(LedgerService) private readonly ledger: LedgerService,
     @Inject(UdtService) private readonly udt: UdtService,
+    @Inject(EventLogService) private readonly events: EventLogService,
   ) {}
 
   private now() {
@@ -607,6 +610,13 @@ export class UdtAcademyService {
     if (why === 'potential')
       throw conflict('the potential is skill {potential}', { potential: own.potential });
     if (why === 'max') throw conflict('the value is at its maximum');
+    // A bot in a seeded or running Dream Team tournament keeps its skill until that one is over
+    // (decision 430): a cup with a skill cap must not be finished by a stronger bot, and its card
+    // would show a skill the game does not play. Values stay open.
+    if (stat === 'skill' && playingBots(this.db, this.events, user.id).has(botId))
+      throw conflict('{name} plays in a running Dream Team tournament: raise the skill after it', {
+        name: r.name,
+      });
     if (stat === 'skill') this.bots.update(botId, { skill: Math.round(r.skill) + 1 });
     else this.bots.update(botId, { traits: { ...r.traits, [stat]: developValue(r.traits[stat]) } });
     this.db

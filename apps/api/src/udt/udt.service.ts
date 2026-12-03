@@ -101,6 +101,8 @@ import { today } from '../seasons/season-time.js';
 import { SeasonsService, type Season } from '../seasons/seasons.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { User } from '../auth/users.service.js';
+import { EventLogService } from '../tournaments/event-log.service.js';
+import { playingBots } from './udt-playing.js';
 
 /** The longest name in the game (UT cuts there): tag + bot name. */
 const GAME_NAME_CHARS = 24;
@@ -338,6 +340,7 @@ export class UdtService {
     @Inject(SeasonsService) private readonly seasons: SeasonsService,
     @Inject(BotsService) private readonly bots: BotsService,
     @Inject(LedgerService) private readonly ledger: LedgerService,
+    @Inject(EventLogService) private readonly events: EventLogService,
   ) {}
 
   /**
@@ -1038,7 +1041,11 @@ export class UdtService {
     const team = this.team(user.id, season.number);
     // First: a talent's hidden trait that came free shows in this very view (decision 267).
     if (team) this.grantAnlagen(season.number, user.id);
-    const roster = team ? this.roster(user.id, season.number) : [];
+    // Bots in a seeded or running Dream Team tournament: no skill step until it ends (430).
+    const playing = team ? playingBots(this.db, this.events, user.id) : new Set<string>();
+    const roster = team
+      ? this.roster(user.id, season.number).map((r) => ({ ...r, playing: playing.has(r.botId) }))
+      : [];
     return {
       enabled,
       // Founding again: last season's name and tag, and the keepers that come along.
