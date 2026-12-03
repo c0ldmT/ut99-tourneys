@@ -69,6 +69,13 @@ export class UdtTestController {
     return this.test.act();
   }
 
+  /** Test profiles for the game servers and the challenges' tick now (decision 440). */
+  @Post('challenges/tick')
+  @HttpCode(200)
+  challengesTick() {
+    return this.test.challengesTick();
+  }
+
   /** The AI managers answer every waiting challenge now and each makes one (decision 336). */
   @Post('challenges/act')
   @HttpCode(200)

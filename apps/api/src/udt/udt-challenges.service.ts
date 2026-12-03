@@ -116,6 +116,18 @@ type Row = typeof udtChallenges.$inferSelect;
 export type ChallengeRow = Row;
 /** What a challenge's game depends on (its format). */
 export type ChallengeFormat = Pick<Row, 'mode' | 'teamSize' | 'bestOf' | 'map' | 'hardness'>;
+
+/** A played challenge's score, challenger first (decision 440). */
+export interface ChallengeScore {
+  /** Frags of the one game, games won in a series, final times of a race in ms. */
+  kind: 'frags' | 'games' | 'time';
+  from: number | null;
+  to: number | null;
+}
+
+/** Results in a rival's form, results in the record's history. */
+const FORM_GAMES = 5;
+const HISTORY_GAMES = 50;
 type Status =
   | 'pending'
   | 'accepted'
@@ -1638,12 +1650,15 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const games = this.playedBy(user.id);
     const season = this.udt.seasonNumber();
     const ai = this.udt.aiIds();
-    const by = new Map<string, { won: number; lost: number; net: number; last: string }>();
+    type Tally = { won: number; lost: number; net: number; last: string; form: ('W' | 'L')[] };
+    const by = new Map<string, Tally>();
     for (const c of games) {
       const other = c.fromUser === user.id ? c.toUser! : c.fromUser;
-      const r = by.get(other) ?? { won: 0, lost: 0, net: 0, last: c.decidedAt ?? '' };
+      const r = by.get(other) ?? { won: 0, lost: 0, net: 0, last: c.decidedAt ?? '', form: [] };
       if (c.winnerUser === user.id) r.won++;
       else r.lost++;
+      // newest first here; the form reads oldest to newest
+      if (r.form.length < FORM_GAMES) r.form.unshift(c.winnerUser === user.id ? 'W' : 'L');
       r.net += this.net(c, user.id);
       by.set(other, r);
     }
@@ -1661,10 +1676,14 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(neuroLedger.userId, user.id), eq(neuroLedger.kind, 'udt_challenge_record')))
       .all();
     const won = games.filter((c) => c.winnerUser === user.id).length;
+    // The run of the last results: won or lost that many in a row.
+    const last = games[0] ? games[0].winnerUser === user.id : null;
+    const run = games.findIndex((c) => (c.winnerUser === user.id) !== last);
     return {
       won,
       lost: games.length - won,
       net: games.reduce((n, c) => n + this.net(c, user.id), 0),
+      streak: last === null ? null : { won: last, games: run < 0 ? games.length : run },
       records: bonuses.length,
       recordNeuro: bonuses.reduce((n, b) => n + b.amount, 0),
       rivals: [...by.entries()]
@@ -1672,13 +1691,17 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
           userId,
           ...nameOf(userId),
           ai: ai.has(userId),
+          ...(ai.has(userId) || !this.users.byId(userId)
+            ? {}
+            : { managerName: this.users.byId(userId)!.displayName }),
           won: r.won,
           lost: r.lost,
           net: r.net,
+          form: r.form,
           rival: r.won + r.lost >= UdtChallengesService.RIVAL_FROM,
         }))
         .sort((a, b) => b.won + b.lost - (a.won + a.lost) || b.net - a.net),
-      history: games.slice(0, 30).map((c) => ({
+      history: games.slice(0, HISTORY_GAMES).map((c) => ({
         ...this.item(c, user.id, ai),
         net: this.net(c, user.id),
         record: bonuses.some((b) => b.ref === `challenge-record:${c.id}`),
@@ -1827,12 +1850,25 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
         .map((r) => r.ref),
     );
     return {
+      season: s.number,
+      /** The website's time (the test mode shifts it): what "wetten ab" compares with. */
+      now: this.nowIso(),
+      me: user.id,
+      window: { from: this.cfg().from, to: this.cfg().to },
+      servers: this.cfg().servers,
+      /** Monster Hunt records of the season to beat and what beating one pays. */
+      mh: {
+        recordBonus: stakeCap(this.cfg().mh.recordBonus, this.udt.index(s.number)),
+        records: this.mhRecords(s.number),
+      },
       today: today(this.now(), this.tz),
       days: [...days.entries()].map(([date, list]) => {
         const main = mainFight(list);
         return {
           date,
           main: main?.id ?? null,
+          /** Neuro in the pots of the day. */
+          pot: list.reduce((n, c) => n + challengePot(c.stake, c.feePct).pot, 0),
           items: list.map((c) => ({
             ...this.item(c, user.id, ai),
             record: records.has(`challenge-record:${c.id}`),
@@ -1973,6 +2009,7 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const ai = this.udt.aiIds();
     const aiOn = this.udt.aiOn() && c.ai;
     const mine = this.udt.team(user.id, s.number) ? this.lineupState(user.id, f) : null;
+    const played = this.playedBy(user.id);
     const teams = this.udt
       .teams(s.number)
       .filter((t) => t.userId !== user.id && (aiOn || !ai.has(t.userId)))
@@ -1985,10 +2022,17 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
           name: t.name,
           tag: t.tag,
           ai: ai.has(t.userId),
+          ...(ai.has(t.userId) || !this.users.byId(t.userId)
+            ? {}
+            : { managerName: this.users.byId(t.userId)!.displayName }),
+          crest: this.udt.crestOf(s.number, t.userId),
           strength: Math.round(st.strength * 10) / 10,
           full: st.full,
           mh: this.mhBots(t.userId),
           pairByDay: days ? Object.fromEntries(days) : null,
+          /** Challenges played against the viewer (all seasons): won and lost by the viewer. */
+          won: played.filter((x) => this.involves(x, t.userId) && x.winnerUser === user.id).length,
+          lost: played.filter((x) => this.involves(x, t.userId) && x.winnerUser !== user.id).length,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -2007,7 +2051,105 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
   private side(userId: string | null, season: number, ai: Set<string>) {
     if (!userId) return null;
     const t = this.udt.team(userId, season);
-    return { userId, name: t?.name ?? '?', tag: t?.tag ?? '', ai: ai.has(userId) };
+    // A human manager's name is the team's mark (as in the league, decision 438).
+    const managerName = ai.has(userId) ? null : (this.users.byId(userId)?.displayName ?? null);
+    return {
+      userId,
+      name: t?.name ?? '?',
+      tag: t?.tag ?? '',
+      ai: ai.has(userId),
+      ...(managerName ? { managerName } : {}),
+      crest: t ? this.udt.crestOf(season, userId) : null,
+    };
+  }
+
+  /** Scores of played challenges (they never change): read from the match once. */
+  private readonly scores = new Map<string, ChallengeScore | null>();
+
+  /**
+   * What a played challenge ended with, challenger first: the frags of a single game, the games
+   * won in a series, the final times of a Monster Hunt race (ms; null: not finished). Null for a
+   * game decided without playing.
+   */
+  private scoreOf(c: Row): ChallengeScore | null {
+    if (c.status !== 'played' || !c.tournamentId || !c.toUser) return null;
+    const known = this.scores.get(c.id);
+    if (known !== undefined) return known;
+    let out: ChallengeScore | null = null;
+    const r = this.eventLog.projection(c.tournamentId)?.results[0];
+    const games = r?.games ?? [];
+    if (r && r.outcome !== 'forfeit' && games.length) {
+      const [a, b] = [udtEntrantId(c.fromUser), udtEntrantId(c.toUser)];
+      const g = games[0]!;
+      out =
+        games.length === 1 && c.bestOf === 1
+          ? {
+              kind: c.mode === 'mh' ? 'time' : 'frags',
+              from: g.scores[a] ?? null,
+              to: g.scores[b] ?? null,
+            }
+          : {
+              kind: 'games',
+              from: games.filter((x) => x.winnerId === a).length,
+              to: games.filter((x) => x.winnerId === b).length,
+            };
+    }
+    this.scores.set(c.id, out);
+    return out;
+  }
+
+  /** A locked challenge's tournament: its phase (drawn: bets are open) and the game on the server. */
+  private stateOf(c: Row) {
+    if (c.status !== 'locked' || !c.tournamentId) return {};
+    const t = this.tournaments.get(c.tournamentId);
+    if (!t) return {};
+    const live =
+      t.phase === 'running' || t.phase === 'paused'
+        ? (this.tournaments.playingNow(t)[0] ?? null)
+        : null;
+    return { phase: t.phase, ...(live ? { live } : {}) };
+  }
+
+  /**
+   * What helps to answer a challenge: both lineups' strength for its format, the record against
+   * the challenger, and for a counter offer what the answered challenge had.
+   */
+  private answerHelp(c: Row, userId: string) {
+    if (c.status !== 'pending' || c.toUser !== userId) return {};
+    const round = (n: number) => Math.round(n * 10) / 10;
+    let strength: { mine: number; theirs: number } | undefined;
+    try {
+      strength = {
+        mine: round(this.lineupState(userId, c).strength),
+        theirs: round(this.lineupState(c.fromUser, c).strength),
+      };
+    } catch {
+      // no lineup, no comparison
+    }
+    const games = this.playedBy(userId).filter((x) => this.involves(x, c.fromUser));
+    const won = games.filter((x) => x.winnerUser === userId).length;
+    const was = this.find(c.counterOf);
+    return {
+      ...(strength ? { strength } : {}),
+      h2h: {
+        won,
+        lost: games.length - won,
+        rival: games.length >= UdtChallengesService.RIVAL_FROM,
+      },
+      ...(was
+        ? {
+            previous: {
+              scheduledAt: was.scheduledAt,
+              stake: was.stake,
+              mode: was.mode as ChallengeMode,
+              teamSize: was.teamSize,
+              bestOf: was.bestOf,
+              map: was.map,
+              hardness: was.hardness,
+            },
+          }
+        : {}),
+    };
   }
 
   private item(c: Row, userId: string, ai: Set<string>) {
@@ -2025,6 +2167,8 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       pot,
       prize,
       scheduledAt: c.scheduledAt,
+      /** When the lineups are fixed and the bets open (decision 440). */
+      lockAt: new Date(Date.parse(c.scheduledAt) - this.lockMsOf(c)).toISOString(),
       endsAt: c.endsAt,
       expiresAt: c.expiresAt,
       createdAt: c.createdAt,
@@ -2044,6 +2188,10 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
       mine: c.fromUser === userId,
       /** Decision 383: the viewer's bots for it (picked first) until the lock. */
       myBots: this.myBots(c, userId),
+      /** Decision 440: the score once played, the tournament's phase and game while locked. */
+      score: this.scoreOf(c),
+      ...this.stateOf(c),
+      ...this.answerHelp(c, userId),
     };
   }
 
@@ -2090,7 +2238,18 @@ export class UdtChallengesService implements OnModuleInit, OnModuleDestroy {
     const pending = all.filter((x) => x.status === 'pending' && x.expiresAt > now);
     const item = (x: Row) => this.item(x, user.id, ai);
     const tier = this.tierOf(user.id);
+    const day = today(this.now(), this.tz);
     return {
+      season: s.number,
+      /** The viewer has a team this season (without one there is nothing to challenge with). */
+      team: !!this.udt.team(user.id, s.number),
+      /** Today (season time zone) and how many challenges are booked or played on it. */
+      today: day,
+      tonight: all.filter(
+        (x) =>
+          ['accepted', 'locked', 'played'].includes(x.status) &&
+          today(Date.parse(x.scheduledAt), this.tz) === day,
+      ).length,
       incoming: pending.filter((x) => x.toUser === user.id).map(item),
       outgoing: pending.filter((x) => x.fromUser === user.id).map(item),
       open: pending

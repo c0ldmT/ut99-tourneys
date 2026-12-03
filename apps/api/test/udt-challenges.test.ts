@@ -637,6 +637,87 @@ describe('challenge matches (decision 335)', () => {
     expect(off.body.params).toMatchObject({ min: 60 });
   });
 
+  it('shows the score, the phase, who runs a team and what helps to answer (decision 440)', async () => {
+    const { mario, tim, marioId, timId, book, toLock } = await played();
+    // An answer waiting: both strengths and the record against the challenger.
+    const sent = await tim.post(
+      '/udt/challenges',
+      body({ to: marioId, teamSize: 1, stake: 200, at: at('20:30') }),
+    );
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    const waiting = (await mario.get('/udt/challenges')).body;
+    expect(waiting.incoming[0]).toMatchObject({
+      from: { userId: timId, managerName: 'Tim', ai: false },
+      strength: { mine: expect.any(Number), theirs: expect.any(Number) },
+      h2h: { won: 0, lost: 0, rival: false },
+      score: null,
+    });
+    expect(waiting.incoming[0].previous).toBeUndefined();
+    // A counter offer says what the answered challenge had.
+    const counter = await mario.post(
+      `/udt/challenges/${sent.body.id}/counter`,
+      body({ teamSize: 1, stake: 300, at: at('20:45') }),
+    );
+    expect(counter.status, JSON.stringify(counter.body)).toBe(201);
+    const back = (await tim.get('/udt/challenges')).body.incoming[0];
+    expect(back.previous).toMatchObject({ stake: 200, scheduledAt: at('20:30'), teamSize: 1 });
+    await tim.post(`/udt/challenges/${counter.body.id}/decline`);
+
+    // Booked and drawn: the phase of its tournament (bets are open), no score yet.
+    const id = await book({ teamSize: 1, stake: 200 });
+    const c = toLock(id);
+    const eve = (await mario.get('/udt/challenges/evenings')).body;
+    expect(eve.days[0]).toMatchObject({ date: '2026-11-27', pot: 400 });
+    expect(eve.days[0].items[0]).toMatchObject({ status: 'locked', phase: 'seeded', score: null });
+    expect((await mario.get('/udt/challenges')).body).toMatchObject({
+      today: '2026-11-27',
+      tonight: 1,
+    });
+    // Played on the server: the frags of the one game, challenger first.
+    const log = api!.app.get(EventLogService);
+    const tid = c.tournamentId!;
+    const [a, b] = log.projection(tid)!.bracket!.matches[0]!.entrants as [string, string];
+    const actor = { kind: 'system' as const };
+    const scores = { [a]: 20, [b]: 11 };
+    const games = [{ map: 'DM-Deck16][', scores, winnerId: a }];
+    const res = log.append(tid, log.load(tid).length, [
+      { type: 'checkin.opened', actor, data: { serverProfileId: 'local' } },
+      { type: 'tournament.started', actor, data: {} },
+      { type: 'match.called', actor, data: { matchId: 'W1-1', entrants: [a, b] } },
+      { type: 'match.started', actor, data: { matchId: 'W1-1', game: 1 } },
+      {
+        type: 'match.result',
+        actor,
+        data: {
+          result: { matchId: 'W1-1', entrants: [a, b], winnerId: a, outcome: 'played', games },
+        },
+      },
+      { type: 'tournament.finished', actor, data: {} },
+    ] as never);
+    expect(res.accepted, JSON.stringify(res)).toBe(true);
+    const rec = (await mario.get('/udt/challenges/record')).body;
+    const game = rec.history[0];
+    const won = game.winner === marioId;
+    expect(game.score).toEqual(
+      a === `udt-${marioId}`
+        ? { kind: 'frags', from: 20, to: 11 }
+        : { kind: 'frags', from: 11, to: 20 },
+    );
+    expect(won).toBe(a === `udt-${marioId}`);
+    expect(rec.streak).toEqual({ won, games: 1 });
+    expect(rec.rivals[0]).toMatchObject({
+      userId: timId,
+      managerName: 'Tim',
+      form: [won ? 'W' : 'L'],
+    });
+    const opp = (await mario.get('/udt/challenges/opponents?mode=dm&teamSize=1')).body;
+    expect(opp.teams.find((x: { userId: string }) => x.userId === timId)).toMatchObject({
+      managerName: 'Tim',
+      won: won ? 1 : 0,
+      lost: won ? 0 : 1,
+    });
+  });
+
   it('offers a rematch: the other way round, same stake, once', async () => {
     const { admin, mario, tim, marioId, timId, row, book, toLock } = await played();
     const id = await book({ teamSize: 1, stake: 200 });

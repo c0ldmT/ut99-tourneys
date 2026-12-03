@@ -249,7 +249,7 @@ export class CalendarService {
           title: null,
           state: c.state,
           mine: !!c.myGame,
-          link: '/udt/challenges/evenings',
+          link: `/udt/challenges/evenings/${c.day}`,
           meta: { games: c.games, showcase: c.showcase, myChallenge: c.myGame },
         });
 

@@ -26,6 +26,8 @@ import { UdtLeagueService } from './udt-league.service.js';
 import { UdtMarketService } from './udt-market.service.js';
 import { UdtCareerService } from './udt-career.service.js';
 import { UdtAiService } from './udt-ai.service.js';
+import { UdtChallengesService } from './udt-challenges.service.js';
+import { AgentsService } from '../agents/agents.service.js';
 import { UdtTradesService } from './udt-trades.service.js';
 import { UdtService } from './udt.service.js';
 
@@ -64,6 +66,8 @@ export class UdtTestService {
     @Inject(UdtAiService) private readonly ai: UdtAiService,
     @Inject(UdtLeagueService) private readonly league: UdtLeagueService,
     @Inject(UdtCareerService) private readonly career: UdtCareerService,
+    @Inject(AgentsService) private readonly agents: AgentsService,
+    @Inject(UdtChallengesService) private readonly challenges: UdtChallengesService,
   ) {}
 
   /** Draws the signatures of the running season now (again; decision 273). */
@@ -362,6 +366,34 @@ export class UdtTestService {
     // The AI managers (when switched on) act as after a market day.
     const ai = this.ai.daily(this.udt.season(), this.udt.today());
     return { managers: managers.length, bought, entries, trades: traded, ai };
+  }
+
+  /**
+   * Challenges on demo data (decision 440): every game server without a profile gets a test
+   * profile (challenges book servers of the pool, and a profile only comes from a bridge), then
+   * the challenges tick - what is due locks, what is late is called off.
+   */
+  challengesTick() {
+    this.assertTestMode();
+    let servers = 0;
+    for (const a of this.agents.list()) {
+      if (this.agents.info(a).profiles?.length) continue;
+      this.agents.saveHello(a.id, {
+        profiles: [
+          {
+            id: 'local',
+            name: 'UT server',
+            os: 'linux',
+            port: 7777 + 10 * servers,
+            lobbyMap: 'DM-Deck16][',
+            manage: true,
+          },
+        ],
+      });
+      servers++;
+    }
+    this.challenges.tick();
+    return { servers };
   }
 
   /** AI managers and challenges at once: their answers and one challenge each. */
