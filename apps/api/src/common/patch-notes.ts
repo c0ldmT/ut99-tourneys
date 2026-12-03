@@ -22,6 +22,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 425,
+    date: '2026-12-03',
+    en: {
+      title: 'Match page: more room',
+      items: [
+        'The match page has one column again: the live map, the feed with the bot thoughts and the bets use the full width.',
+        'Traits in the game: per bot and trait the numbers at a glance and every episode on a timeline of the game - a click shows the moment in the replay.',
+        'Long names are no longer cut - on the player of the match, in the facts and on the hover cards.',
+      ],
+    },
+    de: {
+      title: 'Matchseite: mehr Platz',
+      items: [
+        'Die Matchseite hat wieder eine Spalte: Live-Karte, Feed mit den Bot-Gedanken und Wetten nutzen die ganze Breite.',
+        'Traits im Spiel: je Bot und Trait die Zahlen auf einen Blick und jede Episode auf einer Zeitleiste des Spiels – ein Klick zeigt den Moment in der Wiedergabe.',
+        'Lange Namen werden nicht mehr abgeschnitten – beim Spieler des Matches, in den Fakten und auf den Hover-Karten.',
+      ],
+    },
+  },
+  {
     id: 424,
     date: '2026-12-03',
     en: {
