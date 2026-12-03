@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 431,
+    date: '2026-12-03',
+    en: {
+      title: 'Dream Team: upgrades after the tournament',
+      items: [
+        'A bot that plays a drawn or running tournament stays as it was drawn until it is over: no development points, breakthrough, prestige, stars, training camp or trait changes. Rest stays open, so it can still recover between games.',
+      ],
+    },
+    de: {
+      title: 'Dream Team: Upgrades nach dem Turnier',
+      items: [
+        'Ein Bot, der in einem ausgelosten oder laufenden Turnier spielt, bleibt bis zu dessen Ende, wie er ausgelost wurde: keine Entwicklungspunkte, kein Durchbruch, kein Prestige, keine Sterne, kein Trainingslager und keine Trait-Wechsel. Erholen geht weiter, damit er sich zwischen den Spielen erholen kann.',
+      ],
+    },
+  },
+  {
     id: 430,
     date: '2026-12-03',
     en: {

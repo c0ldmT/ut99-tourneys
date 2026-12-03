@@ -323,6 +323,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 ### Fixed
 
 - Dream Team: a bot that plays a seeded or running tournament cannot get a skill step until it is over (values stay open); the start page shows a drawn bot with its drawn skill (decision 430).
+- Dream Team: a bot that plays a seeded or running tournament takes no upgrade at all until it is over (development points, breakthrough, prestige, ascension, stars, training camp, traits, apprentice); only rest stays open (decision 431).
 - For you on the Dream Team hub and the club tag on bot cards look as before again: the start page's styles only apply on the start page (decision 428).
 - Parallel matches: a cup whose last matches ran on an extra server stayed open without a champion - the main server's copy of the log lost an event when another server's sync came in while the answer to its own append was on its way, and ignored every later sync. The copy keeps such events, and a copy with a gap asks the website for the rest (`tournament.resync`, bridge 0.4.1, decision 422)
 - Dream Team cups: a team whose lineup no longer fits the cup's rules (bots over the skill cap and so on) leaves before the draw, ticket back and a direct message (decision 412)
