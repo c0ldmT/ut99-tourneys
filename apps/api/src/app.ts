@@ -35,6 +35,8 @@ import { TeamsService } from './tournaments/teams.service.js';
 import { DISCORD_OUT, discordOut, type DiscordOut } from './notify/discord-out.js';
 import { NotificationsService } from './notify/notifications.service.js';
 import { StatsController } from './stats/stats.controller.js';
+import { MatchPreviewController } from './stats/match-preview.controller.js';
+import { MatchPreviewService } from './stats/match-preview.service.js';
 import { StatsService } from './stats/stats.service.js';
 import { BetsController } from './bets/bets.controller.js';
 import { BetsService } from './bets/bets.service.js';
@@ -119,6 +121,7 @@ class AppModule {
         TournamentsController,
         AgentsController,
         StatsController,
+        MatchPreviewController,
         SettingsController,
         SeasonsController,
         BotsController,
@@ -182,6 +185,7 @@ class AppModule {
         TournamentsService,
         ServerCalendar,
         StatsService,
+        MatchPreviewService,
         SettingsService,
         SeasonsService,
         BotsService,
