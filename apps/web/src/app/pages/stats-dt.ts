@@ -191,19 +191,11 @@ const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
                       </td>
                       <td class="opt">
                         {{ t.manager }}
-                        <span
-                          class="lg-chip"
-                          [class.me]="t.userId === meId()"
-                          [class.mgr]="!t.ai && t.userId !== meId()"
-                          >{{
-                            (t.userId === meId()
-                              ? 'league.you'
-                              : t.ai
-                                ? 'league.ai'
-                                : 'league.manager'
-                            ) | t
-                          }}</span
-                        >
+                        @if (t.userId === meId()) {
+                          <span class="lg-chip me">{{ 'league.you' | t }}</span>
+                        } @else if (t.ai) {
+                          <span class="lg-chip ai">{{ 'league.aiManager' | t }}</span>
+                        }
                       </td>
                       <td class="opt">
                         {{

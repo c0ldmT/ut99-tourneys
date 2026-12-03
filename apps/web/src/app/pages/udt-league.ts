@@ -1,4 +1,5 @@
-import { Guide } from '../components/guide';
+import { Guide, Guides } from '../components/guide';
+import { UdtClubMark } from '../components/udt-club-mark';
 import { type Choice, Segment } from '../components/choice';
 import {
   ChangeDetectionStrategy,
@@ -49,6 +50,7 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
     UdtCrestMark,
     LiveList,
     UdtClub,
+    UdtClubMark,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -105,7 +107,6 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
               <section class="lg-card lg-main" [attr.aria-label]="'league.view.table' | t">
                 <div class="lg-bar">
                   <na-segment [options]="tierOptions()" [(value)]="tier" label="league.tiers" />
-                  <span class="muted small lg-note">{{ tableNote() }}</span>
                 </div>
                 <div class="lg-scroll">
                   <table class="lg-table">
@@ -145,12 +146,7 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
                                 }}</span>
                               }
                               <span class="nm"><udt-club [club]="r" /></span>
-                              <span
-                                class="lg-chip"
-                                [class.me]="r.me"
-                                [class.mgr]="r.manager && !r.me"
-                                >{{ chip(r) | t }}</span
-                              >
+                              <udt-club-mark [club]="r" />
                             </span>
                           </td>
                           <td class="lg-dim">{{ r.played }}</td>
@@ -186,6 +182,29 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
                     <span><i [class]="'lg-z-' + z.zone"></i>{{ z.text }}</span>
                   }
                 </div>
+                <!-- Who runs a club: the answer to "AI manager" against "AI" (decision 438). -->
+                <div class="lg-who">
+                  <div>
+                    <span class="lg-chip who">{{ 'league.manager' | t }}</span>
+                    <span>{{ 'league.who.human' | t }}</span>
+                  </div>
+                  <div>
+                    <span class="lg-chip ai">{{ 'league.aiManager' | t }}</span>
+                    <span>{{ 'league.who.ai' | t }}</span>
+                  </div>
+                  <div>
+                    <span class="lg-chip fill">{{ 'league.fill' | t }}</span>
+                    <span
+                      >{{ 'league.who.fill' | t }}
+                      @if (v.rules?.joinUntil; as n) {
+                        {{ 'league.who.fillJoin' | t: { n } }}
+                      }
+                    </span>
+                  </div>
+                  <button type="button" class="link small" (click)="guides.open('league', 'who')">
+                    {{ 'league.who.more' | t }} →
+                  </button>
+                </div>
               </section>
               <aside class="lg-side">
                 @if (v.next; as n) {
@@ -203,8 +222,7 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
                       <div>
                         <b><udt-club [club]="n.away" /></b>
                         <span class="muted small">{{
-                          (n.away.manager ? 'league.placeMgr' : 'league.placeAi')
-                            | t: { p: n.awayPlace ?? '–' }
+                          'league.place' | t: { p: n.awayPlace ?? '–' }
                         }}</span>
                       </div>
                     </div>
@@ -526,11 +544,7 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
                       @for (c of m.clubs; track c.id) {
                         <li>
                           <b><udt-club [club]="c" /></b>
-                          @if (c.manager) {
-                            <span class="lg-chip" [class.me]="c.me" [class.mgr]="!c.me">{{
-                              chip(c) | t
-                            }}</span>
-                          }
+                          <udt-club-mark [club]="c" />
                           · {{ c.how }}
                         </li>
                       }
@@ -548,11 +562,7 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
                       <span class="muted">{{ proPlace(g.home.id) }}</span>
                     }
                     <udt-club [club]="g.home" />
-                    @if (g.home.manager) {
-                      <span class="lg-chip" [class.me]="g.home.me" [class.mgr]="!g.home.me">{{
-                        chip(g.home) | t
-                      }}</span>
-                    }</span
+                    <udt-club-mark [club]="g.home" /></span
                   ><b class="mono">{{ g.homeWins ?? '' }}</b>
                 </div>
                 <div [class.lg-win]="g.winner === g.away.id">
@@ -561,11 +571,7 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
                       <span class="muted">{{ proPlace(g.away.id) }}</span>
                     }
                     <udt-club [club]="g.away" />
-                    @if (g.away.manager) {
-                      <span class="lg-chip" [class.me]="g.away.me" [class.mgr]="!g.away.me">{{
-                        chip(g.away) | t
-                      }}</span>
-                    }</span
+                    <udt-club-mark [club]="g.away" /></span
                   ><b class="mono">{{ g.awayWins ?? '' }}</b>
                 </div>
               </div>
@@ -592,11 +598,7 @@ type Zone = 'final' | 'up' | 'relup' | 'rel' | 'down' | '';
                             <span class="pl">{{ r.place }}</span>
                             <span class="nm"
                               >{{ r.name }}
-                              @if (r.manager) {
-                                <span class="lg-chip mgr">{{
-                                  (r.ai ? 'league.aiManager' : 'league.manager') | t
-                                }}</span>
-                              }
+                              <udt-club-mark [club]="r" />
                             </span>
                             <b>{{ r.points }}</b>
                           </li>
@@ -622,6 +624,7 @@ export class UdtLeaguePage implements OnDestroy {
   private readonly i18n = inject(I18n);
   private readonly loading = inject(Loading);
   private readonly route = inject(ActivatedRoute);
+  protected readonly guides = inject(Guides);
   protected readonly filters = ['all', 'real', 'sim'] as const;
   protected readonly view = signal<LeagueView | null>(null);
   protected readonly history = signal<LeagueHistorySeason[]>([]);
@@ -726,19 +729,6 @@ export class UdtLeaguePage implements OnDestroy {
   protected tierShort(t: number): string {
     return t === 0 ? 'Pro' : `Div ${t}`;
   }
-
-  protected readonly tableNote = computed(() => {
-    const r = this.rows();
-    const m = r.filter((x) => x.manager).length;
-    return this.i18n.t(
-      this.tier() === this.tiers() - 1 && this.tiers() > 1 ? 'league.noteLow' : 'league.note',
-      {
-        n: r.length,
-        m,
-        ai: r.length - m,
-      },
-    );
-  });
 
   protected shortTag(tag: string): string {
     return tag.replace(/[[\]]/g, '').slice(0, 3);
@@ -899,16 +889,6 @@ export class UdtLeaguePage implements OnDestroy {
       ),
     ),
   );
-
-  protected chip(c: { me: boolean; manager: boolean; ai?: boolean }): string {
-    return c.me
-      ? 'league.you'
-      : c.ai
-        ? 'league.aiManager'
-        : c.manager
-          ? 'league.manager'
-          : 'league.ai';
-  }
 
   protected isRunning(g: LeagueGame): boolean {
     return !!g.tournament && ['checkIn', 'running', 'paused'].includes(g.tournament.phase);

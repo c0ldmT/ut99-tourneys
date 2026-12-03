@@ -71,7 +71,7 @@ const MIN_GAMES = 5;
             <div class="lg-an-main">
               <h3>
                 {{
-                  (a.opponent.ai ? 'league.an.oppAi' : 'league.an.opp')
+                  (a.opponent.ai ? 'league.an.oppFill' : 'league.an.opp')
                     | t: { name: a.opponent.name }
                 }}
               </h3>

@@ -2709,8 +2709,10 @@ export interface LeagueClubRef {
   tag: string;
   /** The trophy room's crest (decision 266). */
   crest?: UdtCrest;
-  /** A manager's club (else an AI club). */
+  /** A manager's club (else a placeholder team of the league). */
   manager: boolean;
+  /** A human manager's name (decision 438); none for AI managers and placeholder teams. */
+  managerName?: string;
   /** An AI manager's club (decision 250; `manager` is true as well). */
   ai?: boolean;
   me: boolean;
@@ -2809,7 +2811,14 @@ export interface LeagueView {
   next?:
     (LeagueGame & { place: number | null; awayPlace: number | null; canPickMap: boolean }) | null;
   mapPool?: string[];
-  rules?: { fragLimit: number; timeLimitMin: number; tableMoney: number[]; tierMult: number[] };
+  rules?: {
+    fragLimit: number;
+    timeLimitMin: number;
+    tableMoney: number[];
+    tierMult: number[];
+    /** A team founded until this matchday takes a placeholder's place (0: never). */
+    joinUntil?: number;
+  };
   final?: (LeagueClubRef & { place: number })[];
 }
 

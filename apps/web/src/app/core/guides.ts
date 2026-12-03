@@ -89,6 +89,18 @@ export const GUIDES = {
     more: [
       { id: 'scoring', title: 'guide.league.mScoring', paras: [p('league.scoringText')] },
       {
+        // Who runs a club (decision 438): a human, an AI manager, or nobody (a placeholder team).
+        id: 'who',
+        title: 'guide.league.mWho',
+        paras: [
+          p('league.who.human', 'league.manager'),
+          p('league.who.ai', 'league.aiManager'),
+          p('league.who.fill', 'league.fill'),
+          p('league.who.join'),
+          p('league.who.sim'),
+        ],
+      },
+      {
         id: 'games',
         title: 'guide.league.mGames',
         paras: [p('league.serverHint'), p('league.conferenceHint'), p('league.fallback')],

@@ -87,7 +87,7 @@ export interface BoardMiddle {
                     <span class="lg-chip me">{{ 'league.you' | t }}</span>
                   }
                   @if (it.chip === 'ai') {
-                    <span class="lg-chip">{{ 'league.ai' | t }}</span>
+                    <span class="lg-chip ai">{{ 'league.aiManager' | t }}</span>
                   }
                   @if (it.delta) {
                     <span [class]="it.delta > 0 ? 'up' : 'down'"
