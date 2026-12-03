@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Tournament page: the matches being played as the tiles of the start page, a slim For you strip (check-in, your match, the connect command, out, your league game), the check-in as one card with who is on the server, league games and challenges as a slim page with the match tile, the lineups as bot faces and the bet card; `playing`, `myMatch` and `checkIn` in the tournament detail (decision 436).
 - Tournament page: the Dream Team sign-up as a compact card with the standing, the bots as faces and one next step; the entrants as rows with team tags and the line of those next in line (decision 435).
 - Tournament page: the head with a kicker, the phase beside the name and the facts as labelled values; a result card with the winner, the final, the places behind and the own place; the standings as rows that say who is still in (decision 434).
 - Tournament page: the bracket right below the live match; the next matches with their bets as a strip of cards below it (Bet opens the form of that match), the pot of the live match as a line of tags, the server box as a fold for spectators (decision 433).

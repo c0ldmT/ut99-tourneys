@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 436,
+    date: '2026-12-03',
+    en: {
+      title: 'Tournament page: live tiles, For you, league games',
+      items: [
+        'What is being played shows as the tiles you know from the start page: round, score, map, server and the pot of the bets. A click opens the match, "Bracket" shows it in the bracket below.',
+        'New at the top: "For you". It says what your part is right now - check-in until when, your first or next match and against whom, or your place once you are out. If you play on the server, the connect command with a copy button is right there. "Join the server" below it is a fold with the rest (Linux start, extra servers, watching).',
+        'The check-in is one card: until when it runs and who is already on the server.',
+        'League games and challenges have a slim page of their own: the pairing as a tile (before, live and with the result), both lineups as bot faces, the way to the matchday and the table - and the bet card again, from the draw until the game starts.',
+      ],
+    },
+    de: {
+      title: 'Turnierseite: Live-Kacheln, Für dich, Ligaspiele',
+      items: [
+        'Was gerade gespielt wird, steht als Kachel da, wie du sie von der Startseite kennst: Runde, Stand, Map, Server und der Topf der Wetten. Ein Klick öffnet das Match, „Turnierbaum“ zeigt es im Baum darunter.',
+        'Neu ganz oben: „Für dich“. Dort steht, was für dich gerade zählt – Check-in bis wann, dein erstes oder nächstes Match und gegen wen, oder dein Platz, wenn du ausgeschieden bist. Spielst du selbst auf dem Server, steht der Connect-Befehl mit Kopieren-Knopf gleich dabei. „Auf den Server“ darunter ist ein Ausklapper mit dem Rest (Linux-Start, weitere Server, Zuschauen).',
+        'Der Check-in ist eine Karte: bis wann er läuft und wer schon auf dem Server ist.',
+        'Ligaspiele und Challenges haben eine schlanke eigene Seite: die Paarung als Kachel (vorher, live und mit Ergebnis), beide Aufstellungen als Bot-Gesichter, der Weg zum Spieltag und zur Tabelle – und wieder die Wett-Karte, von der Auslosung bis zum Anpfiff.',
+      ],
+    },
+  },
+  {
     id: 435,
     date: '2026-12-03',
     en: {
