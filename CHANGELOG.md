@@ -7,6 +7,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Added
 
+- Challenges: three pages in the pattern of the league - Mine in the order of what to do (For you, answers as cards with strength and record, booked, sent, open, the last results), Evenings one evening at a time with the main fight as a large tile, what is on, what is next with the bets and the results with scores, Record with the form against every team, the Monster Hunt records to chase and every result; the dialog lists opponents with a search, the strength as a bar and the record; challenges carry their score, phase and who runs a team (decision 440).
 - League: three pages - the table over the whole width with For you, live tiles, arrows and the form on phones; Matchdays with every matchday, every played game a link, the evening as On now, Up next and Results, and My games with the map choice; the Season finale as a stage for the final four that shows all season how it stands, with relegation, promotion and the champions; the season as a choice in the head instead of the history page; `myClub.lineup` and `rules.rewardIndex` in `GET /udt/league` (decision 439).
 - League: every club says who runs it - you, the manager by name, AI manager or placeholder (the league's own teams, before: AI); a legend Who plays below the table and a section in the league guide; AI means AI managers only on every page (statistics, match board, teams, cups, challenges, brawl, trades, settings); `managerName` per club and `rules.joinUntil` in `GET /udt/league` (decision 438).
 - Tournament page: once drawn the connect command is in the fold below the bracket and For you is one row; the sign-up of tournaments and team tournaments in the pattern of the Dream Team sign-up; the round instead of the match id in the betting records (`round` in `GET /bets/records`); names in the live list of an evening wrap (decision 437).
@@ -330,6 +331,7 @@ here; the UT mod has its own version (shown in the game type name and the bracke
 
 ### Fixed
 
+- Challenges: results showed no score anywhere; the strength in the challenge dialog was pink like a warning; the evenings listed teams by tag only and had no way to the bets (decision 440).
 - League: the table money is labelled per band of four places with the amounts Monday pays (it read as one amount per place 1 to 4); the final day no longer runs under the title of its first game (decision 439).
 - Users page: no sideways scrolling on a phone any more (the hidden inputs of the switches left the scrolled table, decision 437).
 - Dream Team: a bot that plays a seeded or running tournament cannot get a skill step until it is over (values stay open); the start page shows a drawn bot with its drawn skill (decision 430).

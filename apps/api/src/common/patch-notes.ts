@@ -22,6 +22,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 440,
+    date: '2026-12-03',
+    en: {
+      title: 'Challenges: your side, the evening, your record',
+      items: [
+        'The challenges area has a new look, in line with the league. The first page is "Mine" now: your next challenge on top, then the challenges waiting for your answer - with both strengths and your record against the team -, what you booked, what you sent, the open ones and your last results.',
+        '"Evenings" shows one evening at a time; pick another in the row above. The main fight is the large tile, below it what is on, what is next and the results. As soon as the lineups are fixed, "Bet" takes you to the game.',
+        'Every result shows its score now - on the evenings and in your record.',
+        '"Record" has your wins, defeats, Neuro and current run, your form against every team, and the Monster Hunt records of the season: "Chase" opens a challenge on that map and difficulty.',
+        'Challenging: the opponents are a list you can search, with the strength as a bar ("stronger than you") and your record against each team.',
+      ],
+    },
+    de: {
+      title: 'Challenges: deine Seite, der Abend, deine Bilanz',
+      items: [
+        'Der Challenge-Bereich sieht neu aus, passend zur Liga. Die erste Seite heißt jetzt „Meine“: oben deine nächste Challenge, dann die Challenges, die auf deine Antwort warten – mit beiden Stärken und deiner Bilanz gegen das Team –, was du gebucht und gesendet hast, die offenen und deine letzten Ergebnisse.',
+        '„Abende“ zeigt einen Abend auf einmal; in der Leiste darüber wählst du einen anderen. Der Hauptkampf ist die große Kachel, darunter steht, was läuft, was als Nächstes kommt und die Ergebnisse. Sobald die Aufstellungen feststehen, führt „Wetten“ zum Spiel.',
+        'Jedes Ergebnis zeigt jetzt seinen Spielstand – auf den Abenden und in deiner Bilanz.',
+        '„Bilanz“ hat deine Siege, Niederlagen, Neuro und deine Serie, deine Form gegen jedes Team und die Monster-Hunt-Rekorde der Season: „Jagen“ öffnet eine Challenge auf der Map und dem Härtegrad.',
+        'Herausfordern: Die Gegner sind eine Liste mit Suche, die Stärke als Balken („stärker als du“) und deine Bilanz gegen jedes Team.',
+      ],
+    },
+  },
+  {
     id: 439,
     date: '2026-12-03',
     en: {
