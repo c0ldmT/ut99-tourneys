@@ -264,7 +264,11 @@ describe('betting with Neuro', () => {
     ]);
     const rec = (await anna.get('/bets/records')).body.records;
     expect(rec.find((r: any) => r.key === 'bestWin')).toMatchObject({ name: 'Boss', value: 300 });
-    expect(rec.find((r: any) => r.key === 'biggestPool')).toMatchObject({ value: 900 });
+    // The record names its match by the round, not by its id (decision 437).
+    expect(rec.find((r: any) => r.key === 'biggestPool')).toMatchObject({
+      value: 900,
+      round: { side: 'W', round: 1 },
+    });
     const carlId = (await carl.get('/me')).body.id;
     const page = (await anna.get(`/bets/users/${carlId}`)).body;
     expect(page.wallet).toMatchObject({ balance: 700, lost: 1, refunded: 1 });

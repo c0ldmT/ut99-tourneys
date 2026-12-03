@@ -22,6 +22,7 @@ import { headToHead } from '../stats/aggregate.js';
 import { botKey, userKey } from '../stats/facts.js';
 import { StatsService } from '../stats/stats.service.js';
 import { EventLogService } from '../tournaments/event-log.service.js';
+import { roundTag } from '../tournaments/list-view.js';
 import {
   betOdds as odds,
   betRecords,
@@ -1036,6 +1037,10 @@ export class BetsService {
           }
         : {}),
       ...(r.tournamentId ? { tournamentName: tnames.get(r.tournamentId) ?? r.tournamentId } : {}),
+      // The match by its round (decision 432: players read rounds, not match ids).
+      ...(r.tournamentId && r.matchId
+        ? { round: roundTag(this.book(r.tournamentId)?.proj.bracket, r.matchId) }
+        : {}),
     });
     const human = settled.filter((b) => !isBotBettor(b.userId));
     const bot = settled.filter((b) => isBotBettor(b.userId));
