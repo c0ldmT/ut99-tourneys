@@ -27,6 +27,9 @@ import { formatNeuro, NeuroPipe, NeuroStore } from '../core/neuro';
 import { UDT_AREAS } from '../core/udt-areas';
 import { eveningItem } from '../core/live-items';
 import { BracketView } from '../bracket/bracket-view';
+import { TournamentResult } from '../components/tournament-result';
+import { matchScore } from '../bracket/grid';
+import { matchLabel } from '../core/match-path';
 import { SeedingEditor } from '../components/seeding-editor';
 import { TeamPanel } from '../components/team-panel';
 import { TeamRoster } from '../components/team-roster';
@@ -66,6 +69,7 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     RouterLink,
     TPipe,
     BracketView,
+    TournamentResult,
     SeedingEditor,
     TeamPanel,
     TeamRoster,
@@ -88,116 +92,48 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (t(); as t) {
-      <div class="head">
-        <div class="head-l">
-          <div class="row">
-            <span class="badge" [class]="t.phase">{{ 'phase.' + t.phase | t }}</span>
-            @if (t.challenge; as ch) {
-              <!-- A challenge of the Dream Team (decision 340): orange like its area. -->
-              <a class="badge chall" routerLink="/udt/challenges/evenings"
-                ><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    [attr.d]="swords"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /></svg
-                >{{ 'tp.ch.badge' | t }}
-                @if (ch.main) {
-                  · {{ 'udt.ch.ev.main' | t }}
-                } @else if (ch.mode === 'mh') {
-                  · {{ 'udt.ch.showcase' | t }}
-                }
-              </a>
-            } @else if (leagueMode()) {
-              <a class="badge udt" routerLink="/udt/league/day"
-                ><na-udt-mark [size]="16" />{{ 'league.title' | t }}
-                @if (t.league; as lg) {
-                  · {{ 'league.kind.' + lg.kind | t }}
-                }
-              </a>
-            } @else if (t.brawl) {
-              <a class="badge brawl" routerLink="/udt/brawl"
-                ><span aria-hidden="true">⚡</span>{{ 'list.kind.brawl' | t }}</a
-              >
-            } @else if (udtMode()) {
-              <a class="badge udt" routerLink="/udt/events"
-                ><na-udt-mark [size]="16" />{{ 'udt.title' | t }}
-                @if (t.udt?.finale) {
-                  · {{ 'tp.udtFinaleBadge' | t }}
-                }
-              </a>
-            }
-            @if (t.season) {
-              <span class="badge season">{{ 'season.label' | t: { n: t.season } }}</span>
+      <!-- The head as on the start page and the statistics (decision 434): a kicker in the
+           colour of its world with the way back, the name with its phase, the facts as labelled
+           values instead of a dotted line. -->
+      <div class="udt-head tp-head">
+        <div>
+          <div class="kpi tp-kick" [class]="'kpi tp-kick ' + world()">
+            <a routerLink="/">← {{ 'list.title' | t }}</a>
+            @for (k of kicker(); track $index) {
+              <span class="sep" aria-hidden="true">›</span>
+              @if (k.link) {
+                <a [routerLink]="k.link">{{ k.text }}</a>
+              } @else {
+                <span>{{ k.text }}</span>
+              }
             }
           </div>
-          <h1>{{ t.name }}</h1>
-          @if (t.brawl; as br) {
-            <!-- Neuro Brawl (decision 406): its own rules instead of bracket, slots and best of. -->
-            <div class="muted small">
-              {{ (br.mode === 'lms' ? 'udt.brawl.mode.lms' : 'udt.brawl.mode.dm') | t }} ·
-              {{ 'udt.brawl.bots' | t: { n: t.settings.size } }} ·
-              {{
-                br.mode === 'lms'
-                  ? ('udt.brawl.lives' | t: { n: br.lives })
-                  : ('udt.brawl.frags' | t: { n: br.fragLimit })
-              }}
-              · {{ 'udt.brawl.tp.timeLimit' | t: { n: br.timeLimit } }}
-              @if (br.map) {
-                · {{ br.map }}
-              }
-              @if (t.scheduledAt) {
-                · {{ i18n.date(t.scheduledAt) }}
-              }
-            </div>
-          } @else {
-            <div class="muted small">
-              {{ (t.challenge ? 'tp.ch.badge' : 'format.' + t.settings.format) | t }} ·
-              @if (race()) {
-                {{ 'race.mode' | t }} ·
-              }
-              @if (teamMode()) {
-                {{ 'team.mode' | t: { k: t.settings.teamSize } }} · {{ t.settings.size }}
-                {{ 'list.teams' | t }} ·
-              } @else {
-                {{ t.settings.size }} {{ 'list.slots' | t }} ·
-              }
-              {{ 'tp.bestOf' | t: { n: t.settings.bestOf.default } }}
-              @if (t.settings.bestOf.grandFinal) {
-                · {{ 'tp.gfBestOf' | t: { n: t.settings.bestOf.grandFinal } }}
-              }
-              · {{ rulesText(t) }}
-              @if (t.scheduledAt) {
-                · {{ i18n.date(t.scheduledAt) }}
-              }
-            </div>
-          }
-        </div>
-        <div class="head-x">
-          @if (isAdmin()) {
-            <div class="head-r">
-              <div class="kpi">Server</div>
-              <div class="srv">
-                <span class="dot" [class.on]="t.agent.online"></span>
-                {{ t.serverName || t.agentId }}
+          <h1>
+            {{ heading() }}
+            <span class="badge" [class]="t.phase">{{ 'phase.' + t.phase | t }}</span>
+          </h1>
+          <dl class="tp-facts">
+            @for (f of facts(); track f.label) {
+              <div [class.opt]="f.opt">
+                <dt>{{ f.label | t }}</dt>
+                <dd>
+                  {{ f.value }}
+                  @if (f.meter !== undefined) {
+                    <span class="meter"><b [style.width.%]="f.meter"></b></span>
+                  }
+                </dd>
               </div>
-              @for (l of t.lanes ?? []; track l.agentId) {
-                <!-- Parallel matches (decision 291): its extra servers. -->
-                <div class="srv small">
-                  <span class="dot" [class.on]="l.online"></span> + {{ l.name || l.agentId }}
-                </div>
-              }
-            </div>
-          }
+            }
+          </dl>
+        </div>
+        <!-- na-guide has no box of its own: the wrapper is what a phone places top right. -->
+        <span class="tp-guide">
           @if (t.brawl) {
             <na-guide page="brawl" />
           } @else {
             <na-guide page="tournament" [params]="guideParams()" />
           }
-        </div>
+        </span>
       </div>
 
       @if (t.challenge; as ch) {
@@ -243,29 +179,8 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       @if (t.phase === 'aborted') {
         <p class="error">{{ 'tp.aborted' | t: { reason: t.projection?.abortedReason ?? '' } }}</p>
       }
-      @if (t.brawl ? null : champion(); as c) {
-        <div class="card champion" [class.confetti]="c.fanfare">
-          <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M7 4h10v5a5 5 0 0 1-10 0zM5 5H3v2a4 4 0 0 0 4 4M19 5h2v2a4 4 0 0 1-4 4M12 14v4M8 21h8"
-              fill="none"
-              stroke="var(--neuro)"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-          @if (c.fanfare) {
-            <span class="fanfare">
-              <na-name [name]="c.name" [id]="c.userId" [badgeSize]="24" />
-              {{ 'tp.championWins' | t }}
-              @if (c.title) {
-                <small>{{ c.title }}</small>
-              }
-            </span>
-          } @else {
-            {{ 'tp.champion' | t: { name: c.name } }}
-          }
-        </div>
+      @if (t.brawl ? null : result(); as r) {
+        <na-tournament-result [result]="r" [tournamentId]="t.id" [size]="t.settings.size" />
       }
 
       @if (teamMode() && !udtMode() && t.phase === 'draft') {
@@ -809,69 +724,75 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
             </div>
           }
           @if (!fixture()) {
-            <div class="card">
-              <h2>{{ 'tp.table' | t }}</h2>
-              <div class="scroll">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th class="num">#</th>
-                      <th>{{ (teamMode() || udtMode() ? 'tp.team' : 'tp.player') | t }}</th>
-                      @if (t.seasonal && ratedGames().length) {
-                        <th>{{ 'tp.rating' | t }}</th>
-                      }
-                      <th class="num">{{ 'tp.record' | t }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (s of b.standings; track s.entrantId) {
-                      <tr [class.me]="s.entrantId === myEntrant()">
-                        <td class="num mono">{{ s.placement ?? '–' }}</td>
-                        <td>
-                          <span class="who">
-                            @if (libraryBotId(s.entrantId); as bid) {
-                              <a [routerLink]="botRoute(bid, udtMode())">{{ name(s.entrantId) }}</a>
-                            } @else if (humanUserId(s.entrantId); as uid) {
-                              <a [routerLink]="['/stats/p', 'u:' + uid]"
-                                ><na-name [name]="name(s.entrantId)" [id]="uid"
-                              /></a>
-                            } @else {
-                              <span>{{ name(s.entrantId) }}</span>
-                            }
-                            <!-- In the Dream Team every entrant is bots: no badge. -->
-                            @if (isBot(s.entrantId) && !udtMode()) {
-                              <span class="badge bot">BOT</span>
-                            }
-                          </span>
-                        </td>
-                        @if (t.seasonal && ratedGames().length) {
-                          <td>
-                            @for (r of ratingSums().get(s.entrantId) ?? []; track r.key) {
-                              <div class="rt">
-                                @if (teamMode()) {
-                                  <span class="muted small rn">{{ r.name }}</span>
-                                }
-                                <span class="mono">{{ r.after }}</span>
-                                <b
-                                  class="mono"
-                                  [class.up]="r.delta > 0"
-                                  [class.down]="r.delta < 0"
-                                  >{{ signed(r.delta) }}</b
-                                >
-                              </div>
-                            } @empty {
-                              <span class="muted">–</span>
-                            }
-                          </td>
-                        }
-                        <td class="num mono">{{ s.wins }}–{{ s.losses }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
+            <!-- Rows instead of a table (decision 434): the entrants before the start, who is
+                 still in while it runs, the places at the end; nothing wraps on a phone. -->
+            <div class="card tp-st" [class.rated]="rated()">
+              <h2>{{ tableTitle() | t }}</h2>
+              <div class="st-h" aria-hidden="true">
+                <span>{{ t.phase === 'finished' ? ('tp.st.place' | t) : '' }}</span>
+                <span>{{ (teamMode() || udtMode() ? 'tp.team' : 'tp.player') | t }}</span>
+                <span></span>
+                <span class="num">{{ started() ? ('tp.st.record' | t) : '' }}</span>
+                @if (rated()) {
+                  <span class="num">{{ 'tp.rating' | t }}</span>
+                }
               </div>
-              @if (t.seasonal && ratedGames().length) {
-                <p class="muted small">{{ 'tp.tableHint' | t }}</p>
+              @for (r of rows(); track r.id) {
+                <div class="st-r" [class.me]="r.me" [class.out]="r.out">
+                  <span class="st-p mono">
+                    @if (r.place !== null) {
+                      {{ r.place }}
+                    } @else if (started()) {
+                      <i [title]="'tp.st.in' | t"></i>
+                    }
+                  </span>
+                  <span class="st-n">
+                    @if (libraryBotId(r.id); as bid) {
+                      <a [routerLink]="botRoute(bid, udtMode())">{{ name(r.id) }}</a>
+                    } @else if (humanUserId(r.id); as uid) {
+                      <a [routerLink]="['/stats/p', 'u:' + uid]"
+                        ><na-name [name]="name(r.id)" [id]="uid"
+                      /></a>
+                    } @else {
+                      <span>{{ name(r.id) }}</span>
+                    }
+                    <!-- In the Dream Team every entrant is bots: no badge. -->
+                    @if (isBot(r.id) && !udtMode()) {
+                      <span class="badge bot">BOT</span>
+                    }
+                    @if (r.me) {
+                      <span class="lg-chip me">{{ 'league.you' | t }}</span>
+                    }
+                  </span>
+                  <span class="st-s">
+                    @if (r.status) {
+                      <span class="st-tag" [class]="'st-tag ' + r.tone">{{ r.status | t }}</span>
+                    }
+                  </span>
+                  <span class="st-w num mono">
+                    @if (started()) {
+                      {{ r.wins }} : {{ r.losses }}
+                    }
+                  </span>
+                  @if (rated()) {
+                    <span class="st-rt num">
+                      @for (x of ratingSums().get(r.id) ?? []; track x.key) {
+                        <span class="rt">
+                          @if (teamMode()) {
+                            <span class="muted small rn">{{ x.name }}</span>
+                          }
+                          <span class="mono">{{ x.after }}</span>
+                          <b class="mono" [class.up]="x.delta > 0" [class.down]="x.delta < 0">{{
+                            signed(x.delta)
+                          }}</b>
+                        </span>
+                      }
+                    </span>
+                  }
+                </div>
+              }
+              @if (rated()) {
+                <p class="muted small st-hint">{{ 'tp.tableHint' | t }}</p>
               }
             </div>
           }
@@ -945,7 +866,19 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
 
       @if (isAdmin()) {
         <div class="card admin">
-          <h2>{{ 'admin.title' | t }}</h2>
+          <div class="adm-h">
+            <h2>{{ 'admin.title' | t }}</h2>
+            <span class="srv small">
+              <span class="dot" [class.on]="t.agent.online"></span>
+              {{ t.serverName || t.agentId }}
+            </span>
+            @for (l of t.lanes ?? []; track l.agentId) {
+              <!-- Parallel matches (decision 291): its extra servers. -->
+              <span class="srv small">
+                <span class="dot" [class.on]="l.online"></span> + {{ l.name || l.agentId }}
+              </span>
+            }
+          </div>
           <na-tabs [options]="adminTabs()" [value]="tab()" (valueChange)="pickAdminTab($event)" />
 
           @if (tab() === 'control') {
@@ -1321,50 +1254,84 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       font-size: var(--fs-lg);
       margin: 6px 0 2px;
     }
-    table.ratings td {
-      vertical-align: top;
-      padding-right: 16px;
-    }
-    .nowrap {
-      white-space: nowrap;
-    }
-    .change {
-      display: flex;
-      gap: 6px;
-      align-items: baseline;
-    }
     .up {
       color: var(--live);
     }
     .down {
       color: var(--danger);
     }
-    .head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 16px;
-      flex-wrap: wrap;
-      margin: 0 0 22px;
-      padding: 4px 0 22px;
-      border-bottom: 1px solid var(--border);
+    .tp-kick a {
+      color: inherit;
     }
-    .head-x {
-      display: flex;
-      align-items: flex-end;
-      gap: 24px;
-      margin-left: auto;
+    .tp-kick {
+      color: var(--accent);
     }
-    .head-l {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-width: 0;
+    .tp-kick.dt {
+      color: var(--udt);
     }
-    .head h1 {
-      font-size: var(--fs-6xl);
-      margin: 0;
+    .tp-kick.chall {
+      color: var(--chall);
+    }
+    .tp-kick.brawl {
+      color: var(--brawl);
+    }
+    .tp-kick .sep {
+      margin: 0 4px;
+      color: var(--muted);
+    }
+    .tp-head h1 {
       overflow-wrap: anywhere;
+    }
+    .tp-head h1 .badge {
+      font-style: normal;
+    }
+    .tp-facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 28px;
+      margin: 14px 0 0;
+    }
+    .tp-facts > div {
+      display: grid;
+      gap: 1px;
+    }
+    .tp-facts dt {
+      font-family: var(--font-display);
+      font-size: var(--fs-2xs);
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .tp-facts dd {
+      margin: 0;
+      font-size: var(--fs-md);
+      font-weight: 600;
+    }
+    .meter {
+      display: block;
+      min-width: 96px;
+      height: 4px;
+      margin-top: 5px;
+      overflow: hidden;
+      border-radius: var(--radius-xs);
+      background: var(--line);
+    }
+    .meter b {
+      display: block;
+      height: 100%;
+      background: var(--accent);
+    }
+    .adm-h {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 16px;
+      margin-bottom: 12px;
+    }
+    .adm-h h2 {
+      flex: 1;
+      margin: 0;
     }
     .tp-body {
       display: grid;
@@ -1376,11 +1343,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
     #bracket {
       scroll-margin-top: 84px;
     }
-    .who {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
     .rt {
       display: flex;
       align-items: baseline;
@@ -1391,41 +1353,144 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       min-width: 70px;
     }
     .srv {
-      font-weight: 600;
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 8px;
+      font-weight: 600;
+      color: var(--text-2);
     }
-    .champion {
-      display: flex;
+    /* The standings as rows. */
+    .tp-st {
+      --cols: 44px minmax(0, 1.6fr) minmax(0, 1fr) 84px;
+    }
+    .tp-st.rated {
+      --cols: 44px minmax(0, 1.6fr) minmax(0, 1fr) 84px minmax(132px, auto);
+    }
+    .st-h,
+    .st-r {
+      display: grid;
+      grid-template-columns: var(--cols);
+      gap: 4px 16px;
       align-items: center;
-      gap: 12px;
+    }
+    .st-h {
+      min-height: 34px;
+      border-bottom: 1px solid var(--border);
       font-family: var(--font-display);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      font-size: var(--fs-2xl);
-      font-weight: 800;
-      font-style: italic;
-      color: var(--neuro-text);
-      border-color: color-mix(in srgb, var(--neuro) 35%, transparent);
-      background:
-        linear-gradient(90deg, color-mix(in srgb, var(--neuro) 10%, transparent), transparent 60%),
-        var(--panel);
-    }
-    .fanfare {
-      position: relative;
-      font-size: var(--fs-3xl);
-      line-height: 1.1;
-    }
-    .fanfare small {
-      display: block;
-      font-size: var(--fs-sm);
+      font-size: var(--fs-2xs);
+      font-weight: 700;
       letter-spacing: 0.1em;
-      color: var(--hot-text);
+      text-transform: uppercase;
+      color: var(--muted);
     }
-    @media (max-width: 640px) {
-      .head h1 {
-        font-size: var(--fs-4xl);
+    .st-r {
+      min-height: 46px;
+      padding: 4px 0;
+      border-top: 1px solid var(--border);
+    }
+    .st-h + .st-r {
+      border-top: 0;
+    }
+    .st-r.me {
+      background: var(--me-bg);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .st-r.out {
+      color: var(--text-2);
+    }
+    .st-p {
+      padding-left: 10px;
+      font-weight: 700;
+    }
+    .st-p i {
+      display: block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--live);
+    }
+    .st-n {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .st-tag {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--panel-2);
+      font-size: var(--fs-xs);
+      color: var(--text-2);
+    }
+    .st-tag.w {
+      color: var(--accent);
+    }
+    .st-tag.l {
+      color: var(--neuro-text);
+    }
+    .st-w {
+      white-space: nowrap;
+    }
+    .st-rt {
+      display: grid;
+      justify-items: end;
+    }
+    .st-hint {
+      margin: 10px 0 0;
+    }
+    .num {
+      text-align: right;
+    }
+    @media (max-width: 700px) {
+      .tp-head {
+        position: relative;
+      }
+      .tp-guide {
+        position: absolute;
+        top: -4px;
+        right: 0;
+      }
+      .tp-kick,
+      .tp-head h1 {
+        padding-right: 48px;
+      }
+      .tp-facts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 16px;
+      }
+      .tp-facts .opt {
+        display: none;
+      }
+      .st-h {
+        display: none;
+      }
+      .tp-st,
+      .tp-st.rated {
+        --cols: 30px minmax(0, 1fr) auto;
+      }
+      .st-p {
+        grid-row: 1 / span 2;
+        padding-left: 6px;
+      }
+      .st-s {
+        grid-column: 2;
+        grid-row: 2;
+      }
+      .st-s:empty,
+      .st-rt:empty {
+        display: none;
+      }
+      .st-w {
+        grid-column: 3;
+        grid-row: 1;
+      }
+      .st-rt {
+        grid-column: 3;
+        grid-row: 2;
       }
     }
     .connect {
@@ -1533,9 +1598,6 @@ const ACTIVE = ['checkIn', 'running', 'paused'];
       display: flex;
       align-items: center;
       gap: 4px;
-    }
-    tr.me td {
-      background: var(--me-bg);
     }
     .events {
       max-height: 420px;
@@ -1924,6 +1986,205 @@ export class TournamentPage {
     const userId = e.kind === 'human' ? e.userId : null;
     const look = this.looks.of(userId);
     return { name: e.displayName, userId, fanfare: !!look?.fanfare, title: look?.title };
+  });
+
+  /**
+   * The result of a tournament that is over (decision 434): the winner, the match that decided
+   * it as two lines (the winner first), the places behind and the viewer's own place.
+   */
+  protected readonly result = computed(() => {
+    const c = this.champion();
+    const t = this.t();
+    const p = t?.projection;
+    const b = p?.bracket;
+    if (!c || !t || !p || !b) return null;
+    const tr = (k: string, x?: Record<string, string | number>) => this.i18n.t(k, x);
+    // The deciding match: the champion's last one (the grand final or its decider, the final).
+    const last = [...b.matches]
+      .reverse()
+      .find((m) => m.status === 'completed' && m.winnerId === p.championId);
+    const bracketed = b.definition.format === 'single' || b.definition.format === 'double';
+    const sc = last ? matchScore(last, p.games[last.id] ?? [], null, this.race()) : null;
+    const final =
+      last && sc && bracketed
+        ? {
+            matchId: last.id,
+            label:
+              (matchLabel(b, last.id, tr) ?? '') +
+              (last.bestOf > 1 ? `, ${tr('tp.res.bestOf', { n: last.bestOf })}` : ''),
+            lines: last.entrants
+              .map((id, i) => ({ name: this.name(id), score: sc[i]!, win: id === last.winnerId }))
+              .sort((x, y) => Number(y.win) - Number(x.win)),
+          }
+        : null;
+    const podium = bracketed
+      ? b.standings
+          .filter((s) => s.placement !== null && s.placement > 1 && s.placement <= 4)
+          .sort((x, y) => x.placement! - y.placement!)
+          .slice(0, 3)
+          .map((s) => ({ id: s.entrantId, place: s.placement!, name: this.name(s.entrantId) }))
+      : [];
+    const own = b.standings.find((s) => s.entrantId === this.myEntrant());
+    const mine =
+      own && own.placement !== null
+        ? { place: own.placement, wins: own.wins, losses: own.losses }
+        : null;
+    return { ...c, final, podium, mine };
+  });
+
+  /** The colour of the head's kicker: the world the tournament belongs to. */
+  protected readonly world = computed(() => {
+    const t = this.t();
+    return t?.challenge ? 'chall' : t?.brawl ? 'brawl' : this.udtMode() ? 'dt' : '';
+  });
+
+  /** After "Matches": what kind of tournament it is, with the way to its area, and the season. */
+  protected readonly kicker = computed<{ text: string; link?: string }[]>(() => {
+    const t = this.t();
+    if (!t) return [];
+    const tr = (k: string, x?: Record<string, string | number>) => this.i18n.t(k, x);
+    const out: { text: string; link?: string }[] = [];
+    if (t.challenge) {
+      out.push({ text: tr('udt.title'), link: '/udt' });
+      out.push({ text: tr('tp.ch.badge'), link: '/udt/challenges/evenings' });
+      if (t.challenge.main) out.push({ text: tr('udt.ch.ev.main') });
+      else if (t.challenge.mode === 'mh') out.push({ text: tr('udt.ch.showcase') });
+    } else if (this.leagueMode()) {
+      out.push({ text: tr('league.title'), link: '/udt/league/day' });
+      if (t.league?.matchday) out.push({ text: tr('league.matchday', { n: t.league.matchday }) });
+      if (t.league) out.push({ text: tr(`league.kind.${t.league.kind}`) });
+    } else if (t.brawl) {
+      out.push({ text: tr('udt.title'), link: '/udt' });
+      out.push({ text: tr('list.kind.brawl'), link: '/udt/brawl' });
+    } else if (this.udtMode()) {
+      out.push({ text: tr('udt.title'), link: '/udt/events' });
+      out.push({ text: tr(t.udt?.finale ? 'tp.udtFinaleBadge' : 'list.kind.cup') });
+    } else out.push({ text: tr(this.race() ? 'race.mode' : 'list.kind.tournament') });
+    if (t.season) out.push({ text: tr('season.label', { n: t.season }) });
+    return out;
+  });
+
+  /** A league game or a challenge is named by its two teams, everything else by its name. */
+  protected readonly heading = computed(() => {
+    const t = this.t();
+    const pair = t?.challenge ?? t?.league;
+    return pair ? `${pair.home} – ${pair.away}` : (t?.name ?? '');
+  });
+
+  /** The facts under the name: label over value (guideline 9), the less needed ones `opt`. */
+  protected readonly facts = computed(() => {
+    const t = this.t();
+    if (!t) return [];
+    const tr = (k: string, x?: Record<string, string | number>) => this.i18n.t(k, x);
+    const out: { label: string; value: string; opt?: boolean; meter?: number }[] = [];
+    const start = t.scheduledAt ? this.i18n.when(t.scheduledAt, 'dayTime') : '';
+    if (t.brawl) {
+      const br = t.brawl;
+      out.push({
+        label: 'tp.f.mode',
+        value: tr(`udt.brawl.mode.${br.mode === 'lms' ? 'lms' : 'dm'}`),
+      });
+      out.push({ label: 'tp.f.field', value: tr('udt.brawl.bots', { n: t.settings.size }) });
+      out.push({
+        label: 'tp.f.limits',
+        value: `${
+          br.mode === 'lms'
+            ? tr('udt.brawl.lives', { n: br.lives })
+            : tr('udt.brawl.frags', { n: br.fragLimit })
+        }, ${tr('udt.brawl.tp.timeLimit', { n: br.timeLimit })}`,
+      });
+      if (br.map) out.push({ label: 'tp.f.map', value: br.map, opt: true });
+      if (start) out.push({ label: 'tp.f.start', value: start });
+      return out;
+    }
+    const team = this.teamMode();
+    const mode = team ? tr('team.mode', { k: t.settings.teamSize }) : '1v1';
+    out.push({ label: 'tp.f.mode', value: this.race() ? `${tr('race.mode')}, ${mode}` : mode });
+    out.push({
+      label: 'tp.f.format',
+      value: tr(t.challenge ? 'tp.ch.badge' : `format.${t.settings.format}`),
+    });
+    const bo = t.settings.bestOf;
+    out.push({
+      label: 'tp.f.bestOf',
+      value: bo.grandFinal
+        ? tr('tp.f.boGrand', { n: bo.default, gf: bo.grandFinal })
+        : String(bo.default),
+      opt: true,
+    });
+    out.push({ label: 'tp.f.limits', value: this.rulesText(t), opt: true });
+    if (start) out.push({ label: 'tp.f.start', value: start });
+    const places = team || this.udtMode() ? 'tp.f.teams' : 'tp.f.places';
+    const b = t.projection?.bracket;
+    const ladder = b?.definition.format === 'single' || b?.definition.format === 'double';
+    if (t.phase === 'draft' && !this.leagueMode()) {
+      const n = team && !this.udtMode() ? t.teams.length : t.registrations.length;
+      out.push({
+        label: places,
+        value: tr('tp.f.placesOf', { n, size: t.settings.size }),
+        meter: Math.min(100, Math.round((n / t.settings.size) * 100)),
+      });
+    } else if (b && ladder && (t.phase === 'running' || t.phase === 'paused')) {
+      const all = b.matches.filter((m) => m.status !== 'void');
+      const n = all.filter((m) => m.status === 'completed').length;
+      out.push({
+        label: 'tp.f.progress',
+        value: tr('tp.f.matchesOf', { n, total: all.length }),
+        meter: Math.round((n / all.length) * 100),
+      });
+    } else if (!this.leagueMode()) out.push({ label: places, value: String(t.settings.size) });
+    return out;
+  });
+
+  /** Matches were played: the standings count wins and losses. */
+  protected readonly started = computed(() =>
+    ['running', 'paused', 'finished', 'aborted'].includes(this.t()?.phase ?? ''),
+  );
+  /** The rating column: a season tournament with rated games. */
+  protected readonly rated = computed(() => !!this.t()?.seasonal && this.ratedGames().length > 0);
+  protected readonly tableTitle = computed(() =>
+    this.t()?.phase === 'finished'
+      ? 'tp.list.final'
+      : this.started()
+        ? 'tp.list.now'
+        : 'tp.list.entrants',
+  );
+  /**
+   * The standings as rows: at the end by place, while it runs who is still in first (with the
+   * side of a double elimination), before the start the entrants as drawn.
+   */
+  protected readonly rows = computed(() => {
+    const t = this.t();
+    const b = t?.projection?.bracket;
+    if (!t || !b) return [];
+    const over = t.phase === 'finished' || t.phase === 'aborted';
+    const double = b.definition.format === 'double';
+    const me = this.myEntrant();
+    const list = b.standings.map((s, i) => ({ s, i }));
+    if (!over)
+      list.sort(
+        (x, y) => Number(x.s.placement !== null) - Number(y.s.placement !== null) || x.i - y.i,
+      );
+    return list.map(({ s }) => {
+      const out = !over && s.placement !== null;
+      const alive = this.started() && !over && s.placement === null;
+      return {
+        id: s.entrantId,
+        place: s.placement,
+        wins: s.wins,
+        losses: s.losses,
+        me: s.entrantId === me,
+        out,
+        status: out
+          ? 'tp.st.out'
+          : alive && double
+            ? s.losses
+              ? 'bracket.losers'
+              : 'bracket.winners'
+            : '',
+        tone: out ? '' : s.losses ? 'l' : 'w',
+      };
+    });
   });
 
   /** Admin: match picked in "set result". */
