@@ -3589,12 +3589,17 @@ button.fya-a {
   background: transparent;
   white-space: nowrap;
 }
-.fya-more {
+/* The footer of the agenda: a full row with the card's padding (button.link has none). */
+button.link.fya-more {
   justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
   margin-top: auto;
-  padding: 10px 16px 12px;
-  text-align: left;
+  padding: 0 16px;
   border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
 }
 
 /* Live: one tile per match (na-match-tile), an evening or a brawl as one tile. */
