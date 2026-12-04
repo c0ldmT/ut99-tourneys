@@ -73,37 +73,22 @@ export interface TraitDrop {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <!-- One bot on a place: the card (wide screens) and the row (phones). -->
-    <ng-template #botTpl let-b let-pos="pos" let-label="label" let-short="short">
-      <div
-        class="dcard"
-        cdkDrag
-        [cdkDragData]="botItem(b.botId, pos)"
-        [cdkDragStartDelay]="delay"
-        (cdkDragEnded)="dragEnded()"
-        [class.sel]="isPicked(b.botId) || selected() === b.botId"
-        [class.dup]="pos && dupNote(b.botId, pos) !== ''"
-        [title]="pos ? dupNote(b.botId, pos) : ''"
-        tabindex="0"
-        role="button"
-        [attr.aria-label]="b.name + (label ? ', ' + label : '')"
-        [attr.aria-pressed]="selected() === b.botId"
-        (click)="tapBot(b.botId, pos, $event)"
-        (keydown.enter)="tapBot(b.botId, pos, $event)"
-        (keydown.space)="tapBot(b.botId, pos, $event)"
-      >
-        <udt-card
-          class="full"
-          [bot]="card(b)"
-          [small]="true"
-          grow
-          [note]="noteOf(b, pos)"
-          [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
-          [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
-        />
-        <udt-bot-row class="line" [bot]="b" [place]="short ?? label" [note]="focusOf(b)" />
-        <div class="ph" *cdkDragPlaceholder></div>
-      </div>
+    <!--
+      One bot on a place: the card (wide screens) and the row (phones). Only the inside is shared:
+      the element with cdkDrag stands in its drop list's own template - a cdkDrag from a template
+      declared outside the list does not find the list (it would drag freely and drop nowhere).
+    -->
+    <ng-template #botIn let-b let-pos="pos" let-place="place">
+      <udt-card
+        class="full"
+        [bot]="card(b)"
+        [small]="true"
+        grow
+        [note]="noteOf(b, pos)"
+        [points]="b.own?.maxed ? 0 : (b.own?.points ?? 0)"
+        [prestigeFree]="b.prestige?.free ?? b.own?.prestige?.free ?? 0"
+      />
+      <udt-bot-row class="line" [bot]="b" [place]="place" [note]="focusOf(b)" />
     </ng-template>
 
     <div
@@ -135,10 +120,29 @@ export interface TraitDrop {
             (keydown.space)="tapTarget(pos, $event)"
           >
             @if (botAt(pos); as b) {
-              <ng-container
-                [ngTemplateOutlet]="botTpl"
-                [ngTemplateOutletContext]="{ $implicit: b, pos: pos, label: '#' + (pos.i + 1) }"
-              />
+              <div
+                class="dcard"
+                cdkDrag
+                [cdkDragData]="botItem(b.botId, pos)"
+                [cdkDragStartDelay]="delay"
+                (cdkDragEnded)="dragEnded()"
+                [class.sel]="isPicked(b.botId) || selected() === b.botId"
+                [class.dup]="dupNote(b.botId, pos) !== ''"
+                [title]="dupNote(b.botId, pos)"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="b.name + ', #' + (pos.i + 1)"
+                [attr.aria-pressed]="selected() === b.botId"
+                (click)="tapBot(b.botId, pos, $event)"
+                (keydown.enter)="tapBot(b.botId, pos, $event)"
+                (keydown.space)="tapBot(b.botId, pos, $event)"
+              >
+                <ng-container
+                  [ngTemplateOutlet]="botIn"
+                  [ngTemplateOutletContext]="{ $implicit: b, pos: pos, place: '#' + (pos.i + 1) }"
+                />
+                <div class="ph" *cdkDragPlaceholder></div>
+              </div>
             } @else {
               <div class="empty">
                 <b>#{{ pos.i + 1 }}</b
@@ -171,15 +175,29 @@ export interface TraitDrop {
             (keydown.space)="tapTarget(pos, $event)"
           >
             @if (botAt(pos); as b) {
-              <ng-container
-                [ngTemplateOutlet]="botTpl"
-                [ngTemplateOutletContext]="{
-                  $implicit: b,
-                  pos: pos,
-                  label: placeLabel('', pos),
-                  short: '' + (pos.i + 1),
-                }"
-              />
+              <div
+                class="dcard"
+                cdkDrag
+                [cdkDragData]="botItem(b.botId, pos)"
+                [cdkDragStartDelay]="delay"
+                (cdkDragEnded)="dragEnded()"
+                [class.sel]="isPicked(b.botId) || selected() === b.botId"
+                [class.dup]="dupNote(b.botId, pos) !== ''"
+                [title]="dupNote(b.botId, pos)"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="b.name + ', ' + placeLabel('', pos)"
+                [attr.aria-pressed]="selected() === b.botId"
+                (click)="tapBot(b.botId, pos, $event)"
+                (keydown.enter)="tapBot(b.botId, pos, $event)"
+                (keydown.space)="tapBot(b.botId, pos, $event)"
+              >
+                <ng-container
+                  [ngTemplateOutlet]="botIn"
+                  [ngTemplateOutletContext]="{ $implicit: b, pos: pos, place: '' + (pos.i + 1) }"
+                />
+                <div class="ph" *cdkDragPlaceholder></div>
+              </div>
             } @else {
               <div class="empty">
                 <b>{{ 'udt.bench' | t }} {{ pos.i + 1 }}</b
@@ -205,10 +223,27 @@ export interface TraitDrop {
               [class.target]="picked() !== null"
               (click)="tapTarget(rpos)"
             >
-              <ng-container
-                [ngTemplateOutlet]="botTpl"
-                [ngTemplateOutletContext]="{ $implicit: b, pos: null, label: '' }"
-              />
+              <div
+                class="dcard"
+                cdkDrag
+                [cdkDragData]="botItem(b.botId, undefined)"
+                [cdkDragStartDelay]="delay"
+                (cdkDragEnded)="dragEnded()"
+                [class.sel]="isPicked(b.botId) || selected() === b.botId"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="b.name"
+                [attr.aria-pressed]="selected() === b.botId"
+                (click)="tapBot(b.botId, null, $event)"
+                (keydown.enter)="tapBot(b.botId, null, $event)"
+                (keydown.space)="tapBot(b.botId, null, $event)"
+              >
+                <ng-container
+                  [ngTemplateOutlet]="botIn"
+                  [ngTemplateOutletContext]="{ $implicit: b, pos: null, place: '' }"
+                />
+                <div class="ph" *cdkDragPlaceholder></div>
+              </div>
             </div>
           }
           @if (places()?.eighth; as e) {
