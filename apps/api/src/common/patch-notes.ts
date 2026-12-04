@@ -22,6 +22,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 444,
+    date: '2026-12-04',
+    en: {
+      title: 'My team: dragging bot cards works again',
+      items: [
+        'Since the new team area you could pick up a bot card, but no place took it and the card stayed lying on the page. Dragging works again: onto a place to swap, onto the bench, or onto "Not in the lineup" to take the bot out. On a phone hold a bot for a moment, then drag.',
+      ],
+    },
+    de: {
+      title: 'Mein Team: Bot-Karten ziehen geht wieder',
+      items: [
+        'Seit dem neuen Team-Bereich ließ sich eine Bot-Karte zwar greifen, aber kein Platz nahm sie an, und die Karte blieb auf der Seite liegen. Ziehen geht wieder: auf einen Platz zum Tauschen, auf die Bank oder auf „Nicht aufgestellt“, um den Bot herauszunehmen. Am Handy einen Bot kurz halten, dann ziehen.',
+      ],
+    },
+  },
+  {
     id: 443,
     date: '2026-12-03',
     en: {
