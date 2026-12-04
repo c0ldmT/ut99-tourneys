@@ -283,8 +283,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
               [b, a],
             ] as const) {
               const oppName = after.entrants[opp]?.displayName ?? opp;
+              const round = M.roundText(this.lang, after, e.data.matchId) ?? e.data.matchId;
               this.dm(NotificationsService.userIds(after.entrants[me]), (u) =>
-                M.dmMatchCalled(this.lang, info, e.data.matchId, oppName, address, u.joinToken),
+                M.dmMatchCalled(this.lang, info, round, oppName, address, u.joinToken),
               );
             }
             break;
@@ -295,7 +296,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           case 'match.result': {
             const r = e.data.result as MatchResult;
             const s = this.bets.discordMatch(t.id, r.matchId);
-            const payout = s && M.betsPayout(this.lang, s, this.betNames(after));
+            const payout = s && M.betsPayout(this.lang, s, this.betNames(after), true);
             this.post(t, M.resultEmbed(this.lang, after, r, this.matchLink(t, r.matchId), payout));
             break;
           }
@@ -303,7 +304,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             // A league matchday has no champion (the league posts its own results).
             if (!after.championId) break;
             const s = this.bets.discordTournament(t.id);
-            const summary = s && M.betsTournament(this.lang, s, this.betNames(after));
+            const summary = s && M.betsTournamentFields(this.lang, s, this.betNames(after));
             const w = after.entrants[after.championId ?? ''];
             const fanfare = w?.kind === 'human' ? this.shop.fanfareLook(w.userId) : null;
             this.post(t, M.championEmbed(this.lang, after, info.link, summary, fanfare));
@@ -340,15 +341,28 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const name = (id: string) => p.entrants[id]?.displayName ?? id;
     this.post(
       t,
-      M.betsOpenEmbed(this.lang, name(a), name(b), open.windowSec, this.matchLink(t, matchId)),
+      M.betsOpenEmbed(
+        this.lang,
+        name(a),
+        name(b),
+        open.windowSec,
+        this.matchLink(t, matchId),
+        M.matchContext(this.lang, p, matchId),
+      ),
     );
   }
 
   /** "Bets closed" with the pools when the first game of a match started. */
   private betsClosed(t: TournamentRow, p: TournamentProjection, matchId: string, at: string) {
     const s = this.bets.discordMatch(t.id, matchId, at);
-    if (s)
-      this.post(t, M.betsClosedEmbed(this.lang, s, this.betNames(p), this.matchLink(t, matchId)));
+    if (!s) return;
+    const context = isChallenge(t)
+      ? M.challengeContext(this.lang)
+      : M.matchContext(this.lang, p, matchId);
+    this.post(
+      t,
+      M.betsClosedEmbed(this.lang, s, this.betNames(p), this.matchLink(t, matchId), context),
+    );
   }
 
   /** Entrants that just got their final place hear about it. */
@@ -563,7 +577,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         link = this.matchLink(t, matchId);
         const s = this.bets.discordMatch(t.id, matchId);
         const p = this.events.projection(t.id);
-        if (s && p) bets = M.betsPayout(this.lang, s, this.betNames(p));
+        if (s && p) bets = M.betsPayout(this.lang, s, this.betNames(p), true);
       }
       this.postDefault(M.challengeResultEmbed(this.lang, c.info, { ...o, bets }, link));
     });

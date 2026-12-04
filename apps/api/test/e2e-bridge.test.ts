@@ -539,7 +539,7 @@ describe('website + bridge + simulated UT server', () => {
       },
     });
     const { admin, id } = env;
-    expect(posts[0]).toMatch(/Friday Cup[\s\S]*Registration is open/);
+    expect(posts[0]).toMatch(/^Registration open\n📣 Friday Cup[\s\S]*Sign up now →/);
     // Anna does not want direct messages.
     expect((await env.players[1]!.patch('/me', { notifyDm: false })).body.notifyDm).toBe(false);
 
@@ -549,17 +549,19 @@ describe('website + bridge + simulated UT server', () => {
     await env.run(async () => (await admin.get(`/tournaments/${id}`)).body.phase === 'finished');
     const d = (await admin.get(`/tournaments/${id}`)).body;
 
-    expect(posts.some((p) => p.startsWith('🟢 Check-in: Friday Cup'))).toBe(true);
-    const results = posts.filter((p) => /^Friday Cup · [WLG]/.test(p));
+    expect(posts.some((p) => p.startsWith('Friday Cup\n🟢 Check-in is open'))).toBe(true);
+    // A result names its round in the author line (decision 445), not the match id.
+    const results = posts.filter((p) => /^Friday Cup › .+\n(⚔️|⏭️) /.test(p));
+    expect(results.some((p) => /[WLG]\d-\d/.test(p))).toBe(false);
     expect(results).toHaveLength(d.projection.results.length);
-    expect(posts.at(-1)).toMatch(/^🏆 .+ wins Friday Cup!/);
+    expect(posts.at(-1)).toMatch(/^Friday Cup\n🏆 .+ wins Friday Cup!/);
 
     // Only Mario gets DMs: check-in with his connect command, his matches, his place.
     expect(dms.every((m) => m.to === '300000000000000001')).toBe(true);
     const mario = env.tokens.find((t) => t.displayName === 'Mario')!;
     expect(dms[0]!.text).toContain(`open ut.test:7777?tk=${mario.joinToken}`);
-    expect(dms.some((m) => m.text.startsWith('Your match'))).toBe(true);
-    expect(dms.some((m) => /place \d|won \*\*Friday Cup/.test(m.text))).toBe(true);
+    expect(dms.some((m) => m.text.startsWith('⚔️ **Your match starts now**'))).toBe(true);
+    expect(dms.some((m) => /Place \d|You won\./.test(m.text))).toBe(true);
     expect(d.notify).toMatchObject({ mode: 'default', defaultChannel: true, directMessages: true });
   });
 

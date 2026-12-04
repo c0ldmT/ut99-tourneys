@@ -140,7 +140,7 @@ describe('Neuro Brawl (decision 398)', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(db.select().from(udtBrawls).get()!.status).toBe('played');
     const result = posts.find((p) => p.embeds[0]?.title?.includes('gewinnt'));
-    expect(result?.embeds[0]?.fields?.[0]?.value).toContain('**1.**');
+    expect(result?.embeds[0]?.fields?.[0]?.name).toContain('🥇 ');
   });
 
   it('Discord: a reminder half an hour before the lock, the field at the lock, the players left out (decision 401)', async () => {
@@ -179,7 +179,7 @@ describe('Neuro Brawl (decision 398)', () => {
     svc.tick();
     await new Promise((r) => setTimeout(r, 10));
     const field = posts.find((p) => p.embeds[0]?.title?.includes('das Feld steht'));
-    expect(field?.embeds[0]?.fields?.[0]?.value.split('\n')).toHaveLength(3);
+    expect(field?.embeds[0]?.fields?.at(-1)?.value.split('\n')).toHaveLength(3);
     expect(dms.filter((d) => d.text.includes('nicht dabei'))).toHaveLength(0);
   });
 

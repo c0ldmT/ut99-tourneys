@@ -365,7 +365,7 @@ describe('Unreal Dream Team: events', () => {
     expect(page.me.registered).toBe(false);
     expect(page.registrations).toHaveLength(0);
     await new Promise((r) => setTimeout(r, 20));
-    expect(dms.map((d) => d.text).join()).toMatch(/1 von 3 Bots dürfen spielen, Skill bis 4/);
+    expect(dms.map((d) => d.text).join()).toMatch(/> 1 von 3 Bots dürfen spielen\n> Skill bis 4/);
     // Not left by hand: "enter automatically" would enter it again once it fits.
     expect(db.select().from(udtAutoSkips).all()).toHaveLength(0);
   });
@@ -528,9 +528,9 @@ describe('Unreal Dream Team: events', () => {
     const seeded = await admin.post(`/tournaments/${cup}/seed`, { mode: 'auto', rngSeed: 's' });
     expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
     await new Promise((r) => setTimeout(r, 20));
-    const draw = dms.filter((d) => d.text.includes('6 Teams wollten, 4 Plätze'));
+    const draw = dms.filter((d) => d.text.includes('> 6 Teams wollten\n> 4 Plätze'));
     expect(draw).toHaveLength(6);
-    expect(draw.filter((d) => d.text.includes('dein Team ist dabei'))).toHaveLength(4);
+    expect(draw.filter((d) => d.text.includes('Dein Team ist dabei'))).toHaveLength(4);
     expect(draw.filter((d) => d.text.includes('andere an der Reihe'))).toHaveLength(2);
     // a cup with room sends nothing
     db.update(tournaments).set({ phase: 'finished' }).where(eq(tournaments.id, cup)).run();

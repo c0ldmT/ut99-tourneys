@@ -129,15 +129,177 @@ describe('messages', () => {
     });
     expect(a).toContain('<t:1791914400:F>');
     expect(M.dmPlacement('de', { name: 'Cup', link: '', settings }, 3, 'Red')).toBe(
-      '**Cup**: **Red** ist ausgeschieden – Platz 3. Danke fürs Mitspielen!',
+      '🏁 **Cup**\n**Red** ist ausgeschieden.\n> Platz 3\n-# Danke fürs Mitspielen!',
     );
     const t = { name: 'Cup', link: '', settings };
-    expect(M.dmPlacement('de', t, 1)).toBe('🏆 Glückwunsch! Du hast **Cup** gewonnen.');
+    expect(M.dmPlacement('de', t, 1)).toBe('🏆 **Cup**\nGlückwunsch! Du hast gewonnen.');
     expect(M.dmPlacement('de', t, 2)).toBe(
-      '**Cup**: Du bist ausgeschieden – Platz 2. Danke fürs Mitspielen!',
+      '🏁 **Cup**\nDu bist ausgeschieden.\n> Platz 2\n-# Danke fürs Mitspielen!',
     );
-    expect(M.dmPlacement('en', t, 1)).toBe('🏆 Congratulations! You won **Cup**.');
-    expect(M.dmPlacement('de', t, 1, 'Red')).toBe('🏆 Glückwunsch! **Red** hat **Cup** gewonnen.');
+    expect(M.dmPlacement('en', t, 1)).toBe('🏆 **Cup**\nCongratulations! You won.');
+    expect(M.dmPlacement('de', t, 1, 'Red')).toBe('🏆 **Cup**\nGlückwunsch! **Red** hat gewonnen.');
+  });
+
+  it('names rounds like the website and draws the split of a pool', () => {
+    const node = (id: string, side: string, round: number, index: number, stage: any = null) => ({
+      id,
+      side,
+      round,
+      index,
+      stage,
+      status: 'ready',
+      sources: [],
+    });
+    const matches = [
+      ...[1, 2, 3, 4].map((i) => node(`W1-${i}`, 'W', 1, i)),
+      node('W2-1', 'W', 2, 1, 'semifinal'),
+      node('W2-2', 'W', 2, 2, 'semifinal'),
+      node('W3-1', 'W', 3, 1, 'final'),
+      node('L1-1', 'L', 1, 1),
+      node('L1-2', 'L', 1, 2),
+      node('L4-1', 'L', 4, 1, 'lbFinal'),
+      node('GF-1', 'GF', 1, 1, 'grandFinal'),
+    ];
+    const p = (format: string): any => ({
+      name: 'Cup',
+      bracket: {
+        definition: { format },
+        matches,
+        byId: Object.fromEntries(matches.map((m) => [m.id, m])),
+      },
+    });
+    const de = (id: string, format = 'double') => M.roundText('de', p(format), id);
+    expect(de('W1-3')).toBe('Viertelfinale 3');
+    expect(de('W2-2')).toBe('Halbfinale 2');
+    expect(de('W3-1')).toBe('Winners-Finale');
+    expect(de('W3-1', 'single')).toBe('Finale');
+    expect(de('L1-2')).toBe('Losers-Runde 1, Match 2');
+    expect(de('L4-1')).toBe('Losers-Finale');
+    expect(de('GF-1')).toBe('Grand Final');
+    expect(de('W1-1', 'fixtures')).toBeNull();
+    expect(M.roundText('en', p('double'), 'L1-2')).toBe('Losers round 1, match 2');
+    expect(M.matchContext('de', p('double'), 'W2-1')).toBe('Cup › Halbfinale 1');
+    expect(M.matchContext('de', p('fixtures'), 'W1-1')).toBe('Cup');
+    expect(M.shareBar(600, 300)).toBe('▰▰▰▰▰▰▰▰▱▱▱▱');
+    expect(M.shareBar(999, 1)).toBe('▰▰▰▰▰▰▰▰▰▰▰▱');
+    expect(M.shareBar(0, 50)).toBe('▱▱▱▱▱▱▱▱▱▱▱▱');
+    expect(M.shareBar(0, 0)).toBe('');
+  });
+
+  it('keeps every fact on a line of its own: no chains with a middle dot', () => {
+    const ch: M.ChallengeInfo = {
+      from: 'Nexus',
+      to: 'Iron',
+      mode: 'dm',
+      teamSize: 3,
+      bestOf: 3,
+      map: 'DM-Codex',
+      hardness: 'hard',
+      stake: 500,
+      pot: 1000,
+      prize: 950,
+      at: '2026-12-05T19:15:00.000Z',
+      expiresAt: '2026-12-05T18:15:00.000Z',
+      link: 'https://x/c',
+    };
+    const t = { name: 'Cup', link: 'https://x/t', settings, scheduledAt: ch.at };
+    const brawl = {
+      week: 49,
+      mode: 'Deathmatch',
+      size: 12,
+      at: ch.at,
+      lock: ch.at,
+      link: 'https://x',
+    };
+    const games = [
+      { w: 50, l: 41, map: 'DM-Codex' },
+      { w: 38, l: 50, map: 'DM-Deck16][' },
+      { w: 50, l: 47, map: 'DM-Codex' },
+    ];
+    const out = { winner: 'Iron', loser: 'Nexus', forfeit: false, upset: true, games };
+    const mh = { ...ch, mode: 'mh' as const };
+    const all = (lang: M.Lang) => [
+      M.announceEmbed(lang, t),
+      M.checkInEmbed(lang, t, ch.at),
+      M.betsOpenEmbed(lang, 'A', 'B', 20, 'https://x', 'Cup › Finale'),
+      M.challengeEmbed(lang, ch),
+      M.challengeEmbed(lang, mh, { record: { finalMs: 601_400, team: 'Red' }, bonus: 360 }),
+      M.challengeBetsEmbed(lang, ch, 'https://x'),
+      M.challengeResultEmbed(lang, ch, out, 'https://x'),
+      M.brawlPlannedEmbed(lang, { ...brawl, map: 'DM-Liandri', prize: 1500 }),
+      M.brawlFieldEmbed(lang, brawl, [{ name: 'Nova', team: 'Nexus' }]),
+      M.brawlResultEmbed(lang, brawl, [{ place: 1, name: 'Nova', team: 'Nexus', prize: 1500 }]),
+      M.dmChallenge(lang, ch, 'new'),
+      M.dmChallengeAnswer(lang, ch, true),
+      M.dmChallengeReminder(lang, ch, 'Iron', ch.at),
+      M.dmCheckIn(lang, t, 'ut.test:7777', 'tok'),
+      M.dmMatchCalled(lang, t, 'Finale', 'Blue', 'ut.test:7777', 'tok'),
+      M.dmReminder(lang, t),
+      M.dmCupDraw(lang, t, { drawn: false, entries: 6, places: 4, ticket: true }),
+      M.dmBrawlReminder(lang, { at: ch.at, lock: ch.at, bot: 'Nova', link: 'https://x' }),
+    ];
+    for (const lang of ['de', 'en'] as const) expect(JSON.stringify(all(lang))).not.toContain('·');
+  });
+
+  it('shows the podium, the final and the bets of a finished tournament', () => {
+    const final = {
+      matchId: 'W2-1',
+      entrants: ['a', 'b'],
+      winnerId: 'a',
+      outcome: 'played',
+      games: [
+        { winnerId: 'a', scores: { a: 20, b: 11 } },
+        { winnerId: 'b', scores: { a: 9, b: 20 } },
+        { winnerId: 'a', scores: { a: 20, b: 19 } },
+      ],
+    };
+    const m = {
+      id: 'W2-1',
+      side: 'W',
+      round: 2,
+      index: 1,
+      stage: 'final',
+      sources: [],
+      winnerId: 'a',
+      result: final,
+    };
+    const p: any = {
+      settings: { game: { adapter: 'ut99' } },
+      name: 'Cup',
+      championId: 'a',
+      entrants: {
+        a: { displayName: 'Red_1' },
+        b: { displayName: 'Blue' },
+        c: { displayName: 'C' },
+      },
+      bracket: {
+        definition: { format: 'single' },
+        matches: [m],
+        byId: { 'W2-1': m },
+        standings: [
+          { entrantId: 'b', placement: 2 },
+          { entrantId: 'a', placement: 1 },
+          { entrantId: 'c', placement: 3 },
+        ],
+      },
+    };
+    const bets = M.betsTournamentFields(
+      'de',
+      { top: { userId: 'Carl', net: 600 }, flop: null, versus: { humans: 210, bots: -215 } },
+      { entrant: (x) => x, bettor: (k) => k },
+    );
+    const e = M.championEmbed('de', p, 'http://x', bets).embeds[0]!;
+    expect(e.title).toBe('🏆 Red\\_1 gewinnt Cup!');
+    expect(e.description).toBe('🥇 **Red\\_1**\n🥈 Blue\n🥉 C\n\n[Zum Turnierbaum →](http://x)');
+    expect(e.fields).toEqual([
+      { name: 'Finale', value: '**2 : 1**\n-# gegen Blue', inline: true },
+      { name: 'Größter Gewinner', value: 'Carl\n**+600 N**', inline: true },
+      {
+        name: 'Mensch vs. Maschine',
+        value: 'Menschen **+210 N**\nBots **−215 N**',
+        inline: true,
+      },
+    ]);
   });
 
   it("plays the victory fanfare in the winner's colour", () => {
@@ -256,15 +418,25 @@ describe('bets in the channel', () => {
       const open = posts.find((p) => title(p).startsWith('🎲'))!.embeds[0]!;
       expect(open.description).toContain('Noch mindestens **20 s**');
       expect(open.url).toContain(`/t/${id}/m/${m.matchId}`);
+      // The author line says where: the tournament and the round, not the match id.
+      expect(open.author?.name).toMatch(/^Bet Cup › Halbfinale [12]$/);
+      const checkIn = posts.find((p) => title(p).startsWith('🟢'))!.embeds[0]!;
+      expect(checkIn).toMatchObject({ title: '🟢 Check-in läuft', author: { name: 'Bet Cup' } });
+      expect(checkIn.fields![1]!.value).toMatch(/^\[Befehl holen →\]\(http.*\/t\/.+\)$/);
       append([{ type: 'match.started', data: { matchId: m.matchId, game: 1 } }]);
       expect(posts.at(-1)!.embeds[0]).toMatchObject({
         title: `🔒 Wetten geschlossen: ${name(a)} vs ${name(b)}`,
         fields: [
-          { name: name(a), value: '**1,5x**\n600 N · 1 Wette', inline: true },
-          { name: name(b), value: '**3x**\n300 N · 1 Wette', inline: true },
+          { name: name(a), value: '**1,5x**\n600 N\n-# 1 Wette', inline: true },
+          { name: name(b), value: '**3x**\n300 N\n-# 1 Wette', inline: true },
           { name: 'Pool', value: '**900 N**', inline: true },
-          { name: 'Größte Wette', value: `Boss: 600 N → ${name(a)}`, inline: false },
+          { name: 'Größte Wette', value: `**600 N** auf ${name(a)}\n-# Boss`, inline: false },
         ],
+      });
+      expect(posts.at(-1)!.embeds[0]).toMatchObject({
+        author: { name: open.author!.name },
+        description: '67 % ▰▰▰▰▰▰▰▰▱▱▱▱ 33 %',
+        color: M.COLOR.grey,
       });
       append([{ type: 'match.started', data: { matchId: m.matchId, game: 2 } }]);
       expect(posts.filter((p) => title(p).startsWith('🔒'))).toHaveLength(1); // only the first game
@@ -289,9 +461,15 @@ describe('bets in the channel', () => {
       ]);
       const result = posts.find((p) => p.embeds[0]?.fields?.some((f) => f.name === '💰 Wetten'))!;
       expect(result.embeds[0]!.fields!.find((f) => f.name === '💰 Wetten')!.value).toBe(
-        `Überraschung! 1 Wette auf **${name(b)}**: +600 N – größter Gewinn: Carl +600 N (3x)`,
+        `**Überraschung!**\n**+600 N**\n1 Wette auf ${name(b)}\n-# Größter Gewinn: Carl +600 N (3x)`,
       );
       expect(result.embeds[0]!.title).toBe(`⚔️ ${name(b)} schlägt ${name(a)}`);
+      // What the result means for both, a field each: the next round, the place of the loser.
+      expect(result.embeds[0]!.fields!.slice(0, 2)).toEqual([
+        { name: name(b), value: 'weiter\n**Finale**', inline: true },
+        { name: name(a), value: 'ausgeschieden\n**Platz 3**', inline: true },
+      ]);
+      expect(result.embeds[0]!.author?.name).toBe(open.author!.name);
       const svc = api.app.get(BetsService);
       const names = { entrant: name, bettor: svc.bettorNames() };
       expect(M.betsTournament('de', svc.discordTournament(id)!, names)).toBe(
@@ -355,13 +533,13 @@ describe('challenge texts (decision 339)', () => {
   it('writes the direct messages in English, names escaped, friendlies without stakes', () => {
     const t = Math.floor(Date.parse(info.at) / 1000);
     expect(M.dmChallenge('en', info, 'new')).toBe(
-      `⚔️ **Nexus** challenges your team: 3v3 deathmatch · Bo3 · map vote · friendly · <t:${t}:F>. Answer by <t:${t - 3600}:R>: https://x/udt/challenges`,
+      `⚔️ **Nexus** challenges your team\n> **3v3 deathmatch**\n> Best of 3\n> map vote\n> friendly\n> Start <t:${t}:f>\n\nAnswer by <t:${t - 3600}:R>\n[Open the challenge](<https://x/udt/challenges>)`,
     );
     expect(M.dmChallengeAnswer('en', info, true)).toBe(
-      `✅ **Iron\\_Wolves** accepts your challenge: <t:${t}:F>. https://x/udt/challenges`,
+      `✅ **Iron\\_Wolves** accepts your challenge\n> Start <t:${t}:f>\n\n[Open the challenge](<https://x/udt/challenges>)`,
     );
     expect(M.dmChallengeExpired('en', { ...info, to: null })).toContain('to **everybody**');
-    expect(M.dmChallengeVoid('en', 'Nexus', 'strange')).toContain('(aborted)');
+    expect(M.dmChallengeVoid('en', 'Nexus', 'strange')).toContain('> Reason: aborted');
   });
 
   it('shows the Monster Hunt showcase, a race result and an upset', () => {
@@ -374,17 +552,19 @@ describe('challenge texts (decision 339)', () => {
         bonus: 310,
       },
     ).embeds![0]!;
-    expect(show.title).toBe('👹 Monster Hunt showcase: Nexus vs Iron_Wolves');
+    expect(show.title).toBe('👹 Monster Hunt showcase: Nexus vs Iron\\_Wolves');
+    expect(show.author?.name).toBe('Dream Team › Challenge');
     expect(show.fields!.map((f) => f.name)).toEqual([
-      'Format',
       'Map',
-      'Season record',
-      'Stake',
+      'Difficulty',
       'Start',
+      'Stake',
+      'Winner gets',
+      'Record bonus',
+      'Season record',
     ]);
-    expect(show.fields![2]!.value).toBe(
-      'none yet – the first run sets it\nWhoever breaks it gets 310 N.',
-    );
+    expect(show.fields![5]!.value).toBe('310 N');
+    expect(show.fields![6]!.value).toBe('none yet\n-# the first run sets it');
     const race = M.challengeResultEmbed(
       'en',
       mh,
@@ -398,7 +578,7 @@ describe('challenge texts (decision 339)', () => {
       'https://x/t/1',
     ).embeds![0]!;
     expect(race.title).toBe('🏁 Nexus wins the race against Iron');
-    expect(race.description).toBe('**9:50.0 / 10:12.3** · MH-Lonely');
+    expect(race.description).toBe('## 9:50.0 / 10:12.3\n-# MH-Lonely');
     const upset = M.challengeResultEmbed(
       'en',
       { ...info, stake: 100, pot: 200, prize: 190 },
@@ -416,7 +596,9 @@ describe('challenge texts (decision 339)', () => {
       'https://x/t/1',
     ).embeds![0]!;
     expect(upset.title).toBe('💥 Upset! Iron beats Nexus');
-    expect(upset.fields![0]).toMatchObject({ name: 'Series', value: '**2 : 1**' });
+    expect(upset.description).toBe(
+      '## 2 : 1\n`1` **20** : 12  *DM-Deck16][*\n`2` 9 : **20**  *DM-Morpheus*\n`3` **20** : 18  *DM-Deck16][*',
+    );
     expect(upset.fields!.at(-1)).toMatchObject({ name: 'Prize', value: '**190 N** → Iron' });
   });
 });

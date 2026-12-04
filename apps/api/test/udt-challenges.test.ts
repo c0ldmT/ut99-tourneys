@@ -792,12 +792,17 @@ describe('challenge matches (decision 335)', () => {
     // A challenge and its answer: Tim hears of it, Mario of the answer, the channel of the match.
     const id = await book({ teamSize: 1, stake: 500 });
     expect(to(timId)).toEqual([expect.stringContaining('**Nexus** fordert dein Team heraus')]);
-    expect(to(timId)[0]).toContain('1v1 Deathmatch · Bo1');
+    expect(to(timId)[0]).toContain('> **1v1 Deathmatch**\n> Best of 1');
     expect(to(marioId)).toEqual([expect.stringContaining('**Iron** nimmt deine Challenge an')]);
     expect(to(marioId)[0]).toContain('500 N');
     expect(posts).toHaveLength(1);
     expect(posts[0]!.embeds![0]).toMatchObject({ title: '⚔️ Nexus fordert Iron heraus' });
-    expect(JSON.stringify(posts[0])).toContain('Topf 1.000 N · Sieger 950 N');
+    expect(posts[0]!.embeds![0]!.author?.name).toBe('Dream Team › Challenge');
+    expect(posts[0]!.embeds![0]!.fields).toContainEqual({
+      name: 'Sieger bekommt',
+      value: '**950 N**\n-# Topf 1.000 N',
+      inline: true,
+    });
     // A second one Tim declines; a third one waits and expires.
     const two = await mario.post('/udt/challenges', body({ to: timId, at: at('20:00'), stake: 0 }));
     expect((await tim.post(`/udt/challenges/${two.body.id}/decline`)).status).toBe(200);
@@ -843,7 +848,7 @@ describe('challenge matches (decision 335)', () => {
     clock.advance(Date.parse(row(three.body.id).expiresAt) + 1000 - clock.now());
     svc.tick();
     expect(row(three.body.id).status).toBe('expired');
-    expect(to(marioId).at(-1)).toContain('an **Iron** ist ohne Antwort abgelaufen');
+    expect(to(marioId).at(-1)).toContain('an **Iron** ist abgelaufen');
   });
 
   it('without a game: the forfeit in the channel, a called-off one by message (decision 339)', async () => {
@@ -861,7 +866,7 @@ describe('challenge matches (decision 335)', () => {
     const two = await book({ teamSize: 5, stake: 200, at: at('20:00') });
     expect(toLock(two).status).toBe('void');
     expect(dms.at(-1)!.text).toBe(
-      '🚫 Die Challenge gegen **Iron** fällt aus (keine gültige Aufstellung). Die Einsätze sind zurück.',
+      '🚫 Die Challenge gegen **Iron** fällt aus\n> Grund: keine gültige Aufstellung\n-# Die Einsätze sind zurück.',
     );
   });
 
