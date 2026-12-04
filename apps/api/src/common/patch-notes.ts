@@ -22,6 +22,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: 445,
+    date: '2026-12-04',
+    en: {
+      title: 'Discord: posts that are easier to read',
+      items: [
+        'Every post in the channel now has the same build: above it where it happens (the tournament and the round, for example "Friday Night Cup · Semi final 1", instead of ids like W2-1), then the one statement, the result as a large number, and every fact as a label over a short value. No more lines of facts joined by dots.',
+        'A result lists the games of a series line by line and says what it means: who plays in which round next and in which place the loser is out. The champion post shows the podium, the final and the bets.',
+        'Closed bets show at a glance how the pool is split. Starts are a short date with the time left under it, and links have names instead of bare addresses.',
+        'Direct messages start with what happened, the details follow one per line, and the connect command stands alone so that you can copy it. Discord no longer adds a preview of the website under each message.',
+      ],
+    },
+    de: {
+      title: 'Discord: Nachrichten, die sich leichter lesen',
+      items: [
+        'Jeder Post im Kanal ist jetzt gleich aufgebaut: oben, wo es passiert (Turnier und Runde, zum Beispiel „Friday Night Cup · Halbfinale 1“, statt Kürzeln wie W2-1), dann die eine Aussage, das Ergebnis als große Zahl und jede Angabe als Beschriftung über einem kurzen Wert. Keine Zeilen mehr, in denen Angaben mit Punkten aneinanderhängen.',
+        'Ein Ergebnis listet die Spiele einer Serie Zeile für Zeile und sagt, was es bedeutet: wer in welcher Runde weiterspielt und auf welchem Platz der Verlierer ausscheidet. Der Sieger-Post zeigt Podium, Finale und Wetten.',
+        'Geschlossene Wetten zeigen auf einen Blick, wie sich der Pool verteilt. Starts stehen als kurzes Datum mit der Restzeit darunter, und Links haben Namen statt nackter Adressen.',
+        'Direktnachrichten beginnen mit dem, was passiert ist, die Details folgen Zeile für Zeile, und der Verbindungsbefehl steht für sich, damit du ihn kopieren kannst. Discord hängt nicht mehr unter jede Nachricht eine Vorschau der Website.',
+      ],
+    },
+  },
+  {
     id: 444,
     date: '2026-12-04',
     en: {
